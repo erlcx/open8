@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 
 /** Built services always count as production: tsup sets NODE_ENV when it bundles them. */
 const production = process.env.NODE_ENV === "production";
@@ -32,6 +32,32 @@ export function secretFor(purpose: "internal" | "game-server-keys" | "livekit"):
 
 /** Sent as `x-internal-secret` when one service calls another. */
 export const internalSecret = secretFor("internal").toString("hex");
+
+/** Whether an `x-internal-secret` header holds the secret, without leaking how much of it matched. */
+export function isInternalSecret(value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  const given = Buffer.from(value);
+  const expected = Buffer.from(internalSecret);
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+/** What `livekit.yaml` and `.env.example` ship with, so anyone knows it. */
+const DEVELOPMENT_LIVEKIT = { key: "devkey", secret: "devsecret_livekit_local_only_32chars" };
+
+/** The key and secret the API and the voice server share. */
+export function livekitCredentials(): { key: string; secret: string } {
+  const fallback = production
+    ? { key: "open8", secret: secretFor("livekit").toString("hex") }
+    : DEVELOPMENT_LIVEKIT;
+  const key = process.env.LIVEKIT_API_KEY || fallback.key;
+  const secret = process.env.LIVEKIT_API_SECRET || fallback.secret;
+  if (production && (key === DEVELOPMENT_LIVEKIT.key || secret === DEVELOPMENT_LIVEKIT.secret)) {
+    throw new Error(
+      "LIVEKIT_API_KEY and LIVEKIT_API_SECRET are the public development ones. Remove them, or set your own."
+    );
+  }
+  return { key, secret };
+}
 
 function readSiteUrl(): string | null {
   const value = process.env.OPEN8_URL?.trim();

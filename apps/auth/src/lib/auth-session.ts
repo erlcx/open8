@@ -6,7 +6,7 @@ import { resolveToken } from "./internal-api";
 
 /**
  * Resolve the caller's session through the platform API, the sole DB owner.
- * Returns the session + user, or null when missing/expired. Shared by the auth
+ * Returns the session, user and token, or null when missing/expired. Shared by the auth
  * routes and the Discord account-link routes.
  */
 export async function resolveSession(request: FastifyRequest) {
@@ -15,5 +15,6 @@ export async function resolveSession(request: FastifyRequest) {
     return null;
   }
 
-  return resolveToken(token);
+  const resolved = await resolveToken(token);
+  return resolved && { ...resolved, token };
 }

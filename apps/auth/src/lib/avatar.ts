@@ -51,7 +51,8 @@ async function cacheAvatar(sourceUrl: string, replaces: string | null): Promise<
       "content-type": "application/json",
       "x-internal-secret": env.internalSecret
     },
-    body: JSON.stringify({ url: sourceUrl, replaces })
+    body: JSON.stringify({ url: sourceUrl, replaces }),
+    signal: AbortSignal.timeout(15_000)
   });
 
   if (!response.ok) {

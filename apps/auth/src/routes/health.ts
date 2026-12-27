@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { isInternalSecret } from "@open8/service-config";
 
 import { env } from "../lib/env";
 
@@ -10,7 +11,7 @@ export async function registerHealthRoutes(app: FastifyInstance) {
 
   /** For the CMS status page, asked for by the API. */
   app.get("/internal/status", async (request, reply) => {
-    if (request.headers["x-internal-secret"] !== env.internalSecret) {
+    if (!isInternalSecret(request.headers["x-internal-secret"])) {
       return reply
         .status(401)
         .send({ error: { code: "unauthorized", message: "Invalid internal secret" } });

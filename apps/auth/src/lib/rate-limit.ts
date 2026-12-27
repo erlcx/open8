@@ -1,26 +1,10 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
+import { createLimiter } from "@open8/service-config/server";
 
-interface Bucket {
-  count: number;
-  resetAt: number;
-}
-
-const buckets = new Map<string, Bucket>();
-
-export function createRateLimit(windowMs: number, max: number) {
+function createRateLimit(max: number) {
+  const allowed = createLimiter(60_000, max);
   return async (request: FastifyRequest, reply: FastifyReply) => {
-    const now = Date.now();
-    const key = `${request.ip}:${request.method}:${request.routeOptions.url}`;
-    const bucket = buckets.get(key);
-
-    if (!bucket || bucket.resetAt <= now) {
-      buckets.set(key, { count: 1, resetAt: now + windowMs });
-      return;
-    }
-
-    bucket.count += 1;
-
-    if (bucket.count > max) {
+    if (!allowed(`${request.ip}:${request.method}:${request.routeOptions.url}`)) {
       return reply.status(429).send({
         error: {
           code: "rate_limited",
@@ -31,5 +15,5 @@ export function createRateLimit(windowMs: number, max: number) {
   };
 }
 
-export const authRateLimit = createRateLimit(60_000, 30);
-export const sessionRateLimit = createRateLimit(60_000, 600);
+export const authRateLimit = createRateLimit(30);
+export const sessionRateLimit = createRateLimit(600);

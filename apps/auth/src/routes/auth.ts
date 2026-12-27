@@ -1,5 +1,5 @@
-import { randomBytes } from "node:crypto";
-import type { FastifyInstance, FastifyRequest } from "fastify";
+import { createHash, randomBytes } from "node:crypto";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
 import { resolveAvatarImage } from "../lib/avatar";
 import { env, robloxConfigured } from "../lib/env";
@@ -17,19 +17,18 @@ import {
   redeemCode,
   takePending
 } from "../lib/desktop-login";
-import {
-  clearCookie,
-  isSecureRequest,
-  parseCookies,
-  serializeCookie,
-  setCookies
-} from "../lib/cookies";
+import { clearCookie, createCookie, parseCookies, setCookies } from "../lib/cookies";
+import { normalizeReturnTo, withResult } from "../lib/return-to";
 
 const OAUTH_STATE_COOKIE = "open8_oauth_state";
+const OAUTH_VERIFIER_COOKIE = "open8_oauth_verifier";
 const OAUTH_RETURN_TO_COOKIE = "open8_oauth_return_to";
 /** Marks an in-flight OAuth round-trip as a desktop (open8://) login; holds the pending id. */
 const DESKTOP_LOGIN_COOKIE = "open8_desktop_login";
-const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30;
+const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
+/** How long someone has to come back from Roblox. */
+const OAUTH_TTL_SECONDS = 600;
+const ROBLOX_TIMEOUT_MS = 10_000;
 
 interface RobloxProfile {
   id: string;
@@ -41,20 +40,46 @@ function callbackUrl() {
   return `${env.authUrl}/callback`;
 }
 
-function normalizeCallbackUrl(value?: string) {
-  if (!value) {
-    return env.cmsAppUrl;
-  }
+/** Send the browser to Roblox. `/callback` finishes the login these cookies describe. */
+function redirectToRoblox(
+  reply: FastifyReply,
+  flow: { returnTo: string } | { desktopLoginId: string }
+) {
+  const state = randomBytes(24).toString("hex");
+  const verifier = randomBytes(32).toString("base64url");
 
-  try {
-    const url = new URL(value);
-    return env.corsOrigins.includes(url.origin) ? url.toString() : env.cmsAppUrl;
-  } catch {
-    return env.cmsAppUrl;
-  }
+  setCookies(reply, [
+    createCookie(OAUTH_STATE_COOKIE, state, OAUTH_TTL_SECONDS),
+    createCookie(OAUTH_VERIFIER_COOKIE, verifier, OAUTH_TTL_SECONDS),
+    // Each kind of login clears the other's cookie, or an abandoned one would take over.
+    "returnTo" in flow
+      ? createCookie(OAUTH_RETURN_TO_COOKIE, flow.returnTo, OAUTH_TTL_SECONDS)
+      : clearCookie(OAUTH_RETURN_TO_COOKIE),
+    "desktopLoginId" in flow
+      ? createCookie(DESKTOP_LOGIN_COOKIE, flow.desktopLoginId, OAUTH_TTL_SECONDS)
+      : clearCookie(DESKTOP_LOGIN_COOKIE)
+  ]);
+
+  const url = new URL("https://apis.roblox.com/oauth/v1/authorize");
+  url.searchParams.set("client_id", env.robloxClientId as string);
+  url.searchParams.set("response_type", "code");
+  url.searchParams.set("redirect_uri", callbackUrl());
+  url.searchParams.set("scope", "openid profile");
+  url.searchParams.set("state", state);
+  url.searchParams.set("code_challenge", createHash("sha256").update(verifier).digest("base64url"));
+  url.searchParams.set("code_challenge_method", "S256");
+  return reply.redirect(url.toString());
 }
 
-async function exchangeCodeForProfile(code: string): Promise<RobloxProfile> {
+const clearOauthCookies = () =>
+  [
+    OAUTH_STATE_COOKIE,
+    OAUTH_VERIFIER_COOKIE,
+    OAUTH_RETURN_TO_COOKIE,
+    DESKTOP_LOGIN_COOKIE
+  ].map(clearCookie);
+
+async function exchangeCodeForProfile(code: string, verifier: string): Promise<RobloxProfile> {
   const tokenResponse = await fetch("https://apis.roblox.com/oauth/v1/token", {
     method: "POST",
     headers: {
@@ -63,10 +88,12 @@ async function exchangeCodeForProfile(code: string): Promise<RobloxProfile> {
     body: new URLSearchParams({
       grant_type: "authorization_code",
       code,
+      code_verifier: verifier,
       client_id: env.robloxClientId as string,
       client_secret: env.robloxClientSecret as string,
       redirect_uri: callbackUrl()
-    })
+    }),
+    signal: AbortSignal.timeout(ROBLOX_TIMEOUT_MS)
   });
 
   if (!tokenResponse.ok) {
@@ -84,7 +111,8 @@ async function exchangeCodeForProfile(code: string): Promise<RobloxProfile> {
   const profileResponse = await fetch("https://apis.roblox.com/oauth/v1/userinfo", {
     headers: {
       authorization: `Bearer ${tokenPayload.access_token}`
-    }
+    },
+    signal: AbortSignal.timeout(ROBLOX_TIMEOUT_MS)
   });
 
   if (!profileResponse.ok) {
@@ -136,80 +164,43 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       });
     }
 
-    const secure = isSecureRequest(request);
-    const callbackURL = normalizeCallbackUrl(
-      typeof request.query === "object" && request.query
-        ? (request.query as Record<string, string | undefined>).callbackURL
-        : undefined
-    );
-    const state = randomBytes(24).toString("hex");
-
-    setCookies(reply, [
-      serializeCookie(OAUTH_STATE_COOKIE, state, {
-        path: "/",
-        httpOnly: true,
-        secure,
-        sameSite: "Lax",
-        maxAge: 600
-      }),
-      serializeCookie(OAUTH_RETURN_TO_COOKIE, callbackURL, {
-        path: "/",
-        httpOnly: true,
-        secure,
-        sameSite: "Lax",
-        maxAge: 600
-      })
-    ]);
-
-    const authorizationUrl = new URL("https://apis.roblox.com/oauth/v1/authorize");
-    authorizationUrl.searchParams.set("client_id", env.robloxClientId as string);
-    authorizationUrl.searchParams.set("response_type", "code");
-    authorizationUrl.searchParams.set("redirect_uri", callbackUrl());
-    authorizationUrl.searchParams.set("scope", "openid profile");
-    authorizationUrl.searchParams.set("state", state);
-
-    return reply.redirect(authorizationUrl.toString());
+    const { callbackURL } = request.query as Record<string, string | undefined>;
+    return redirectToRoblox(reply, { returnTo: normalizeReturnTo(callbackURL) });
   });
 
   app.get("/callback", async (request, reply) => {
-    const secure = isSecureRequest(request);
-    const query =
-      typeof request.query === "object" && request.query
-        ? (request.query as Record<string, string | undefined>)
-        : {};
+    const query = request.query as Record<string, string | undefined>;
     const cookies = parseCookies(request.headers.cookie);
     const expectedState = cookies.get(OAUTH_STATE_COOKIE);
-    const returnTo = normalizeCallbackUrl(cookies.get(OAUTH_RETURN_TO_COOKIE));
+    const verifier = cookies.get(OAUTH_VERIFIER_COOKIE);
+    const returnTo = normalizeReturnTo(cookies.get(OAUTH_RETURN_TO_COOKIE));
     const desktopLoginId = cookies.get(DESKTOP_LOGIN_COOKIE);
+    const fail = (reason: string) => {
+      setCookies(reply, clearOauthCookies());
+      return reply.redirect(
+        desktopLoginId
+          ? withResult(env.desktopAuthCallbackUrl, "error", reason)
+          : withResult(returnTo, "authError", reason)
+      );
+    };
 
-    if (!query.code || !query.state || !expectedState || query.state !== expectedState) {
-      setCookies(reply, [
-        clearCookie(OAUTH_STATE_COOKIE, secure),
-        clearCookie(OAUTH_RETURN_TO_COOKIE, secure)
-      ]);
-      return reply.redirect(`${returnTo}?authError=invalid_state`);
+    if (!query.code || !verifier || !expectedState || query.state !== expectedState) {
+      return fail("invalid_state");
     }
 
     try {
-      const profile = await exchangeCodeForProfile(query.code);
-
-      const { account, session } = await loginProfile(profile, request);
+      const profile = await exchangeCodeForProfile(query.code, verifier);
 
       // Desktop (open8://) branch: this OAuth round-trip was started by the shell. Mint a
       // one-time exchange code bound to the PKCE challenge and deep-link the browser back
       // — do NOT hand the browser the session cookie; the session belongs to the desktop
       // app, redeemed via /desktop/login/redeem. Reuses the same session machinery.
       if (desktopLoginId) {
-        const clearDesktop = [
-          clearCookie(OAUTH_STATE_COOKIE, secure),
-          clearCookie(OAUTH_RETURN_TO_COOKIE, secure),
-          clearCookie(DESKTOP_LOGIN_COOKIE, secure)
-        ];
         const pendingLogin = takePending(desktopLoginId);
         if (!pendingLogin) {
-          setCookies(reply, clearDesktop);
-          return reply.redirect(`${env.desktopAuthCallbackUrl}?error=expired`);
+          return fail("expired");
         }
+        const { account, session } = await loginProfile(profile, request);
         const exchangeCode = issueCode({
           challenge: pendingLogin.challenge,
           sessionToken: session.token,
@@ -223,32 +214,19 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           objectId: session.id,
           metadata: { via: "desktop" }
         });
-        setCookies(reply, clearDesktop);
-        const callback = new URL(env.desktopAuthCallbackUrl);
-        callback.searchParams.set("code", exchangeCode);
-        return reply.redirect(callback.toString());
+        setCookies(reply, clearOauthCookies());
+        return reply.redirect(withResult(env.desktopAuthCallbackUrl, "code", exchangeCode));
       }
 
+      const { session } = await loginProfile(profile, request);
       setCookies(reply, [
-        clearCookie(OAUTH_STATE_COOKIE, secure),
-        clearCookie(OAUTH_RETURN_TO_COOKIE, secure),
-        serializeCookie(env.sessionCookieName, session.token, {
-          path: "/",
-          httpOnly: true,
-          secure,
-          sameSite: "Lax",
-          maxAge: SESSION_TTL_MS / 1000
-        })
+        ...clearOauthCookies(),
+        createCookie(env.sessionCookieName, session.token, SESSION_TTL_SECONDS)
       ]);
-
       return reply.redirect(returnTo);
     } catch (error) {
       request.log.error(error);
-      setCookies(reply, [
-        clearCookie(OAUTH_STATE_COOKIE, secure),
-        clearCookie(OAUTH_RETURN_TO_COOKIE, secure)
-      ]);
-      return reply.redirect(`${returnTo}?authError=oauth_failed`);
+      return fail("oauth_failed");
     }
   });
 
@@ -262,15 +240,10 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       return reply.callNotFound();
     }
 
-    const secure = isSecureRequest(request);
-    const query =
-      typeof request.query === "object" && request.query
-        ? (request.query as Record<string, string | undefined>)
-        : {};
-
+    const query = request.query as Record<string, string | undefined>;
     const id = (query.id ?? "").trim();
     const username = (query.username ?? "").trim();
-    const returnTo = normalizeCallbackUrl(query.callbackURL);
+    const returnTo = normalizeReturnTo(query.callbackURL);
 
     const validationError = validateDevIdentity(id, username);
     if (validationError) return reply.status(400).send({ error: validationError });
@@ -278,13 +251,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     const { session } = await loginProfile({ id, name: username, image: null }, request);
 
     setCookies(reply, [
-      serializeCookie(env.sessionCookieName, session.token, {
-        path: "/",
-        httpOnly: true,
-        secure,
-        sameSite: "Lax",
-        maxAge: SESSION_TTL_MS / 1000
-      })
+      createCookie(env.sessionCookieName, session.token, SESSION_TTL_SECONDS)
     ]);
 
     return reply.redirect(returnTo);
@@ -299,43 +266,12 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       return reply.status(503).send({ error: "Roblox OAuth is not configured" });
     }
 
-    const query =
-      typeof request.query === "object" && request.query
-        ? (request.query as Record<string, string | undefined>)
-        : {};
+    const query = request.query as Record<string, string | undefined>;
     if (query.method !== "S256" || !isValidChallenge(query.challenge)) {
       return reply.status(400).send({ error: "A valid S256 code challenge is required" });
     }
 
-    const secure = isSecureRequest(request);
-    const state = randomBytes(24).toString("hex");
-    const pendingId = createPending(query.challenge);
-
-    setCookies(reply, [
-      serializeCookie(OAUTH_STATE_COOKIE, state, {
-        path: "/",
-        httpOnly: true,
-        secure,
-        sameSite: "Lax",
-        maxAge: 600
-      }),
-      serializeCookie(DESKTOP_LOGIN_COOKIE, pendingId, {
-        path: "/",
-        httpOnly: true,
-        secure,
-        sameSite: "Lax",
-        maxAge: 600
-      })
-    ]);
-
-    const authorizationUrl = new URL("https://apis.roblox.com/oauth/v1/authorize");
-    authorizationUrl.searchParams.set("client_id", env.robloxClientId as string);
-    authorizationUrl.searchParams.set("response_type", "code");
-    authorizationUrl.searchParams.set("redirect_uri", callbackUrl());
-    authorizationUrl.searchParams.set("scope", "openid profile");
-    authorizationUrl.searchParams.set("state", state);
-
-    return reply.redirect(authorizationUrl.toString());
+    return redirectToRoblox(reply, { desktopLoginId: createPending(query.challenge) });
   });
 
   // The shell redeems the one-time code + verifier here and receives the session token
@@ -361,7 +297,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
 
     return reply.send({
       token: result.sessionToken,
-      expiresInSeconds: SESSION_TTL_MS / 1000
+      expiresInSeconds: SESSION_TTL_SECONDS
     });
   });
 
@@ -383,19 +319,18 @@ export async function registerAuthRoutes(app: FastifyInstance) {
 
     return reply.send({
       token: session.token,
-      expiresInSeconds: SESSION_TTL_MS / 1000
+      expiresInSeconds: SESSION_TTL_SECONDS
     });
   });
 
   app.post("/logout", async (request, reply) => {
-    const secure = isSecureRequest(request);
     const token = parseCookies(request.headers.cookie).get(env.sessionCookieName);
 
     if (token) {
       await revokeToken(token);
     }
 
-    setCookies(reply, [clearCookie(env.sessionCookieName, secure)]);
+    setCookies(reply, [clearCookie(env.sessionCookieName)]);
     return reply.status(204).send();
   });
 

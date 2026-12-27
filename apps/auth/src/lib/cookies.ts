@@ -1,4 +1,6 @@
-import type { FastifyReply, FastifyRequest } from "fastify";
+import type { FastifyReply } from "fastify";
+
+import { env } from "./env";
 
 export function parseCookies(header?: string) {
   const cookies = new Map<string, string>();
@@ -15,62 +17,32 @@ export function parseCookies(header?: string) {
 
     const key = part.slice(0, separatorIndex).trim();
     const value = part.slice(separatorIndex + 1).trim();
-    cookies.set(key, decodeURIComponent(value));
+    try {
+      cookies.set(key, decodeURIComponent(value));
+    } catch {
+      // Another site on the same domain can set a cookie that doesn't decode. Skip it.
+    }
   }
 
   return cookies;
 }
 
-export function serializeCookie(
-  name: string,
-  value: string,
-  options: {
-    path?: string;
-    httpOnly?: boolean;
-    secure?: boolean;
-    sameSite?: "Lax" | "Strict" | "None";
-    maxAge?: number;
-    expires?: Date;
-  } = {}
-) {
-  const parts = [`${name}=${encodeURIComponent(value)}`];
+const secure = env.authUrl.startsWith("https:");
 
-  parts.push(`Path=${options.path ?? "/"}`);
-
-  if (typeof options.maxAge === "number") {
-    parts.push(`Max-Age=${Math.max(0, Math.floor(options.maxAge))}`);
-  }
-
-  if (options.expires) {
-    parts.push(`Expires=${options.expires.toUTCString()}`);
-  }
-
-  if (options.httpOnly) {
-    parts.push("HttpOnly");
-  }
-
-  if (options.secure) {
-    parts.push("Secure");
-  }
-
-  parts.push(`SameSite=${options.sameSite ?? "Lax"}`);
-
+export function createCookie(name: string, value: string, maxAgeSeconds: number) {
+  const parts = [
+    `${name}=${encodeURIComponent(value)}`,
+    "Path=/",
+    `Max-Age=${maxAgeSeconds}`,
+    "HttpOnly",
+    "SameSite=Lax"
+  ];
+  if (secure) parts.push("Secure");
   return parts.join("; ");
 }
 
-export function clearCookie(name: string, secure: boolean) {
-  return serializeCookie(name, "", {
-    path: "/",
-    httpOnly: true,
-    secure,
-    sameSite: "Lax",
-    expires: new Date(0),
-    maxAge: 0
-  });
-}
-
-export function isSecureRequest(request: FastifyRequest) {
-  return request.protocol === "https" || request.headers["x-forwarded-proto"] === "https";
+export function clearCookie(name: string) {
+  return createCookie(name, "", 0);
 }
 
 export function setCookies(reply: FastifyReply, cookies: string[]) {

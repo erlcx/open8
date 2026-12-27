@@ -38,7 +38,14 @@ export function AccountSettingsPage() {
     if (linked) {
       toast({ title: "Discord connected", variant: "success" });
     } else if (error) {
-      toast({ title: "Couldn't link your Discord account", variant: "destructive" });
+      toast({
+        title: "Couldn't link your Discord account",
+        description:
+          error === "already_linked"
+            ? "That Discord account is already linked to someone else. Disconnect it there first."
+            : "Try again in a moment.",
+        variant: "destructive"
+      });
     }
     void queryClient.invalidateQueries({ queryKey: ["auth", "session"] });
     searchParams.delete("discordLinked");
