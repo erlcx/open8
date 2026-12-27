@@ -15,8 +15,11 @@ import { TalkPanel } from "./talk-panel";
 import { TalkProvider, useTalk } from "./talk-context";
 import { VoiceProvider, useVoice } from "./voice-context";
 
-/** A window this small, in a corner beside the game, only has room for who's talking. */
-const COMPACT = "(max-width: 480px) and (max-height: 360px)";
+/**
+ * A window this small, in a corner beside the game, only has room for who's talking. One
+ * without any size isn't small: the desktop app is showing something else.
+ */
+const COMPACT = "(min-width: 1px) and (max-width: 480px) and (max-height: 360px)";
 
 /**
  * Radio: the channels on the left and the one they're on beside it. The voice connection
