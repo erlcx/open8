@@ -139,11 +139,13 @@ function RankEditor({
     name: rank?.name ?? "",
     iconUrl: rank?.iconUrl ?? null,
     isAdmin: rank?.isAdmin ?? false,
-    permissions: inCatalogOrder(rank?.permissions ?? [])
+    permissions: inCatalogOrder(rank?.permissions ?? []),
+    weeklyHours: hoursOf(rank?.weeklyMinutes)
   };
   const { draft, edit, discard, dirty } = useDraft(saved);
   useUnsavedChanges(dirty);
   const [nameError, setNameError] = useState<string>();
+  const [hoursError, setHoursError] = useState<string>();
 
   const scope: RankScope = departmentId ? "department" : "community";
   const readOnly = rank !== undefined && !rank.canManage;
@@ -151,19 +153,25 @@ function RankEditor({
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    const next = { ...draft, name: draft.name.trim() };
+    const { weeklyHours, ...next } = { ...draft, name: draft.name.trim() };
     if (next.name.length < 2) {
       setNameError("Enter a name of at least 2 characters.");
       document.getElementById("rank-name")?.focus();
       return;
     }
-    edit(next);
+    const weeklyMinutes = parseHours(weeklyHours);
+    if (weeklyMinutes === undefined) {
+      setHoursError("Enter hours like 4 or 2.5, up to 168.");
+      document.getElementById("rank-hours")?.focus();
+      return;
+    }
+    edit({ ...next, weeklyHours: hoursOf(weeklyMinutes) });
     if (rank) {
-      update.mutate(next, { onSuccess: () => toast({ title: "Rank saved", variant: "success" }) });
+      update.mutate({ ...next, weeklyMinutes }, { onSuccess: () => toast({ title: "Rank saved", variant: "success" }) });
       return;
     }
     create.mutate(
-      { ...next, departmentId },
+      { ...next, weeklyMinutes, departmentId },
       {
         onSuccess: ({ name }) => {
           toast({
@@ -239,6 +247,31 @@ function RankEditor({
                 disabled={readOnly}
               />
             </Field>
+            {rank?.systemKey ? null : (
+              <Field id="rank-hours" error={hoursError}>
+                <FieldLabel>Hours a week</FieldLabel>
+                <FieldControl>
+                  <Input
+                    value={draft.weeklyHours}
+                    onChange={(event) => {
+                      edit({ weeklyHours: event.target.value });
+                      setHoursError(undefined);
+                    }}
+                    placeholder="4"
+                    inputMode="decimal"
+                    maxLength={6}
+                    className="w-28"
+                    disabled={readOnly}
+                  />
+                </FieldControl>
+                <FieldDescription>
+                  {departmentId
+                    ? "Time on duty in this department that everyone with this rank should reach."
+                    : "Time on duty in any department that everyone with this rank should reach."}{" "}
+                  Leave it empty for none.
+                </FieldDescription>
+              </Field>
+            )}
           </Card>
 
           <Card>
@@ -265,6 +298,7 @@ function RankEditor({
               onDiscard={() => {
                 discard();
                 setNameError(undefined);
+                setHoursError(undefined);
                 update.reset();
               }}
             />
@@ -290,6 +324,17 @@ function RankEditor({
       ) : null}
     </Stack>
   );
+}
+
+const hoursOf = (minutes: number | null | undefined) => (minutes ? String(Number((minutes / 60).toFixed(2))) : "");
+
+/** Hours as whole minutes, null for none, or undefined when it isn't a sensible number. */
+function parseHours(text: string): number | null | undefined {
+  const value = text.trim().replace(",", ".");
+  if (!value) return null;
+  const minutes = Math.round(Number(value) * 60);
+  if (!/^\d*\.?\d+$/.test(value) || minutes > 7 * 24 * 60) return undefined;
+  return minutes || null;
 }
 
 const lockedReason = (rank: ListedRank) =>

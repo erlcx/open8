@@ -5,6 +5,7 @@ import { IconButton, RankInsignia, useToast } from "@open8/ui";
 import { errorMessage } from "@open8/api-client";
 
 import type { ListedRank } from "../../lib/api";
+import { formatMinutes } from "../../lib/format";
 import { useDeleteRank, useReorderRanks } from "../../lib/ranks";
 import { RankActionsMenu } from "./rank-actions-menu";
 import { rankSummary } from "./rank-permissions";
@@ -63,6 +64,9 @@ export function RankLadder({
                   <span className="font-semibold">{rank.name}</span>
                 )}
                 <p className="text-muted-foreground">{rankSummary(rank, ranks[index + 1])}</p>
+                {rank.weeklyMinutes ? (
+                  <p className="text-muted-foreground">{formatMinutes(rank.weeklyMinutes)} on duty a week</p>
+                ) : null}
               </div>
               <div className="sm:w-44">{members(rank)}</div>
             </div>

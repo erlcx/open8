@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { cn } from "@open8/ui";
 
@@ -58,8 +58,14 @@ export function MembersNav({ view }: { view: MembersView }) {
 }
 
 function Entry({ to, active, count, children }: { to: string; active: boolean; count?: number; children: ReactNode }) {
+  const link = useRef<HTMLAnchorElement>(null);
+  // On a phone the tabs scroll sideways, and the open one can be out of sight.
+  useEffect(() => {
+    if (active) link.current?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [active]);
   return (
     <Link
+      ref={link}
       to={to}
       aria-current={active ? "page" : undefined}
       className={cn(

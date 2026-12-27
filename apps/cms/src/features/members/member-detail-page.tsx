@@ -32,6 +32,7 @@ import { useMember, useUpdateMemberNotes } from "../../lib/members";
 import { useDraft } from "../../lib/use-draft";
 import { usePageTitle } from "../../lib/use-page-title";
 import { useUnsavedChanges } from "../../lib/use-unsaved-changes";
+import { MemberActivityCards } from "../activity/activity-cards";
 import { responseStatusLabel } from "../applications/application-meta";
 import { useCommunityContext } from "../communities/community-layout";
 import { MemberWarningsCard } from "../warnings/member-warnings-card";
@@ -83,7 +84,7 @@ function MemberFile({ member }: { member: MemberDetail }) {
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {name}
             <span className="font-sans">
-              <MemberStatusIndicator status={member.status} />
+              <MemberStatusIndicator status={member.status} onLeaveUntil={member.onLeaveUntil} />
             </span>
           </span>
         }
@@ -120,6 +121,7 @@ function MemberFile({ member }: { member: MemberDetail }) {
         <Stack gap="lg">
           {viewer.canReadRecords || isSelf ? <CharactersCard membershipId={member.id} /> : null}
           <ApplicationsCard member={member} />
+          <MemberActivityCards member={member} name={name} />
           <MemberWarningsCard member={member} />
           <MemberHistoryCard membershipId={member.id} accountId={member.accountId} />
         </Stack>

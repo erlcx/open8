@@ -56,6 +56,8 @@ export interface CommunityFieldValues {
   /** X (formerly Twitter) profile URL. */
   twitter: string;
   warningPointLimit: string;
+  /** "0" is Sunday. */
+  weekStartsOn: string;
 }
 
 export type CommunityFieldErrors = Partial<Record<keyof CommunityFieldValues, string>>;

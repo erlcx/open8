@@ -214,7 +214,7 @@ function RosterRow({
             {membership.robloxUsername ?? member.account.robloxUsername}
           </span>
         </div>
-        <MemberStatusIndicator status={membership.status} />
+        <MemberStatusIndicator status={membership.status} onLeaveUntil={member.onLeaveUntil} />
         <div className="sm:w-32">
           <CallsignCell
             department={department}

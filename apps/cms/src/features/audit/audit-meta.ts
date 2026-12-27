@@ -8,7 +8,8 @@ import {
 import { permissionDefinitions } from "@open8/permissions";
 
 import type { AuditLogEntry, AuditName } from "../../lib/api";
-import { formatDate } from "../../lib/format";
+import { weekdays } from "../../lib/days";
+import { formatDate, formatDays, formatMinutes } from "../../lib/format";
 
 export const auditAreaLabel: Record<Exclude<AuditArea, "auth">, string> = {
   community: "Community",
@@ -441,6 +442,15 @@ export function changesIn({ action, metadata }: AuditLogEntry): FieldChange[] {
       { label: "Notes", before: readable("notes", metadata.previousNotes), after: readable("notes", metadata.nextNotes) ?? "" }
     ];
   }
+  if (action === "hours.adjusted") {
+    const minutes = Number(metadata.minutes);
+    const amount = `${formatMinutes(Math.abs(minutes))} ${minutes < 0 ? "taken off" : "added"}`;
+    return [{ label: formatDate(String(metadata.day)), after: amount }];
+  }
+  if (action.startsWith("leave.")) {
+    const days = formatDays(String(metadata.startsOn), String(metadata.endsOn));
+    return [{ label: "Days", after: metadata.ended ? `${days}, ended early` : days }];
+  }
   const previous = asValues(metadata.previous);
   const next = asValues(metadata.next);
   if (!previous || !next) return [];
@@ -490,6 +500,8 @@ function cadChanges(metadata: Values): FieldChange[] {
 const FIELD_LABELS: Record<string, string> = {
   accessMode: "How people get in",
   radioEnabled: "Radio",
+  weekStartsOn: "First day of the week",
+  weeklyMinutes: "Hours a week",
   body: "Text"
 };
 
@@ -499,6 +511,8 @@ const labelOf = (key: string) => FIELD_LABELS[key] ?? humanize(key.replace(/Url$
 function readable(key: string, value: unknown): string | null {
   if (value === null || value === undefined || value === "") return "Empty";
   if (/Url$/.test(key)) return "A picture";
+  if (key === "weekStartsOn") return weekdays[Number(value)] ?? null;
+  if (key === "weeklyMinutes") return formatMinutes(Number(value));
   if (key === "accessMode") return communityAccessModeLabels[value as CommunityAccessMode] ?? String(value);
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value === "number") return String(value);

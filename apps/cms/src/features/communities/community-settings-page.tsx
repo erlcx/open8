@@ -27,6 +27,7 @@ import {
 import { errorMessage } from "@open8/api-client";
 
 import { api, type CommunityRecord } from "../../lib/api";
+import { weekdays } from "../../lib/days";
 import { useUpdateCommunity } from "../../lib/communities";
 import { useConfirm } from "../../lib/use-confirm";
 import { useDraft } from "../../lib/use-draft";
@@ -56,7 +57,8 @@ const valuesOf = (community: CommunityRecord): CommunityFieldValues => ({
   website: community.settings.socials?.website ?? "",
   youtube: community.settings.socials?.youtube ?? "",
   twitter: community.settings.socials?.twitter ?? "",
-  warningPointLimit: community.warningPointLimit?.toString() ?? ""
+  warningPointLimit: community.warningPointLimit?.toString() ?? "",
+  weekStartsOn: String(community.weekStartsOn)
 });
 
 const links: { key: keyof CommunityFieldValues; label: string; placeholder: string; isUrl?: boolean }[] = [
@@ -112,7 +114,8 @@ export function CommunitySettingsPage() {
         accentColor: next.accentColor || null,
         erlcServerCode: next.erlcServerCode || null,
         settings: { ...community.settings, socials },
-        warningPointLimit: next.warningPointLimit ? Number(next.warningPointLimit) : null
+        warningPointLimit: next.warningPointLimit ? Number(next.warningPointLimit) : null,
+        weekStartsOn: Number(next.weekStartsOn)
       },
       {
         onSuccess: () => toast({ title: "Changes saved", variant: "success" }),
@@ -172,21 +175,39 @@ export function CommunitySettingsPage() {
                   </FieldControl>
                   <FieldDescription>People see this before they join.</FieldDescription>
                 </Field>
-                <Field>
-                  <FieldLabel>Time zone</FieldLabel>
-                  <Select value={values.timezone} onValueChange={(zone) => setField("timezone", zone)}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {zones.map((zone) => (
-                        <SelectItem key={zone} value={zone}>
-                          {timezoneLabel(zone)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field>
+                    <FieldLabel>Time zone</FieldLabel>
+                    <Select value={values.timezone} onValueChange={(zone) => setField("timezone", zone)}>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {zones.map((zone) => (
+                          <SelectItem key={zone} value={zone}>
+                            {timezoneLabel(zone)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                  <Field>
+                    <FieldLabel>First day of the week</FieldLabel>
+                    <Select value={values.weekStartsOn} onValueChange={(day) => setField("weekStartsOn", day)}>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {[1, 2, 3, 4, 5, 6, 0].map((day) => (
+                          <SelectItem key={day} value={String(day)}>
+                            {weekdays[day]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FieldDescription>Duty hours are counted from this day.</FieldDescription>
+                  </Field>
+                </div>
               </Stack>
             </CardContent>
           </Card>

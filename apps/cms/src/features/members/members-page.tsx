@@ -337,7 +337,7 @@ function MemberCells({ member, insignia, former }: { member: MemberListItem; ins
               <span className="text-callsign text-muted-foreground">{posting.callsign}</span>
             </p>
           ))}
-          <MemberStatusIndicator status={member.status} />
+          <MemberStatusIndicator status={member.status} onLeaveUntil={member.onLeaveUntil} />
         </div>
       </TableCell>
       <TableCell className="hidden sm:table-cell">
@@ -361,7 +361,7 @@ function MemberCells({ member, insignia, former }: { member: MemberListItem; ins
         {formatDate(former ? member.removedAt : member.joinedAt)}
       </TableCell>
       <TableCell className="hidden whitespace-nowrap sm:table-cell">
-        <MemberStatusIndicator status={member.status} />
+        <MemberStatusIndicator status={member.status} onLeaveUntil={member.onLeaveUntil} />
       </TableCell>
     </>
   );
