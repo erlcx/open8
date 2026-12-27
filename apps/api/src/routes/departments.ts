@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { and, asc, count, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, ne, notInArray } from "drizzle-orm";
 import { db, schema, type DbExecutor } from "@open8/db";
 import {
   canManageDepartment,
@@ -8,12 +8,17 @@ import {
 } from "@open8/permissions";
 import type { AuditActionType } from "@open8/types";
 
-import { getCommunityAccess } from "../lib/access";
+import { getCommunityAccess, memberIdentity } from "../lib/access";
+import { accessChanged } from "../lib/access-changed";
+import { loadAuthority, lockMembership } from "../lib/authority";
+import { endDepartmentDuty } from "../lib/cad-duty";
 import { uniqueSlug } from "../lib/slug";
 import { requireRequestContext } from "../lib/context";
 import { blocked, conflict, forbidden, notFound, validationError } from "../lib/errors";
-import { triggerMemberSync } from "../lib/discord-sync";
+import { triggerCommunitySync, triggerMemberSync } from "../lib/discord-sync";
 import { broadcastCadAccessChanged } from "../lib/cad-realtime";
+import { publishDispatchSnapshot } from "./cad-dispatch";
+import { endRankAssignments } from "./ranks";
 
 interface DepartmentParams {
   departmentId: string;
@@ -35,6 +40,12 @@ interface DepartmentBody {
 interface AssignmentBody {
   reason?: unknown;
 }
+
+/** People who have left the community keep their row, but they aren't on any roster. */
+const onRoster = and(
+  isNull(schema.memberDepartmentAssignments.removedAt),
+  notInArray(schema.communityMemberships.status, ["removed", "banned"])
+);
 
 export async function registerDepartmentRoutes(app: FastifyInstance) {
   app.get(
@@ -65,12 +76,11 @@ export async function registerDepartmentRoutes(app: FastifyInstance) {
               total: count()
             })
             .from(schema.memberDepartmentAssignments)
-            .where(
-              and(
-                inArray(schema.memberDepartmentAssignments.departmentId, ids),
-                isNull(schema.memberDepartmentAssignments.removedAt)
-              )
+            .innerJoin(
+              schema.communityMemberships,
+              eq(schema.memberDepartmentAssignments.membershipId, schema.communityMemberships.id)
             )
+            .where(and(inArray(schema.memberDepartmentAssignments.departmentId, ids), onRoster))
             .groupBy(schema.memberDepartmentAssignments.departmentId),
           db
             .select({ departmentId: schema.ranks.departmentId, total: count() })
@@ -146,15 +156,13 @@ export async function registerDepartmentRoutes(app: FastifyInstance) {
       const context = await requireRequestContext(request);
       const access = await getCommunityAccess(context);
 
-      if (!canManageDepartment(access.subject, "cms.departments.read", request.params.departmentId)) {
+      const department = await ensureDepartment(db, request.params.departmentId);
+      if (!canManageDepartment(access.subject, "cms.departments.read", department.id)) {
         throw forbidden();
       }
 
       return {
-        department: sanitizeDepartmentDetail(
-          await getDepartmentDetail(request.params.departmentId),
-          access.subject
-        )
+        department: sanitizeDepartmentDetail(await getDepartmentDetail(department), access.subject)
       };
     }
   );
@@ -166,7 +174,8 @@ export async function registerDepartmentRoutes(app: FastifyInstance) {
       const input = parseUpdateDepartmentBody(request.body);
       const access = await getCommunityAccess(context);
 
-      if (!canManageDepartment(access.subject, "cms.departments.manage", request.params.departmentId)) {
+      const current = await ensureDepartment(db, request.params.departmentId);
+      if (!canManageDepartment(access.subject, "cms.departments.manage", current.id)) {
         throw forbidden();
       }
 
@@ -174,7 +183,6 @@ export async function registerDepartmentRoutes(app: FastifyInstance) {
         throw validationError("At least one department field must be provided");
       }
 
-      const current = await ensureDepartment(db, request.params.departmentId);
       // Keep the URL slug in sync with the short name.
       if (typeof input.values.shortName === "string" && input.values.shortName !== current.shortName) {
         input.values.slug = await uniqueSlug(input.values.shortName, (candidate) =>
@@ -214,30 +222,60 @@ export async function registerDepartmentRoutes(app: FastifyInstance) {
       const input = parseAssignmentBody(request.body);
       const access = await getCommunityAccess(context);
 
-      if (!canManageDepartment(access.subject, "cms.departments.manage", request.params.departmentId)) {
+      const current = await ensureDepartment(db, request.params.departmentId);
+      if (!canManageDepartment(access.subject, "cms.departments.manage", current.id)) {
         throw forbidden();
       }
 
-      const current = await ensureDepartment(db, request.params.departmentId);
-      const [department] = await db
-        .update(schema.departments)
-        .set({
-          archivedAt: new Date(),
-          archivedByAccountId: context.account.id,
-          updatedAt: new Date()
-        })
-        .where(eq(schema.departments.id, current.id))
-        .returning();
+      const { department, unitsEnded } = await db.transaction(async (tx) => {
+        const now = new Date();
+        const archived = { archivedAt: now, archivedByAccountId: context.account.id, updatedAt: now };
+        const [updated] = await tx
+          .update(schema.departments)
+          .set(archived)
+          .where(eq(schema.departments.id, current.id))
+          .returning();
 
-      await recordDepartmentAudit(db, {
-        actorAccountId: context.account.id,
-        departmentId: department.id,
-        action: "department.archived",
-        reason: input.reason,
-        metadata: { previous: current, next: department }
+        // The department takes its ranks and roster with it.
+        const ranks = await tx
+          .update(schema.ranks)
+          .set(archived)
+          .where(and(eq(schema.ranks.departmentId, current.id), isNull(schema.ranks.archivedAt)))
+          .returning({ id: schema.ranks.id });
+        await endRankAssignments(
+          tx,
+          context.account.id,
+          inArray(
+            schema.memberRankAssignments.rankId,
+            ranks.map((rank) => rank.id)
+          ),
+          input.reason
+        );
+        await tx
+          .update(schema.memberDepartmentAssignments)
+          .set({ removedAt: now, removedByAccountId: context.account.id })
+          .where(
+            and(
+              eq(schema.memberDepartmentAssignments.departmentId, current.id),
+              isNull(schema.memberDepartmentAssignments.removedAt)
+            )
+          );
+        const ended = await endDepartmentDuty(tx, current.id, context.account.id);
+
+        await recordDepartmentAudit(tx, {
+          actorAccountId: context.account.id,
+          departmentId: updated.id,
+          action: "department.archived",
+          reason: input.reason,
+          metadata: { previous: current, next: updated }
+        });
+
+        return { department: updated, unitsEnded: ended };
       });
 
-      broadcastCadAccessChanged("department.archived");
+      triggerCommunitySync(request.log);
+      await accessChanged("department.archived", request.log);
+      if (unitsEnded > 0) await publishDispatchSnapshot();
       return { department: sanitizeDepartment(department) };
     }
   );
@@ -265,13 +303,13 @@ async function assignDepartmentMember(request: FastifyRequest<{ Params: Departme
   const context = await requireRequestContext(request);
   const input = parseAssignmentBody(request.body);
   const access = await getCommunityAccess(context);
+  const department = await ensureDepartment(db, request.params.departmentId);
 
-  if (!canManageDepartment(access.subject, "cms.members.manage", request.params.departmentId)) {
+  if (!canManageDepartment(access.subject, "cms.members.manage", department.id)) {
     throw forbidden();
   }
 
   const result = await db.transaction(async (tx) => {
-    const department = await ensureDepartment(tx, request.params.departmentId);
     const membership = await ensureActiveMember(tx, request.params.membershipId);
     const existing = await tx.query.memberDepartmentAssignments.findFirst({
       where: and(
@@ -310,16 +348,21 @@ async function assignDepartmentMember(request: FastifyRequest<{ Params: Departme
   });
 
   triggerMemberSync(result.membership.id, request.log);
-  broadcastCadAccessChanged("department.member_assigned");
+  await accessChanged("department.member_assigned", request.log);
 
-  return { ...result, department: sanitizeDepartment(result.department) };
+  return {
+    ...result,
+    department: sanitizeDepartment(result.department),
+    membership: memberIdentity(result.membership)
+  };
 }
 
 async function setDepartmentMemberCallsign(request: FastifyRequest<{ Params: DepartmentMemberParams }>) {
   const context = await requireRequestContext(request);
   const access = await getCommunityAccess(context);
+  const department = await ensureDepartment(db, request.params.departmentId);
 
-  if (!canManageDepartment(access.subject, "cms.members.manage", request.params.departmentId)) {
+  if (!canManageDepartment(access.subject, "cms.members.manage", department.id)) {
     throw forbidden();
   }
 
@@ -327,7 +370,6 @@ async function setDepartmentMemberCallsign(request: FastifyRequest<{ Params: Dep
   const reason = optionalString(body.reason, "reason", 500);
 
   const result = await db.transaction(async (tx) => {
-    const department = await ensureDepartment(tx, request.params.departmentId);
     const assignment = await tx.query.memberDepartmentAssignments.findFirst({
       where: and(
         eq(schema.memberDepartmentAssignments.departmentId, department.id),
@@ -382,17 +424,18 @@ async function setDepartmentMemberCallsign(request: FastifyRequest<{ Params: Dep
   return { ...result, department: sanitizeDepartment(result.department) };
 }
 
+/** Take a member off the roster, along with their ranks and duty in the department. */
 async function removeDepartmentMember(request: FastifyRequest<{ Params: DepartmentMemberParams }>) {
   const context = await requireRequestContext(request);
   const input = parseAssignmentBody(request.body);
   const access = await getCommunityAccess(context);
+  const department = await ensureDepartment(db, request.params.departmentId);
 
-  if (!canManageDepartment(access.subject, "cms.members.manage", request.params.departmentId)) {
+  if (!canManageDepartment(access.subject, "cms.members.manage", department.id)) {
     throw forbidden();
   }
 
   const result = await db.transaction(async (tx) => {
-    const department = await ensureDepartment(tx, request.params.departmentId);
     const membership = await ensureMember(tx, request.params.membershipId);
     const assignment = await tx.query.memberDepartmentAssignments.findFirst({
       where: and(
@@ -405,6 +448,34 @@ async function removeDepartmentMember(request: FastifyRequest<{ Params: Departme
     if (!assignment) {
       throw notFound("Member is not assigned to this department");
     }
+
+    // Leaving is fine; anyone else has to be below you.
+    if (membership.id !== access.membership.id) {
+      const authority = await loadAuthority(tx, access, "cms.members.manage", department.id);
+      await authority.assertOutranks(membership);
+    }
+
+    await endRankAssignments(
+      tx,
+      context.account.id,
+      and(
+        eq(schema.memberRankAssignments.membershipId, membership.id),
+        inArray(
+          schema.memberRankAssignments.rankId,
+          tx
+            .select({ id: schema.ranks.id })
+            .from(schema.ranks)
+            .where(eq(schema.ranks.departmentId, department.id))
+        )
+      ),
+      input.reason
+    );
+    const unitsEnded = await endDepartmentDuty(
+      tx,
+      department.id,
+      context.account.id,
+      membership.id
+    );
 
     const [removed] = await tx
       .update(schema.memberDepartmentAssignments)
@@ -424,25 +495,37 @@ async function removeDepartmentMember(request: FastifyRequest<{ Params: Departme
       }
     });
 
-    return { department, membership, assignment: removed };
+    return { membership, assignment: removed, unitsEnded };
   });
 
   triggerMemberSync(result.membership.id, request.log);
-  broadcastCadAccessChanged("department.member_removed");
+  await accessChanged("department.member_removed", request.log);
+  if (result.unitsEnded > 0) await publishDispatchSnapshot();
 
-  return { ...result, department: sanitizeDepartment(result.department) };
+  return {
+    department: sanitizeDepartment(department),
+    membership: memberIdentity(result.membership),
+    assignment: result.assignment
+  };
 }
 
 
-async function getDepartmentDetail(departmentId: string) {
-  const department = await ensureDepartment(db, departmentId);
-
+async function getDepartmentDetail(department: typeof schema.departments.$inferSelect) {
   const [members, ranks, memberRanks] = await Promise.all([
     db
       .select({
-        assignment: schema.memberDepartmentAssignments,
+        assignment: {
+          id: schema.memberDepartmentAssignments.id,
+          assignedAt: schema.memberDepartmentAssignments.assignedAt,
+          callsign: schema.memberDepartmentAssignments.callsign
+        },
         membership: schema.communityMemberships,
-        account: schema.platformAccounts,
+        account: {
+          id: schema.platformAccounts.id,
+          displayName: schema.platformAccounts.displayName,
+          robloxUserId: schema.platformAccounts.robloxUserId,
+          robloxUsername: schema.platformAccounts.robloxUsername
+        },
         imageUrl: schema.user.image
       })
       .from(schema.memberDepartmentAssignments)
@@ -452,12 +535,7 @@ async function getDepartmentDetail(departmentId: string) {
       )
       .innerJoin(schema.platformAccounts, eq(schema.communityMemberships.accountId, schema.platformAccounts.id))
       .leftJoin(schema.user, eq(schema.platformAccounts.userId, schema.user.id))
-      .where(
-        and(
-          eq(schema.memberDepartmentAssignments.departmentId, department.id),
-          isNull(schema.memberDepartmentAssignments.removedAt)
-        )
-      ),
+      .where(and(eq(schema.memberDepartmentAssignments.departmentId, department.id), onRoster)),
     db
       .select()
       .from(schema.ranks)
@@ -465,7 +543,10 @@ async function getDepartmentDetail(departmentId: string) {
       .orderBy(asc(schema.ranks.position), asc(schema.ranks.name)),
     // Each member's active rank within this department (one active rank per department).
     db
-      .select({ membershipId: schema.memberRankAssignments.membershipId, rank: schema.ranks })
+      .select({
+        membershipId: schema.memberRankAssignments.membershipId,
+        rank: { id: schema.ranks.id, name: schema.ranks.name, position: schema.ranks.position }
+      })
       .from(schema.memberRankAssignments)
       .innerJoin(schema.ranks, eq(schema.memberRankAssignments.rankId, schema.ranks.id))
       .where(
@@ -480,8 +561,8 @@ async function getDepartmentDetail(departmentId: string) {
   const rankByMembership = new Map(memberRanks.map((row) => [row.membershipId, row.rank]));
   const membersWithRank = members.map((member) => ({
     assignment: member.assignment,
-    membership: member.membership,
-    account: { ...member.account, imageUrl: member.imageUrl ?? null },
+    membership: memberIdentity(member.membership),
+    account: { ...member.account, imageUrl: member.imageUrl },
     rank: rankByMembership.get(member.membership.id) ?? null
   }));
 
@@ -543,9 +624,7 @@ async function ensureDepartment(tx: DbExecutor, ref: string) {
 }
 
 async function ensureMember(tx: DbExecutor, membershipId: string) {
-  const membership = await tx.query.communityMemberships.findFirst({
-    where: eq(schema.communityMemberships.id, membershipId)
-  });
+  const membership = await lockMembership(tx, membershipId);
 
   if (!membership) {
     throw notFound("Member was not found");

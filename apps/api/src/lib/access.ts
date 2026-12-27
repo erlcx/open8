@@ -1,5 +1,5 @@
-import { and, eq, isNull } from "drizzle-orm";
-import { db, schema } from "@open8/db";
+import { and, eq, isNotNull, isNull, or } from "drizzle-orm";
+import { db, schema, type DbExecutor } from "@open8/db";
 import {
   canAccessCommunity,
   canRankGrant,
@@ -13,6 +13,7 @@ import {
 
 import type { ActorContext } from "./context";
 import { forbidden, notFound } from "./errors";
+import { isUuid } from "./parse";
 
 /** The site's one community, or undefined before it has been set up. */
 export async function findCommunity() {
@@ -86,7 +87,7 @@ export async function getCommunityAccess(context: ActorContext): Promise<Communi
   let subject = realSubject;
   let previewRankId: string | null = null;
 
-  if (context.viewAsRankId && canPreview) {
+  if (isUuid(context.viewAsRankId) && canPreview) {
     const targetRank = await db.query.ranks.findFirst({
       where: and(eq(schema.ranks.id, context.viewAsRankId), isNull(schema.ranks.archivedAt))
     });
@@ -166,6 +167,56 @@ function rankAssignments(rank: RankPermissionSource): PermissionAssignment[] {
 }
 
 /**
+ * The ranks that count for a member right now. A department rank only does while the
+ * member is in the department and the department isn't archived.
+ */
+export async function loadActiveRanks(tx: DbExecutor, membershipId: string) {
+  return tx
+    .select({
+      permissions: schema.ranks.permissions,
+      departmentId: schema.ranks.departmentId,
+      isAdmin: schema.ranks.isAdmin,
+      position: schema.ranks.position
+    })
+    .from(schema.memberRankAssignments)
+    .innerJoin(schema.ranks, eq(schema.memberRankAssignments.rankId, schema.ranks.id))
+    .leftJoin(
+      schema.departments,
+      and(eq(schema.ranks.departmentId, schema.departments.id), isNull(schema.departments.archivedAt))
+    )
+    .leftJoin(
+      schema.memberDepartmentAssignments,
+      and(
+        eq(schema.memberDepartmentAssignments.departmentId, schema.departments.id),
+        eq(schema.memberDepartmentAssignments.membershipId, membershipId),
+        isNull(schema.memberDepartmentAssignments.removedAt)
+      )
+    )
+    .where(
+      and(
+        eq(schema.memberRankAssignments.membershipId, membershipId),
+        isNull(schema.memberRankAssignments.removedAt),
+        isNull(schema.ranks.archivedAt),
+        or(isNull(schema.ranks.departmentId), isNotNull(schema.memberDepartmentAssignments.id))
+      )
+    );
+}
+
+/** What anyone who can see a member may know: no staff notes, infractions, or history. */
+export function memberIdentity(membership: typeof schema.communityMemberships.$inferSelect) {
+  return {
+    id: membership.id,
+    accountId: membership.accountId,
+    slug: membership.slug,
+    status: membership.status,
+    displayName: membership.displayName,
+    robloxUserId: membership.robloxUserId,
+    robloxUsername: membership.robloxUsername,
+    joinedAt: membership.joinedAt
+  };
+}
+
+/**
  * Resolve a membership's permission picture from its ranks. Every member carries
  * the community's implicit "Everyone" baseline; on top of that, each assigned rank
  * grants its permissions scoped to the rank (department ranks → that department;
@@ -175,21 +226,7 @@ function rankAssignments(rank: RankPermissionSource): PermissionAssignment[] {
  */
 async function loadMembershipPermissions(membershipId: string) {
   const [rankRows, everyoneRank] = await Promise.all([
-    db
-      .select({
-        permissions: schema.ranks.permissions,
-        departmentId: schema.ranks.departmentId,
-        isAdmin: schema.ranks.isAdmin
-      })
-      .from(schema.memberRankAssignments)
-      .innerJoin(schema.ranks, eq(schema.memberRankAssignments.rankId, schema.ranks.id))
-      .where(
-        and(
-          eq(schema.memberRankAssignments.membershipId, membershipId),
-          isNull(schema.memberRankAssignments.removedAt),
-          isNull(schema.ranks.archivedAt)
-        )
-      ),
+    loadActiveRanks(db, membershipId),
     db.query.ranks.findFirst({
       where: and(eq(schema.ranks.systemKey, "everyone"), isNull(schema.ranks.archivedAt))
     })

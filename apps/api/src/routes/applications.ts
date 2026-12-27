@@ -1,7 +1,11 @@
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from "fastify";
 import { and, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { db, schema, type DbExecutor } from "@open8/db";
-import { hasDepartmentPermission, hasCommunityPermission } from "@open8/permissions";
+import {
+  canManageDepartment,
+  hasDepartmentPermission,
+  hasCommunityPermission
+} from "@open8/permissions";
 import {
   applicationFormKinds,
   applicationFormStatuses,
@@ -12,8 +16,11 @@ import {
 } from "@open8/types";
 
 import { getCommunityAccess, requireCommunity, type CommunityAccess } from "../lib/access";
+import { accessChanged } from "../lib/access-changed";
 import { writeAudit } from "../lib/audit";
-import { requireRequestContext } from "../lib/context";
+import { lockMembership } from "../lib/authority";
+import { requireRequestContext, type RequestContext } from "../lib/context";
+import { triggerMemberSync } from "../lib/discord-sync";
 import { blocked, conflict, forbidden, notFound, validationError } from "../lib/errors";
 import {
   createFieldDefinition,
@@ -39,13 +46,15 @@ import {
 } from "../lib/parse";
 import { normalizeFieldValues } from "../lib/record-schema";
 import { uniqueSlug } from "../lib/slug";
-import { broadcastCadAccessChanged } from "../lib/cad-realtime";
 import { notifyApplicationSubmitted, notifyMemberEvent } from "../lib/discord-notify";
+import { changeMemberStatus } from "./members";
+import { endRankAssignments, giveRank } from "./ranks";
 
 /** The Drizzle transaction handle (exposes `.query`, `.select`, writes). */
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 type ApplicationForm = typeof schema.applicationForms.$inferSelect;
+type ApplicationResponse = typeof schema.applicationResponses.$inferSelect;
 
 interface FormParams {
   formRef: string;
@@ -76,7 +85,7 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
     "/v1/applications",
     async (request: FastifyRequest) => {
       const { access } = await requireApplicationsRead(request);
-      const scope = applicationsScope(access);
+      const scope = applicationsScope(access, ["cms.applications.review", "cms.applications.edit"]);
 
       const forms = await db
         .select()
@@ -339,7 +348,7 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
     "/v1/application-responses",
     async (request: FastifyRequest<{ Querystring: ResponseListQuery }>) => {
       const { access } = await requireApplicationsRead(request);
-      const scope = applicationsScope(access);
+      const scope = applicationsScope(access, ["cms.applications.review"]);
       const formFilter = optionalQueryString(request.query.formId, "formId", 36);
       const status = parseResponseStatusQuery(request.query.status);
 
@@ -384,7 +393,7 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
     async (request: FastifyRequest<{ Params: ResponseParams }>) => {
       const { access } = await requireApplicationsRead(request);
       const { response, form, account, imageUrl } = await ensureResponse(request.params.responseId);
-      if (!canReadForm(access, form)) {
+      if (!hasCommunityApplicationsAccess(access) && !canReviewForm(access, form)) {
         throw forbidden();
       }
 
@@ -398,7 +407,11 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
         form: { ...form, fields },
         events,
         // Per-form: reading doesn't imply the caller may decide on it.
-        canReview: canReviewForm(access, form)
+        canReview: canReviewForm(access, form) && !isOwnApplication(access, response),
+        /** Whether they may also put the applicant on a rank while accepting. */
+        canAssignRank:
+          form.targetDepartmentId !== null &&
+          canManageDepartment(access.subject, "cms.members.manage", form.targetDepartmentId)
       };
     }
   );
@@ -411,9 +424,7 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
 
       const body = requiredString(parseObject(request.body).body, "body", 1, 5000);
       const { response, form } = await ensureResponse(request.params.responseId);
-      if (!canReviewForm(access, form)) {
-        throw forbidden();
-      }
+      requireReview(access, response, form);
 
       const event = await db.transaction(async (tx) => {
         const created = await recordResponseEvent(tx, {
@@ -450,9 +461,7 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
 
       const result = await db.transaction(async (tx) => {
         const { response, form } = await ensureResponseTx(tx, request.params.responseId);
-        if (!canReviewForm(access, form)) {
-          throw forbidden();
-        }
+        requireReview(access, response, form);
         if (!inFlightStatuses.includes(response.status)) {
           throw blocked(`This application is already ${response.status}`);
         }
@@ -567,6 +576,7 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
       const context = await requireRequestContext(request);
       const community = await requireCommunity();
       const membership = await findMembership(context.account.id);
+      await refuseWhilePreviewing(context, membership);
       const form = await ensureOpenForm(request.params.formRef);
 
       const memberDepartmentIds = membership ? await activeDepartmentIds(membership.id) : new Set<string>();
@@ -658,15 +668,11 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
     "/v1/my-applications/:responseId/withdraw",
     async (request: FastifyRequest<{ Params: ResponseParams }>) => {
       const context = await requireRequestContext(request);
+      await refuseWhilePreviewing(context, await findMembership(context.account.id));
 
       const result = await db.transaction(async (tx) => {
-        const response = await tx.query.applicationResponses.findFirst({
-          where: and(
-            eq(schema.applicationResponses.id, requireUuid(request.params.responseId, "responseId")),
-            eq(schema.applicationResponses.applicantAccountId, context.account.id)
-          )
-        });
-        if (!response) {
+        const { response } = await ensureResponseTx(tx, request.params.responseId);
+        if (response.applicantAccountId !== context.account.id) {
           throw notFound("Application was not found");
         }
         if (!inFlightStatuses.includes(response.status)) {
@@ -726,9 +732,7 @@ export async function applyApplicationDeny(
   const actorAccountId = access.membership.accountId;
   return db.transaction(async (tx) => {
     const { response, form } = await ensureResponseTx(tx, responseId);
-    if (!canReviewForm(access, form)) {
-      throw forbidden();
-    }
+    requireReview(access, response, form);
     if (!inFlightStatuses.includes(response.status)) {
       throw blocked(`This application is already ${response.status}`);
     }
@@ -778,9 +782,7 @@ export async function applyApplicationAccept(
 
   const result = await db.transaction(async (tx) => {
     const { response, form } = await ensureResponseTx(tx, responseId);
-    if (!canReviewForm(access, form)) {
-      throw forbidden();
-    }
+    requireReview(access, response, form);
     if (!inFlightStatuses.includes(response.status)) {
       throw blocked(`This application is already ${response.status}`);
     }
@@ -792,9 +794,10 @@ export async function applyApplicationAccept(
       throw notFound("Applicant account was not found");
     }
 
-    let membership = await tx.query.communityMemberships.findFirst({
+    const existing = await tx.query.communityMemberships.findFirst({
       where: eq(schema.communityMemberships.accountId, account.id)
     });
+    let membership = existing && (await lockMembership(tx, existing.id));
 
     if (form.kind === "department") {
       // Department forms are member-only; the applicant must already be active.
@@ -802,9 +805,11 @@ export async function applyApplicationAccept(
         throw blocked("The applicant must be an active member to join a department");
       }
     } else {
-      // Community form: create the membership, or activate an existing non-active one.
-      if (membership?.status === "banned") {
-        throw blocked("A banned account can't be accepted");
+      // Community form: create the membership, or bring back someone who left.
+      if (membership?.status === "banned" || membership?.status === "suspended") {
+        throw blocked(
+          `The applicant is ${membership.status}. Restore them from their member page instead.`
+        );
       }
       if (membership && membership.status === "active") {
         throw conflict("The applicant is already a member of this community");
@@ -827,20 +832,32 @@ export async function applyApplicationAccept(
             joinedAt: now
           })
           .returning();
+        await recordMembershipApproval(tx, actorAccountId, membership.id);
       } else {
-        [membership] = await tx
-          .update(schema.communityMemberships)
-          .set({
-            status: "active",
-            joinedAt: membership.joinedAt ?? now,
-            removedAt: null,
-            removedByAccountId: null,
-            updatedAt: now
-          })
-          .where(eq(schema.communityMemberships.id, membership.id))
-          .returning();
+        ({ membership } = await changeMemberStatus(
+          tx,
+          access,
+          membership.id,
+          "active",
+          "member.approved",
+          input.reason ?? undefined
+        ));
+        // They rejoin as a new member, without the ranks and departments they had.
+        await endRankAssignments(
+          tx,
+          actorAccountId,
+          eq(schema.memberRankAssignments.membershipId, membership.id)
+        );
+        await tx
+          .update(schema.memberDepartmentAssignments)
+          .set({ removedAt: now, removedByAccountId: actorAccountId })
+          .where(
+            and(
+              eq(schema.memberDepartmentAssignments.membershipId, membership.id),
+              isNull(schema.memberDepartmentAssignments.removedAt)
+            )
+          );
       }
-      await recordMembershipApproval(tx, actorAccountId, membership.id);
     }
 
     // Department + rank assignment for department forms.
@@ -866,8 +883,8 @@ export async function applyApplicationAccept(
         if (!rank || rank.departmentId !== department.id) {
           throw validationError("The chosen rank doesn't belong to this form's department");
         }
+        await giveRank(tx, access, rank.id, membership.id, input.reason ?? undefined);
         assignedRankId = rank.id;
-        await assignRank(tx, actorAccountId, rank.id, membership.id);
       }
 
       await writeAudit(tx, {
@@ -943,7 +960,8 @@ export async function applyApplicationAccept(
     };
   });
 
-  broadcastCadAccessChanged("application.accepted");
+  triggerMemberSync(result.membershipId, log);
+  await accessChanged("application.accepted", log);
   // Community-form accepts add/activate a member — surface that in the log channel.
   if (result.formKind !== "department") {
     notifyMemberEvent(
@@ -983,12 +1001,14 @@ function hasCommunityApplicationsAccess(access: CommunityAccess) {
   );
 }
 
-/** Departments whose ranks grant this caller application review or editing. */
-function accessibleDepartmentIds(access: CommunityAccess): string[] {
+type DepartmentApplicationsKey = "cms.applications.review" | "cms.applications.edit";
+
+/** Departments whose ranks grant this caller one of `keys`. */
+function departmentIdsWith(access: CommunityAccess, keys: DepartmentApplicationsKey[]): string[] {
   const ids = new Set<string>();
   for (const permission of access.subject.permissions ?? []) {
     if (
-      (permission.key === "cms.applications.review" || permission.key === "cms.applications.edit") &&
+      (keys as string[]).includes(permission.key) &&
       permission.scope === "department" &&
       permission.departmentId
     ) {
@@ -1000,20 +1020,27 @@ function accessibleDepartmentIds(access: CommunityAccess): string[] {
 
 /** Whether the caller can reach the applications area at all. */
 function canAccessApplications(access: CommunityAccess) {
-  return hasCommunityApplicationsAccess(access) || accessibleDepartmentIds(access).length > 0;
+  return (
+    hasCommunityApplicationsAccess(access) ||
+    departmentIdsWith(access, ["cms.applications.review", "cms.applications.edit"]).length > 0
+  );
 }
 
-/** Which forms/responses the caller may read: everything, or specific departments. */
+/**
+ * Which forms or responses the caller may read: everything, or those of specific
+ * departments. Editing a form doesn't include reading what people answered.
+ */
 function applicationsScope(
-  access: CommunityAccess
+  access: CommunityAccess,
+  keys: DepartmentApplicationsKey[]
 ): { all: true } | { all: false; departmentIds: string[] } {
   if (hasCommunityApplicationsAccess(access)) {
     return { all: true };
   }
-  return { all: false, departmentIds: accessibleDepartmentIds(access) };
+  return { all: false, departmentIds: departmentIdsWith(access, keys) };
 }
 
-/** Whether the caller may read a specific form and its responses. */
+/** Whether the caller may read a specific form. */
 function canReadForm(access: CommunityAccess, form: ApplicationForm) {
   if (form.kind === "department" && form.targetDepartmentId) {
     return (
@@ -1034,6 +1061,23 @@ function canReviewForm(access: CommunityAccess, form: ApplicationForm) {
     );
   }
   return hasCommunityPermission(access.subject, "cms.applications.manage");
+}
+
+function isOwnApplication(access: CommunityAccess, response: ApplicationResponse) {
+  return response.applicantAccountId === access.membership.accountId;
+}
+
+function requireReview(
+  access: CommunityAccess,
+  response: ApplicationResponse,
+  form: ApplicationForm
+) {
+  if (!canReviewForm(access, form)) {
+    throw forbidden();
+  }
+  if (isOwnApplication(access, response)) {
+    throw forbidden("You can't review your own application.");
+  }
 }
 
 /** Whether the caller may build/edit a specific form. */
@@ -1112,9 +1156,12 @@ async function ensureResponseTx(tx: Tx, responseId: string) {
   if (!isUuid(responseId)) {
     throw notFound("Application was not found");
   }
-  const response = await tx.query.applicationResponses.findFirst({
-    where: eq(schema.applicationResponses.id, responseId)
-  });
+  // Locked, so of an accept, a deny, and a withdrawal at the same moment only one counts.
+  const [response] = await tx
+    .select()
+    .from(schema.applicationResponses)
+    .where(eq(schema.applicationResponses.id, responseId))
+    .for("update");
   if (!response) {
     throw notFound("Application was not found");
   }
@@ -1133,6 +1180,19 @@ async function findMembership(accountId: string) {
   });
 }
 
+/**
+ * These routes also serve people who aren't members, so they don't go through
+ * getCommunityAccess, which is what keeps "View as" read-only everywhere else.
+ */
+async function refuseWhilePreviewing(
+  context: RequestContext,
+  membership: Awaited<ReturnType<typeof findMembership>>
+) {
+  if (context.viewAsRankId && membership?.status === "active") {
+    await getCommunityAccess(context);
+  }
+}
+
 /** Whether an account in the given membership state may apply to a form. */
 function isEligibleToApply(
   form: ApplicationForm,
@@ -1144,9 +1204,9 @@ function isEligibleToApply(
   if (form.kind === "community") {
     // Community "join" forms only exist in `application` mode — `private` is
     // invite-only and `public` is instant self-join, neither uses a join form.
-    // For people who aren't members yet.
+    // For people who aren't members yet, or left. A suspension is lifted, not applied out of.
     if (accessMode !== "application") return false;
-    return !isActiveMember && membershipStatus !== "banned";
+    return membershipStatus === null || membershipStatus === "removed";
   }
   // Department forms are for active members not already in the target department.
   if (!isActiveMember || !form.targetDepartmentId) return false;
@@ -1195,23 +1255,6 @@ async function assignDepartment(tx: Tx, actorAccountId: string, departmentId: st
   const [assignment] = await tx
     .insert(schema.memberDepartmentAssignments)
     .values({ departmentId, membershipId, assignedByAccountId: actorAccountId })
-    .returning();
-  return assignment;
-}
-
-async function assignRank(tx: Tx, actorAccountId: string, rankId: string, membershipId: string) {
-  const existing = await tx.query.memberRankAssignments.findFirst({
-    where: and(
-      eq(schema.memberRankAssignments.rankId, rankId),
-      eq(schema.memberRankAssignments.membershipId, membershipId),
-      isNull(schema.memberRankAssignments.removedAt)
-    )
-  });
-  if (existing) return existing;
-
-  const [assignment] = await tx
-    .insert(schema.memberRankAssignments)
-    .values({ rankId, membershipId, assignedByAccountId: actorAccountId })
     .returning();
   return assignment;
 }

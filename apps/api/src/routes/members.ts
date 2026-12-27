@@ -1,16 +1,27 @@
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from "fastify";
-import { and, desc, eq, ilike, inArray, isNull, or } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { db, schema } from "@open8/db";
-import { hasCommunityPermission } from "@open8/permissions";
+import { hasCommunityPermission, isCommunityOwner } from "@open8/permissions";
 import type { AuditActionType, MemberStatus } from "@open8/types";
 
-import { getCommunityAccess, requireCommunity, type CommunityAccess } from "../lib/access";
+import {
+  getCommunityAccess,
+  memberIdentity,
+  requireCommunity,
+  type CommunityAccess
+} from "../lib/access";
+import { accessChanged } from "../lib/access-changed";
+import { loadAuthority, lockMembership } from "../lib/authority";
+import { endMemberDuty } from "../lib/cad-duty";
 import { notifyMemberEvent } from "../lib/discord-notify";
 import { uniqueSlug } from "../lib/slug";
 import { requireRequestContext } from "../lib/context";
 import { blocked, conflict, forbidden, notFound, validationError } from "../lib/errors";
 import { triggerMemberSync } from "../lib/discord-sync";
-import { broadcastCadAccessChanged } from "../lib/cad-realtime";
+import { isUuid } from "../lib/parse";
+import { publishDispatchSnapshot } from "./cad-dispatch";
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 interface MemberParams {
   membershipId: string;
@@ -23,7 +34,6 @@ interface MemberListQuery {
 
 interface InviteBody {
   accountId?: unknown;
-  robloxUserId?: unknown;
   robloxUsername?: unknown;
   notes?: unknown;
   reason?: unknown;
@@ -87,7 +97,10 @@ export async function registerMemberRoutes(app: FastifyInstance) {
 
       return {
         members: rows.map((row) => ({
-          ...serializeMemberSummary(row.membership, row.account, row.imageUrl),
+          ...withoutOwnNotes(
+            access,
+            serializeMemberSummary(row.membership, row.account, row.imageUrl)
+          ),
           departments: departments.get(row.membership.id) ?? []
         }))
       };
@@ -107,7 +120,9 @@ export async function registerMemberRoutes(app: FastifyInstance) {
 
       const account = await findInviteAccount(input);
       if (!account) {
-        throw notFound("Invitee must be an existing platform account");
+        throw notFound(
+          `${input.robloxUsername ?? "This person"} hasn't signed in to this site yet. Send them the link, then add them here.`
+        );
       }
 
       const existing = await db.query.communityMemberships.findFirst({
@@ -136,8 +151,8 @@ export async function registerMemberRoutes(app: FastifyInstance) {
             status: "active",
             joinedAt: new Date(),
             displayName: null,
-            robloxUserId: input.robloxUserId ?? account.robloxUserId,
-            robloxUsername: input.robloxUsername ?? account.robloxUsername,
+            robloxUserId: account.robloxUserId,
+            robloxUsername: account.robloxUsername,
             notes: input.notes ?? null,
             applicationHistory: input.applicationHistory
           })
@@ -154,7 +169,8 @@ export async function registerMemberRoutes(app: FastifyInstance) {
         return created;
       });
 
-      broadcastCadAccessChanged("member.invited");
+      triggerMemberSync(membership.id, request.log);
+      await accessChanged("member.invited", request.log);
       notifyMemberEvent(
         access.community,
         {
@@ -220,7 +236,8 @@ export async function registerMemberRoutes(app: FastifyInstance) {
         return created;
       });
 
-      broadcastCadAccessChanged("member.joined");
+      triggerMemberSync(membership.id, request.log);
+      await accessChanged("member.joined", request.log);
       notifyMemberEvent(
         community,
         {
@@ -246,7 +263,7 @@ export async function registerMemberRoutes(app: FastifyInstance) {
       }
 
       const member = await getMemberDetail(request.params.membershipId);
-      return { member };
+      return { member: withoutOwnNotes(access, member) };
     }
   );
 
@@ -265,11 +282,21 @@ export async function registerMemberRoutes(app: FastifyInstance) {
       const history = await db
         .select({
           entry: schema.memberHistory,
-          actor: schema.platformAccounts
+          actor: {
+            id: schema.platformAccounts.id,
+            displayName: schema.platformAccounts.displayName
+          }
         })
         .from(schema.memberHistory)
         .leftJoin(schema.platformAccounts, eq(schema.memberHistory.actorAccountId, schema.platformAccounts.id))
-        .where(eq(schema.memberHistory.membershipId, request.params.membershipId))
+        .where(
+          and(
+            eq(schema.memberHistory.membershipId, request.params.membershipId),
+            canReadNotes(access, request.params.membershipId)
+              ? undefined
+              : ne(schema.memberHistory.action, "member.notes_updated")
+          )
+        )
         .orderBy(desc(schema.memberHistory.createdAt));
 
       return { history: history.map((row) => ({ ...row.entry, actor: row.actor })) };
@@ -309,6 +336,9 @@ export async function registerMemberRoutes(app: FastifyInstance) {
       }
 
       const current = await ensureMemberInCommunity(request.params.membershipId);
+      if (!canReadNotes(access, current.id)) {
+        throw forbidden("You can't change the staff notes about yourself.");
+      }
       const [membership] = await db
         .update(schema.communityMemberships)
         .set({ notes: input.notes, updatedAt: new Date() })
@@ -323,7 +353,7 @@ export async function registerMemberRoutes(app: FastifyInstance) {
         metadata: { previousNotes: current.notes, nextNotes: membership.notes }
       });
 
-      return { member: membership };
+      return { member: { ...memberIdentity(membership), notes: membership.notes } };
     }
   );
 }
@@ -346,18 +376,51 @@ async function updateMemberStatus(
     input.reason
   );
 
-  return { member: membership };
+  return { member: memberIdentity(membership) };
 }
 
 /**
- * Change a member's status with every guard the HTTP route applies (permission,
- * owner protection, peer protection, transition rules), then
- * resync Discord roles and notify. Shared by the member routes and the bot's
- * internal Discord routes; the actor is `access`'s member.
+ * Change a member's status ({@link changeMemberStatus}), then resync Discord roles and
+ * notify. Shared by the member routes and the bot's internal Discord routes; the actor
+ * is `access`'s member.
  */
 export async function applyMemberStatusChange(
   access: CommunityAccess,
   log: FastifyBaseLogger,
+  membershipId: string,
+  status: MemberStatus,
+  action: AuditActionType,
+  reason?: string
+) {
+  const { membership, unitsEnded } = await db.transaction((tx) =>
+    changeMemberStatus(tx, access, membershipId, status, action, reason)
+  );
+
+  // Status drives whether the member keeps their mapped Discord roles — resync.
+  triggerMemberSync(membership.id, log);
+  await accessChanged(action, log);
+  if (unitsEnded > 0) await publishDispatchSnapshot();
+  notifyMemberEvent(
+    access.community,
+    {
+      action,
+      memberName: membership.displayName ?? membership.robloxUsername ?? "A member",
+      actorAccountId: access.membership.accountId,
+      reason
+    },
+    log
+  );
+
+  return membership;
+}
+
+/**
+ * Suspend, remove, ban, or bring back a member, with the guards every way of doing it
+ * shares: permission, owner protection, seniority, and which changes are allowed.
+ */
+export async function changeMemberStatus(
+  tx: Tx,
+  access: CommunityAccess,
   membershipId: string,
   status: MemberStatus,
   action: AuditActionType,
@@ -368,74 +431,46 @@ export async function applyMemberStatusChange(
   }
 
   const actorAccountId = access.membership.accountId;
+  const current = await lockMembership(tx, membershipId);
 
-  const result = await db.transaction(async (tx) => {
-    const current = await tx.query.communityMemberships.findFirst({
-      where: eq(schema.communityMemberships.id, membershipId)
-    });
+  if (!current) {
+    throw notFound("Member was not found");
+  }
 
-    if (!current) {
-      throw notFound("Member was not found");
-    }
+  if (current.accountId === access.community.ownerAccountId) {
+    throw forbidden("The community owner's membership can't be changed. Transfer ownership first.");
+  }
 
-    if (current.accountId === access.community.ownerAccountId) {
-      throw forbidden("The community owner's membership can't be changed. Transfer ownership first.");
-    }
+  const authority = await loadAuthority(tx, access, "cms.members.manage", null);
+  await authority.assertOutranks(current);
 
-    // Peer protection: a non-owner can't action a member at or above their own
-    // community rank. The owner is exempt and can manage anyone.
-    const callerIsOwner = access.community.ownerAccountId === actorAccountId;
-    if (!callerIsOwner) {
-      const [callerPosition, targetPosition] = await Promise.all([
-        communityRankPosition(tx, access.membership.id),
-        communityRankPosition(tx, current.id)
-      ]);
-      if (targetPosition <= callerPosition) {
-        throw forbidden("You can't change a member at or above your own community rank.");
-      }
-    }
+  validateStatusTransition(current.status, status, action);
 
-    validateStatusTransition(current.status, status, action);
+  const now = new Date();
+  const [membership] = await tx
+    .update(schema.communityMemberships)
+    .set({
+      status,
+      joinedAt: status === "active" && current.joinedAt === null ? now : current.joinedAt,
+      removedAt: status === "removed" || status === "banned" ? now : null,
+      removedByAccountId: status === "removed" || status === "banned" ? actorAccountId : null,
+      updatedAt: now
+    })
+    .where(eq(schema.communityMemberships.id, current.id))
+    .returning();
 
-    const now = new Date();
-    const [membership] = await tx
-      .update(schema.communityMemberships)
-      .set({
-        status,
-        joinedAt: status === "active" && current.joinedAt === null ? now : current.joinedAt,
-        removedAt: status === "removed" || status === "banned" ? now : null,
-        removedByAccountId: status === "removed" || status === "banned" ? actorAccountId : null,
-        updatedAt: now
-      })
-      .where(eq(schema.communityMemberships.id, current.id))
-      .returning();
-
-    await recordMemberAction(tx, {
-      membershipId: membership.id,
-      actorAccountId,
-      action,
-      reason,
-      metadata: { previousStatus: current.status, nextStatus: membership.status }
-    });
-
-    return membership;
+  await recordMemberAction(tx, {
+    membershipId: membership.id,
+    actorAccountId,
+    action,
+    reason,
+    metadata: { previousStatus: current.status, nextStatus: membership.status }
   });
 
-  // Status drives whether the member keeps their mapped Discord roles — resync.
-  triggerMemberSync(result.id, log);
-  broadcastCadAccessChanged(action);
-  notifyMemberEvent(
-    access.community,
-    {
-      action,
-      memberName: result.displayName ?? result.robloxUsername ?? "A member",
-      actorAccountId,
-      reason
-    },
-    log
-  );
+  const unitsEnded =
+    status === "active" ? 0 : await endMemberDuty(tx, membership.id, actorAccountId);
 
-  return result;
+  return { membership, unitsEnded };
 }
 
 function validateStatusTransition(current: MemberStatus, next: MemberStatus, action: AuditActionType) {
@@ -459,37 +494,21 @@ function validateStatusTransition(current: MemberStatus, next: MemberStatus, act
   }
 }
 
-
-/**
- * A membership's standing in the community hierarchy: the lowest position among
- * its community ranks (lower position = higher rank). Members with no community
- * rank sit at the "Everyone" floor.
- */
-async function communityRankPosition(
-  tx: Pick<typeof db, "select">,
-  membershipId: string
-): Promise<number> {
-  const rows = await tx
-    .select({ position: schema.ranks.position })
-    .from(schema.memberRankAssignments)
-    .innerJoin(schema.ranks, eq(schema.memberRankAssignments.rankId, schema.ranks.id))
-    .where(
-      and(
-        eq(schema.memberRankAssignments.membershipId, membershipId),
-        isNull(schema.memberRankAssignments.removedAt),
-        isNull(schema.ranks.departmentId),
-        isNull(schema.ranks.archivedAt)
-      )
-    );
-
-  return rows.length > 0 ? Math.min(...rows.map((row) => row.position)) : Number.MAX_SAFE_INTEGER;
+/** Staff notes aren't for the person they're about, whatever that person may do. */
+function canReadNotes(access: CommunityAccess, membershipId: string) {
+  return membershipId !== access.membership.id || isCommunityOwner(access.subject);
 }
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function withoutOwnNotes<T extends { id: string; notes: string | null }>(
+  access: CommunityAccess,
+  member: T
+) {
+  return canReadNotes(access, member.id) ? member : { ...member, notes: null };
+}
 
 /** Match a membership by id when given a UUID, otherwise by its URL slug. */
 function membershipRefFilter(ref: string) {
-  return UUID_PATTERN.test(ref)
+  return isUuid(ref)
     ? eq(schema.communityMemberships.id, ref)
     : eq(schema.communityMemberships.slug, ref);
 }
@@ -569,15 +588,19 @@ async function ensureMemberInCommunity(membershipId: string) {
 
 async function findInviteAccount(input: ReturnType<typeof parseInviteBody>) {
   if (input.accountId) {
+    if (!isUuid(input.accountId)) return undefined;
     return db.query.platformAccounts.findFirst({
       where: eq(schema.platformAccounts.id, input.accountId)
     });
   }
 
   if (input.robloxUsername) {
-    // Case-insensitive exact match on the Roblox username (no wildcards).
+    // Not ILIKE: `_` is common in Roblox names, and there it matches any character.
     return db.query.platformAccounts.findFirst({
-      where: ilike(schema.platformAccounts.robloxUsername, input.robloxUsername)
+      where: eq(
+        sql`lower(${schema.platformAccounts.robloxUsername})`,
+        input.robloxUsername.toLowerCase()
+      )
     });
   }
 
@@ -660,7 +683,16 @@ function serializeMemberSummary(
   imageUrl: string | null = null
 ) {
   return {
-    ...membership,
+    ...memberIdentity(membership),
+    notes: membership.notes,
+    certifications: membership.certifications,
+    infractions: membership.infractions,
+    activity: membership.activity,
+    applicationHistory: membership.applicationHistory,
+    removedAt: membership.removedAt,
+    removedByAccountId: membership.removedByAccountId,
+    createdAt: membership.createdAt,
+    updatedAt: membership.updatedAt,
     account: {
       id: account.id,
       displayName: account.displayName,
@@ -678,7 +710,6 @@ function parseInviteBody(body: unknown) {
 
   return {
     accountId: optionalString(value.accountId, "accountId", 36, 36),
-    robloxUserId: optionalString(value.robloxUserId, "robloxUserId", 80),
     robloxUsername: optionalString(value.robloxUsername, "robloxUsername", 80),
     notes: optionalNullableString(value.notes, "notes", 5000),
     reason: optionalString(value.reason, "reason", 500),

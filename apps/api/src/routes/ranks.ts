@@ -1,5 +1,5 @@
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from "fastify";
-import { and, asc, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNull, type SQL } from "drizzle-orm";
 import { db, schema, type DbExecutor } from "@open8/db";
 import {
   canManageDepartment,
@@ -14,11 +14,12 @@ import {
 } from "@open8/permissions";
 import type { AuditActionType } from "@open8/types";
 
-import { getCommunityAccess, type CommunityAccess } from "../lib/access";
+import { getCommunityAccess, memberIdentity, type CommunityAccess } from "../lib/access";
+import { accessChanged } from "../lib/access-changed";
+import { loadAuthority, lockMembership } from "../lib/authority";
 import { requireRequestContext } from "../lib/context";
 import { blocked, conflict, forbidden, notFound, validationError } from "../lib/errors";
-import { triggerMemberSync } from "../lib/discord-sync";
-import { broadcastCadAccessChanged } from "../lib/cad-realtime";
+import { triggerCommunitySync, triggerMemberSync } from "../lib/discord-sync";
 
 /**
  * Department-scoped authority for a rank action. Department ranks are governed
@@ -32,6 +33,21 @@ function canManageInDepartment(
   return departmentId
     ? canManageDepartment(subject, key, departmentId)
     : hasCommunityPermission(subject, key);
+}
+
+/** Owner never changes, and Everyone keeps its name, place, and kind. */
+function assertSystemRankKept(
+  current: typeof schema.ranks.$inferSelect,
+  next: Partial<typeof schema.ranks.$inferInsert>
+) {
+  if (current.systemKey === "owner") {
+    throw blocked("The Owner rank can't be changed.");
+  }
+  if (!current.systemKey) return;
+  const fixed = ["name", "departmentId", "position", "isAdmin"] as const;
+  if (fixed.some((field) => next[field] !== undefined && next[field] !== current[field])) {
+    throw blocked("Only the Everyone rank's permissions and icon can be changed.");
+  }
 }
 
 /** A rank's scope: department ranks have a department; community ranks don't. */
@@ -78,6 +94,8 @@ function assertCanGrant(
     }
   }
 }
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 interface RankParams {
   rankId: string;
@@ -143,7 +161,7 @@ export async function registerRankRoutes(app: FastifyInstance) {
 
       const departmentId = parseOptionalQueryString(request.query.departmentId, "departmentId", 36);
       if (departmentId) {
-        await ensureDepartment(departmentId);
+        await ensureDepartment(db, departmentId);
       }
 
       if (
@@ -189,13 +207,19 @@ export async function registerRankRoutes(app: FastifyInstance) {
         input.departmentId ?? null
       );
 
-      if (input.departmentId) {
-        await ensureDepartment(input.departmentId);
-      }
-
       const rank = await db.transaction(async (tx) => {
+        if (input.departmentId) {
+          await ensureDepartment(tx, input.departmentId);
+        }
         await ensureRankNameAvailable(tx, input.departmentId, input.name);
         const position = input.position ?? (await nextRankPosition(tx, input.departmentId));
+        const authority = await loadAuthority(
+          tx,
+          access,
+          "cms.ranks.manage",
+          input.departmentId ?? null
+        );
+        authority.assertAbovePosition(position);
 
         const [created] = await tx
           .insert(schema.ranks)
@@ -220,7 +244,7 @@ export async function registerRankRoutes(app: FastifyInstance) {
         return created;
       });
 
-      broadcastCadAccessChanged("rank.created");
+      await accessChanged("rank.created", request.log);
       return { rank };
     }
   );
@@ -236,20 +260,33 @@ export async function registerRankRoutes(app: FastifyInstance) {
         const existing = await tx
           .select()
           .from(schema.ranks)
-          .where(isNull(schema.ranks.archivedAt));
+          .where(isNull(schema.ranks.archivedAt))
+          .orderBy(asc(schema.ranks.id))
+          .for("no key update");
         const byId = new Map(existing.map((rank) => [rank.id, rank]));
 
         for (const item of input.ranks) {
-          if (!byId.has(item.rankId)) {
+          const rank = byId.get(item.rankId);
+          if (!rank) {
             throw notFound("Rank was not found");
+          }
+          if (rank.systemKey && rank.position !== item.position) {
+            throw blocked("Built-in ranks (Owner, Everyone) can't be moved.");
           }
         }
 
+        const positions = new Map(input.ranks.map((item) => [item.rankId, item.position]));
         const departmentIds = new Set(input.ranks.map((item) => byId.get(item.rankId)!.departmentId));
         for (const deptId of departmentIds) {
           if (!canManageInDepartment(access.subject, "cms.ranks.manage", deptId)) {
             throw forbidden();
           }
+          const authority = await loadAuthority(tx, access, "cms.ranks.manage", deptId);
+          authority.assertKeepsOrder(
+            // Everyone is the floor whatever its number is.
+            existing.filter((rank) => rank.departmentId === deptId && rank.systemKey !== "everyone"),
+            positions
+          );
         }
 
         const updated = [];
@@ -279,7 +316,7 @@ export async function registerRankRoutes(app: FastifyInstance) {
         return updated;
       });
 
-      broadcastCadAccessChanged("rank.reordered");
+      await accessChanged("rank.reordered", request.log);
       return { ranks };
     }
   );
@@ -310,76 +347,94 @@ export async function registerRankRoutes(app: FastifyInstance) {
         throw validationError("At least one rank field must be provided");
       }
 
-      const current = await ensureRank(db, request.params.rankId);
-      const nextDepartmentId =
-        input.values.departmentId === undefined ? current.departmentId : input.values.departmentId;
+      const rank = await db.transaction(async (tx) => {
+        const current = await ensureRank(tx, request.params.rankId);
+        const nextDepartmentId =
+          input.values.departmentId === undefined
+            ? current.departmentId
+            : input.values.departmentId;
+        const scopeChanged = current.departmentId !== nextDepartmentId;
 
-      // System ranks (Owner, Everyone) keep their name and scope; only their
-      // permissions are editable.
-      if (current.systemKey) {
-        const renamed = input.values.name !== undefined && input.values.name !== current.name;
-        const rescoped =
-          input.values.departmentId !== undefined &&
-          (input.values.departmentId ?? null) !== current.departmentId;
-        if (renamed || rescoped) {
-          throw blocked("A system rank's name and scope can't be changed.");
+        assertSystemRankKept(current, input.values);
+
+        // Authority over the rank's current department (and the target one, if moving).
+        if (
+          !canManageInDepartment(access.subject, "cms.ranks.manage", current.departmentId) ||
+          !canManageInDepartment(access.subject, "cms.ranks.manage", nextDepartmentId)
+        ) {
+          throw forbidden();
         }
-      }
 
-      // Authority over the rank's current department (and the target one, if moving).
-      if (
-        !canManageInDepartment(access.subject, "cms.ranks.manage", current.departmentId) ||
-        !canManageInDepartment(access.subject, "cms.ranks.manage", nextDepartmentId)
-      ) {
-        throw forbidden();
-      }
-
-      // Tier + escalation guards on the rank's resulting permission set.
-      const nextScope = rankScope(nextDepartmentId);
-      const nextPermissions = (input.values.permissions ?? current.permissions) as string[];
-      const nextIsAdmin = input.values.isAdmin ?? current.isAdmin;
-      if (!nextIsAdmin) {
-        assertPermissionsValidForScope(nextPermissions, nextScope);
-      }
-      const previousKeys = effectiveRankKeys(
-        current.isAdmin,
-        rankScope(current.departmentId),
-        current.permissions
-      );
-      const nextKeys = effectiveRankKeys(nextIsAdmin, nextScope, nextPermissions);
-      const scopeChanged = (current.departmentId ?? null) !== (nextDepartmentId ?? null);
-      const addedKeys = nextKeys.filter((key) => scopeChanged || !previousKeys.includes(key));
-      assertCanGrant(access.subject, addedKeys, nextDepartmentId ?? null);
-
-      const nextName = input.values.name === undefined ? current.name : input.values.name;
-
-      if (nextDepartmentId) {
-        await ensureDepartment(nextDepartmentId);
-      }
-
-      if (nextName !== current.name || nextDepartmentId !== current.departmentId) {
-        await ensureRankNameAvailable(db, nextDepartmentId ?? null, nextName as string, current.id);
-      }
-
-      const [rank] = await db
-        .update(schema.ranks)
-        .set({ ...input.values, updatedAt: new Date() })
-        .where(eq(schema.ranks.id, current.id))
-        .returning();
-
-      await recordRankAudit(db, {
-        actorAccountId: context.account.id,
-        rankId: rank.id,
-        action: "rank.updated",
-        reason: input.reason,
-        metadata: {
-          changedFields: input.changedFields,
-          previous: pickRankFields(current, input.changedFields),
-          next: pickRankFields(rank, input.changedFields)
+        // Tier + escalation guards on the rank's resulting permission set.
+        const nextScope = rankScope(nextDepartmentId);
+        const nextPermissions = input.values.permissions ?? current.permissions;
+        const nextIsAdmin = input.values.isAdmin ?? current.isAdmin;
+        if (!nextIsAdmin) {
+          assertPermissionsValidForScope(nextPermissions, nextScope);
         }
+        const previousKeys = effectiveRankKeys(
+          current.isAdmin,
+          rankScope(current.departmentId),
+          current.permissions
+        );
+        const nextKeys = effectiveRankKeys(nextIsAdmin, nextScope, nextPermissions);
+        const addedKeys = nextKeys.filter((key) => scopeChanged || !previousKeys.includes(key));
+        assertCanGrant(access.subject, addedKeys, nextDepartmentId);
+
+        if (nextDepartmentId) {
+          await ensureDepartment(tx, nextDepartmentId);
+        }
+
+        // Everyone isn't above or below anyone.
+        if (!current.systemKey) {
+          const authority = await loadAuthority(
+            tx,
+            access,
+            "cms.ranks.manage",
+            current.departmentId
+          );
+          authority.assertAbovePosition(current.position);
+
+          if (scopeChanged) {
+            await ensureRankUnused(tx, current.id);
+            // A position only means something within its own ladder.
+            input.values.position ??= await nextRankPosition(tx, nextDepartmentId);
+          }
+          if (input.values.position !== undefined) {
+            const target = scopeChanged
+              ? await loadAuthority(tx, access, "cms.ranks.manage", nextDepartmentId)
+              : authority;
+            target.assertAbovePosition(input.values.position);
+          }
+        }
+
+        const nextName = input.values.name ?? current.name;
+        if (nextName !== current.name || scopeChanged) {
+          await ensureRankNameAvailable(tx, nextDepartmentId, nextName, current.id);
+        }
+
+        const [updated] = await tx
+          .update(schema.ranks)
+          .set({ ...input.values, updatedAt: new Date() })
+          .where(eq(schema.ranks.id, current.id))
+          .returning();
+
+        await recordRankAudit(tx, {
+          actorAccountId: context.account.id,
+          rankId: updated.id,
+          action: "rank.updated",
+          reason: input.reason,
+          metadata: {
+            changedFields: input.changedFields,
+            previous: pickRankFields(current, input.changedFields),
+            next: pickRankFields(updated, input.changedFields)
+          }
+        });
+
+        return updated;
       });
 
-      broadcastCadAccessChanged("rank.updated");
+      await accessChanged("rank.updated", request.log);
       return { rank };
     }
   );
@@ -390,15 +445,17 @@ export async function registerRankRoutes(app: FastifyInstance) {
       const context = await requireRequestContext(request);
       const access = await getCommunityAccess(context);
 
-      const rank = await ensureRank(db, request.params.rankId);
-      if (rank.systemKey) {
-        throw blocked("Built-in ranks (Owner, Everyone) can't be deleted.");
-      }
-      if (!canManageInDepartment(access.subject, "cms.ranks.manage", rank.departmentId)) {
-        throw forbidden();
-      }
-
       await db.transaction(async (tx) => {
+        const rank = await ensureRank(tx, request.params.rankId);
+        if (rank.systemKey) {
+          throw blocked("Built-in ranks (Owner, Everyone) can't be deleted.");
+        }
+        if (!canManageInDepartment(access.subject, "cms.ranks.manage", rank.departmentId)) {
+          throw forbidden();
+        }
+        const authority = await loadAuthority(tx, access, "cms.ranks.manage", rank.departmentId);
+        authority.assertAbovePosition(rank.position);
+
         const now = new Date();
         await tx
           .update(schema.ranks)
@@ -406,15 +463,11 @@ export async function registerRankRoutes(app: FastifyInstance) {
           .where(eq(schema.ranks.id, rank.id));
 
         // Drop the rank from anyone who holds it (they fall back to the Everyone baseline).
-        await tx
-          .update(schema.memberRankAssignments)
-          .set({ removedAt: now, removedByAccountId: context.account.id })
-          .where(
-            and(
-              eq(schema.memberRankAssignments.rankId, rank.id),
-              isNull(schema.memberRankAssignments.removedAt)
-            )
-          );
+        await endRankAssignments(
+          tx,
+          context.account.id,
+          eq(schema.memberRankAssignments.rankId, rank.id)
+        );
 
         await recordRankAudit(tx, {
           actorAccountId: context.account.id,
@@ -424,7 +477,8 @@ export async function registerRankRoutes(app: FastifyInstance) {
         });
       });
 
-      broadcastCadAccessChanged("rank.archived");
+      triggerCommunitySync(request.log);
+      await accessChanged("rank.archived", request.log);
       return { ok: true };
     }
   );
@@ -454,33 +508,33 @@ async function assignRank(request: FastifyRequest<{ Params: RankMemberParams }>)
   const context = await requireRequestContext(request);
   const input = parseRankAssignmentBody(request.body);
   const access = await getCommunityAccess(context);
-  return applyRankAssignment(
+  const result = await applyRankAssignment(
     access,
     request.log,
     request.params.rankId,
     request.params.membershipId,
     input.reason
   );
+  return { ...result, membership: memberIdentity(result.membership) };
 }
 
 async function removeRank(request: FastifyRequest<{ Params: RankMemberParams }>) {
   const context = await requireRequestContext(request);
   const input = parseRankAssignmentBody(request.body);
   const access = await getCommunityAccess(context);
-  return applyRankRemoval(
+  const result = await applyRankRemoval(
     access,
     request.log,
     request.params.rankId,
     request.params.membershipId,
     input.reason
   );
+  return { ...result, membership: memberIdentity(result.membership) };
 }
 
 /**
- * Assign a rank with every guard the HTTP route applies (department authority,
- * escalation guard, one-rank-per-ladder replacement), then resync
- * Discord roles. Shared by the rank routes and the bot's internal Discord
- * routes; the actor is `access`'s member.
+ * Assign a rank ({@link giveRank}), then resync Discord roles. Shared by the rank
+ * routes and the bot's internal Discord routes; the actor is `access`'s member.
  */
 export async function applyRankAssignment(
   access: CommunityAccess,
@@ -489,91 +543,145 @@ export async function applyRankAssignment(
   membershipId: string,
   reason?: string
 ) {
+  const result = await db.transaction((tx) => giveRank(tx, access, rankId, membershipId, reason));
+
+  triggerMemberSync(result.membership.id, log);
+  await accessChanged("rank.member_promoted", log);
+
+  return result;
+}
+
+/**
+ * Put a member on a rank, replacing the one they had on that ladder. Every way of
+ * handing out a rank goes through this, so they all have the same guards: authority
+ * over the department, seniority, and no permissions the caller doesn't hold.
+ */
+export async function giveRank(
+  tx: Tx,
+  access: CommunityAccess,
+  rankId: string,
+  membershipId: string,
+  reason?: string
+) {
   const actorAccountId = access.membership.accountId;
+  const rank = await ensureRank(tx, rankId);
+  if (rank.systemKey) {
+    throw blocked("System ranks (Owner, Everyone) can't be assigned directly.");
+  }
+  if (!canManageInDepartment(access.subject, "cms.members.manage", rank.departmentId)) {
+    throw forbidden();
+  }
+  // You can't hand out a rank whose permissions exceed your own.
+  assertCanGrant(
+    access.subject,
+    effectiveRankKeys(rank.isAdmin, rankScope(rank.departmentId), rank.permissions),
+    rank.departmentId
+  );
+  const authority = await loadAuthority(tx, access, "cms.members.manage", rank.departmentId);
+  authority.assertAbovePosition(rank.position);
 
-  const result = await db.transaction(async (tx) => {
-    const rank = await ensureRank(tx, rankId);
-    if (rank.systemKey) {
-      throw blocked("System ranks (Owner, Everyone) can't be assigned directly.");
-    }
-    if (!canManageInDepartment(access.subject, "cms.members.manage", rank.departmentId)) {
-      throw forbidden();
-    }
-    // You can't hand out a rank whose permissions exceed your own.
-    assertCanGrant(
-      access.subject,
-      effectiveRankKeys(rank.isAdmin, rankScope(rank.departmentId), rank.permissions),
-      rank.departmentId
-    );
-    const membership = await ensureActiveMember(tx, membershipId);
+  const membership = await ensureActiveMember(tx, membershipId);
+  if (membership.id !== access.membership.id) {
+    await authority.assertOutranks(membership);
+  }
 
-    if (rank.departmentId) {
-      await ensureMemberInDepartment(tx, rank.departmentId, membership.id);
-    }
+  if (rank.departmentId) {
+    await ensureDepartment(tx, rank.departmentId);
+    await ensureMemberInDepartment(tx, rank.departmentId, membership.id);
+  } else if (membership.accountId === access.community.ownerAccountId) {
+    throw blocked("The community owner already holds the Owner rank.");
+  }
 
-    const existing = await tx.query.memberRankAssignments.findFirst({
-      where: and(
-        eq(schema.memberRankAssignments.rankId, rank.id),
+  const existing = await tx.query.memberRankAssignments.findFirst({
+    where: and(
+      eq(schema.memberRankAssignments.rankId, rank.id),
+      eq(schema.memberRankAssignments.membershipId, membership.id),
+      isNull(schema.memberRankAssignments.removedAt)
+    )
+  });
+
+  if (existing) {
+    throw conflict("Member already has this rank");
+  }
+
+  const oldAssignments = await tx
+    .select({ assignment: schema.memberRankAssignments, rank: schema.ranks })
+    .from(schema.memberRankAssignments)
+    .innerJoin(schema.ranks, eq(schema.memberRankAssignments.rankId, schema.ranks.id))
+    .where(
+      and(
         eq(schema.memberRankAssignments.membershipId, membership.id),
-        isNull(schema.memberRankAssignments.removedAt)
+        rank.departmentId
+          ? eq(schema.ranks.departmentId, rank.departmentId)
+          : isNull(schema.ranks.departmentId),
+        isNull(schema.memberRankAssignments.removedAt),
+        isNull(schema.ranks.archivedAt)
       )
-    });
+    );
 
-    if (existing) {
-      throw conflict("Member already has this rank");
+  for (const row of oldAssignments) {
+    await tx
+      .update(schema.memberRankAssignments)
+      .set({ removedAt: new Date(), removedByAccountId: actorAccountId })
+      .where(eq(schema.memberRankAssignments.id, row.assignment.id));
+  }
+
+  const [assignment] = await tx
+    .insert(schema.memberRankAssignments)
+    .values({
+      membershipId: membership.id,
+      rankId: rank.id,
+      assignedByAccountId: actorAccountId
+    })
+    .returning();
+
+  await recordRankAudit(tx, {
+    actorAccountId,
+    rankId: rank.id,
+    action: "rank.updated",
+    reason,
+    metadata: {
+      change: "member_promoted",
+      membershipId: membership.id,
+      assignmentId: assignment.id,
+      replacedAssignmentIds: oldAssignments.map((row) => row.assignment.id)
     }
+  });
 
-    const oldAssignments = await tx
-      .select({ assignment: schema.memberRankAssignments, rank: schema.ranks })
-      .from(schema.memberRankAssignments)
-      .innerJoin(schema.ranks, eq(schema.memberRankAssignments.rankId, schema.ranks.id))
-      .where(
-        and(
-          eq(schema.memberRankAssignments.membershipId, membership.id),
-          rank.departmentId
-            ? eq(schema.ranks.departmentId, rank.departmentId)
-            : isNull(schema.ranks.departmentId),
-          isNull(schema.memberRankAssignments.removedAt),
-          isNull(schema.ranks.archivedAt)
-        )
-      );
+  return {
+    rank,
+    membership,
+    assignment,
+    replacedAssignments: oldAssignments.map((row) => row.assignment)
+  };
+}
 
-    for (const row of oldAssignments) {
-      await tx
-        .update(schema.memberRankAssignments)
-        .set({ removedAt: new Date(), removedByAccountId: actorAccountId })
-        .where(eq(schema.memberRankAssignments.id, row.assignment.id));
-    }
-
-    const [assignment] = await tx
-      .insert(schema.memberRankAssignments)
-      .values({
-        membershipId: membership.id,
-        rankId: rank.id,
-        assignedByAccountId: actorAccountId
-      })
-      .returning();
-
+/** End the matching active rank assignments, each with its own audit entry. */
+export async function endRankAssignments(
+  tx: Tx,
+  actorAccountId: string,
+  where: SQL | undefined,
+  reason?: string
+) {
+  const ended = await tx
+    .update(schema.memberRankAssignments)
+    .set({ removedAt: new Date(), removedByAccountId: actorAccountId })
+    .where(and(where, isNull(schema.memberRankAssignments.removedAt)))
+    .returning();
+  for (const assignment of ended) {
     await recordRankAudit(tx, {
       actorAccountId,
-      rankId: rank.id,
+      rankId: assignment.rankId,
       action: "rank.updated",
       reason,
       metadata: {
-        change: "member_promoted",
-        membershipId: membership.id,
-        assignmentId: assignment.id,
-        replacedAssignmentIds: oldAssignments.map((row) => row.assignment.id)
+        change: "member_demoted",
+        membershipId: assignment.membershipId,
+        assignmentId: assignment.id
       }
     });
-
-    return { rank, membership, assignment, replacedAssignments: oldAssignments.map((row) => row.assignment) };
-  });
-
-  triggerMemberSync(result.membership.id, log);
-  broadcastCadAccessChanged("rank.member_promoted");
-
-  return result;
+  }
+  return ended;
 }
 
 /**
@@ -591,58 +699,57 @@ export async function applyRankRemoval(
 
   const result = await db.transaction(async (tx) => {
     const rank = await ensureRank(tx, rankId);
+    if (rank.systemKey) {
+      throw blocked("System ranks (Owner, Everyone) can't be removed.");
+    }
     if (!canManageInDepartment(access.subject, "cms.members.manage", rank.departmentId)) {
       throw forbidden();
     }
     const membership = await ensureMember(tx, membershipId);
-    const assignment = await tx.query.memberRankAssignments.findFirst({
-      where: and(
-        eq(schema.memberRankAssignments.rankId, rank.id),
-        eq(schema.memberRankAssignments.membershipId, membership.id),
-        isNull(schema.memberRankAssignments.removedAt)
-      )
-    });
-
-    if (!assignment) {
-      throw notFound("Member does not have this rank");
+    // Stepping down yourself is fine; anyone else has to be below you.
+    if (membership.id !== access.membership.id) {
+      const authority = await loadAuthority(tx, access, "cms.members.manage", rank.departmentId);
+      authority.assertAbovePosition(rank.position);
+      await authority.assertOutranks(membership);
     }
 
-    const [removed] = await tx
-      .update(schema.memberRankAssignments)
-      .set({ removedAt: new Date(), removedByAccountId: actorAccountId })
-      .where(eq(schema.memberRankAssignments.id, assignment.id))
-      .returning();
-
-    await recordRankAudit(tx, {
+    const [removed] = await endRankAssignments(
+      tx,
       actorAccountId,
-      rankId: rank.id,
-      action: "rank.updated",
-      reason,
-      metadata: {
-        change: "member_demoted",
-        membershipId: membership.id,
-        assignmentId: assignment.id
-      }
-    });
+      and(
+        eq(schema.memberRankAssignments.rankId, rank.id),
+        eq(schema.memberRankAssignments.membershipId, membership.id)
+      ),
+      reason
+    );
+    if (!removed) {
+      throw notFound("Member does not have this rank");
+    }
 
     return { rank, membership, assignment: removed };
   });
 
   triggerMemberSync(result.membership.id, log);
-  broadcastCadAccessChanged("rank.member_demoted");
+  await accessChanged("rank.member_demoted", log);
 
   return result;
 }
-
-
 
 async function getRankDetail(rankId: string) {
   const rank = await ensureRank(db, rankId);
   const members = await db
     .select({
-      assignment: schema.memberRankAssignments,
+      assignment: {
+        id: schema.memberRankAssignments.id,
+        assignedAt: schema.memberRankAssignments.assignedAt
+      },
       membership: schema.communityMemberships,
-      account: schema.platformAccounts
+      account: {
+        id: schema.platformAccounts.id,
+        displayName: schema.platformAccounts.displayName,
+        robloxUserId: schema.platformAccounts.robloxUserId,
+        robloxUsername: schema.platformAccounts.robloxUsername
+      }
     })
     .from(schema.memberRankAssignments)
     .innerJoin(schema.communityMemberships, eq(schema.memberRankAssignments.membershipId, schema.communityMemberships.id))
@@ -655,7 +762,13 @@ async function getRankDetail(rankId: string) {
     )
     .orderBy(asc(schema.platformAccounts.displayName));
 
-  return { ...rank, members };
+  return {
+    ...rank,
+    members: members.map((member) => ({
+      ...member,
+      membership: memberIdentity(member.membership)
+    }))
+  };
 }
 
 async function ensureRank(tx: DbExecutor, rankId: string) {
@@ -670,8 +783,8 @@ async function ensureRank(tx: DbExecutor, rankId: string) {
   return rank;
 }
 
-async function ensureDepartment(departmentId: string) {
-  const department = await db.query.departments.findFirst({
+async function ensureDepartment(tx: DbExecutor, departmentId: string) {
+  const department = await tx.query.departments.findFirst({
     where: and(eq(schema.departments.id, departmentId), isNull(schema.departments.archivedAt))
   });
 
@@ -683,9 +796,7 @@ async function ensureDepartment(departmentId: string) {
 }
 
 async function ensureMember(tx: DbExecutor, membershipId: string) {
-  const membership = await tx.query.communityMemberships.findFirst({
-    where: eq(schema.communityMemberships.id, membershipId)
-  });
+  const membership = await lockMembership(tx, membershipId);
 
   if (!membership) {
     throw notFound("Member was not found");
@@ -719,7 +830,24 @@ async function ensureMemberInDepartment(tx: DbExecutor, departmentId: string, me
   return assignment;
 }
 
-async function ensureRankNameAvailable(tx: DbExecutor, 
+/** Moving a rank would hand its holders a rank on a ladder they aren't on. */
+async function ensureRankUnused(tx: DbExecutor, rankId: string) {
+  const [holders] = await tx
+    .select({ total: count() })
+    .from(schema.memberRankAssignments)
+    .where(
+      and(
+        eq(schema.memberRankAssignments.rankId, rankId),
+        isNull(schema.memberRankAssignments.removedAt)
+      )
+    );
+  if (holders.total > 0) {
+    throw blocked("Take everyone off this rank before moving it to another ladder.");
+  }
+}
+
+async function ensureRankNameAvailable(
+  tx: DbExecutor,
   departmentId: string | null | undefined,
   name: string,
   exceptRankId?: string
