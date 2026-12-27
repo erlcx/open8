@@ -1,4 +1,9 @@
-# Open8
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/Open8.svg">
+    <img src="assets/Open8-dark-text.svg" alt="Open8" width="320">
+  </picture>
+</h1>
 
 A CMS, CAD and radio for one ER:LC roleplay community, hosted by the community itself.
 
