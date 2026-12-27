@@ -1262,7 +1262,8 @@ export interface HoursBreakdown {
     day: string;
     department: DepartmentMark | null;
     minutes: number;
-    reason: string;
+    /** Null, like `by`, for staff looking at their own. */
+    reason: string | null;
     by: string | null;
   }[];
 }

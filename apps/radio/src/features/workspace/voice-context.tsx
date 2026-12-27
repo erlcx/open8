@@ -9,6 +9,7 @@ import {
   type ReactNode
 } from "react";
 import { MAX_LISTENED_CHANNELS } from "@open8/types";
+import { errorMessage } from "@open8/api-client";
 import { useToast } from "@open8/ui";
 
 import type { RadioChannelNode } from "../../lib/api";
@@ -97,6 +98,7 @@ export function VoiceProvider({
   useRememberedChannel(voice);
 
   const { setListening, resumeListening } = useListening(engine);
+  const { toast } = useToast();
 
   const value = useMemo<VoiceContextValue>(
     () => ({
@@ -105,9 +107,20 @@ export function VoiceProvider({
       join: (channel) => {
         const { activeChannelId, listening } = engine.getSnapshot();
         setLeft(null);
-        void engine.talkOn(channel);
-        if (activeChannelId === null && listening.length === 0) resumeListening();
-        else rememberListening(engine);
+        const fresh = activeChannelId === null && listening.length === 0;
+        engine
+          .talkOn(channel)
+          .then(() => {
+            if (!fresh) rememberListening(engine);
+          })
+          .catch((err: unknown) =>
+            toast({
+              title: `Couldn't switch to ${channel.name}`,
+              description: errorMessage(err),
+              variant: "destructive"
+            })
+          );
+        if (fresh) resumeListening();
       },
       leave: () => {
         setLeft("everything");
@@ -118,7 +131,7 @@ export function VoiceProvider({
       keyLabel,
       soundBlocked
     }),
-    [engine, voice, setListening, resumeListening, keyLabel, soundBlocked]
+    [engine, voice, toast, setListening, resumeListening, keyLabel, soundBlocked]
   );
 
   return <VoiceContext.Provider value={value}>{children}</VoiceContext.Provider>;

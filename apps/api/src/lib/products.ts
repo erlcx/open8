@@ -5,7 +5,7 @@ import { findCommunity } from "./access";
 import { forbidden } from "./errors";
 
 /** Setting the CAD up and LiveKit's own callbacks work whether or not the product is on. */
-const ALWAYS_ON = new Set(["/v1/cad/settings", "/v1/radio/webhook"]);
+const ALWAYS_ON = new Set(["/v1/cad/settings", "/v1/cad/settings/players", "/v1/radio/webhook"]);
 
 /** Refuses everyone, the owner included, while the community has the product turned off. */
 export function assertProductOn(

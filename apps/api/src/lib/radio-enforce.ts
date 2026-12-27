@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { db, schema } from "@open8/db";
-import type { RadioParticipant } from "@open8/types";
+import { MAX_LISTENED_CHANNELS, type RadioParticipant } from "@open8/types";
 import type { FastifyBaseLogger } from "fastify";
 import type { ParticipantInfo } from "livekit-server-sdk";
 
@@ -9,7 +9,9 @@ import { livekitConfigured } from "./env";
 import {
   channelIdFromRoom,
   getRoomService,
+  isInRoom,
   parseRadioIdentity,
+  radioIdentity,
   radioPermission,
   removeFromRoom,
   roomNameForChannel,
@@ -20,6 +22,7 @@ import { radioTokensRevokedAt, recordRadioMetadata } from "./radio-metadata";
 import {
   broadcastRadioAccessChanged,
   isRadioConnectionKnown,
+  radioChannelsListenedTo,
   radioPresenceSnapshot,
   removeRadioParticipant,
   upsertRadioParticipant
@@ -152,7 +155,25 @@ export async function admitParticipant(channelId: string, participant: Participa
   const { channel, rules } = await loadChannel(channelId);
   const room = roomNameForChannel(channelId);
   const kept = await enforceParticipant(community, channel, rules, room, participant, "joined");
-  if (kept) upsertRadioParticipant(kept.record, participant.sid);
+  if (!kept) return;
+  const { membershipId, listening } = kept.record;
+  // Checked when the token was made too, but several made at once don't see each other.
+  if (listening && (await countListenedChannels(membershipId, channelId)) >= MAX_LISTENED_CHANNELS) {
+    await removeFromRoom(room, participant.identity);
+    return;
+  }
+  upsertRadioParticipant(kept.record, participant.sid);
+}
+
+/** How many channels someone listens to, besides this one. */
+export async function countListenedChannels(membershipId: string, channelId: string): Promise<number> {
+  const others = radioChannelsListenedTo(membershipId).filter((id) => id !== channelId);
+  if (others.length < MAX_LISTENED_CHANNELS) return others.length;
+  // About to refuse. They may have stopped one a moment ago, so ask LiveKit.
+  const connected = await Promise.all(
+    others.map((id) => isInRoom(roomNameForChannel(id), radioIdentity(membershipId, true)))
+  );
+  return connected.filter(Boolean).length;
 }
 
 /** Check everyone connected to these rooms, or just one member. */

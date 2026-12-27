@@ -44,6 +44,10 @@ async function hire(
     .update(schema.memberRankAssignments)
     .set({ assignedAt: long })
     .where(eq(schema.memberRankAssignments.membershipId, id));
+  await db
+    .update(schema.rankHours)
+    .set({ since: long })
+    .where(eq(schema.rankHours.rankId, created.rank.id));
   return id;
 }
 
@@ -79,6 +83,17 @@ beforeAll(async () => {
 });
 
 afterAll(() => api?.stop());
+
+it("judges past weeks by what the rank asked then", async () => {
+  const id = await hire("veteran", world.fire.id, { position: 22, weeklyMinutes: 60 });
+  const { rankId } = (await db.query.memberRankAssignments.findFirst({
+    where: eq(schema.memberRankAssignments.membershipId, id)
+  }))!;
+  await must("owner", "PATCH", `/ranks/${rankId}`, { weeklyMinutes: 600 });
+  const needed = async (date: string) => (await week("owner", id, date)).week.requirements[0]?.neededMinutes;
+  expect(await needed(day(-14))).toBe(60);
+  expect(await needed(day(0))).toBeGreaterThan(60);
+});
 
 const lastWeek = day(-7);
 const week = async (user: string, id: string, date = lastWeek) =>
@@ -297,4 +312,24 @@ describe("leave", () => {
     expect(await status("both", "POST", `/leave/${leave.id}/cancel`)).toBe(409);
     expect((await must("owner", "GET", "/leave")).past.map((entry: any) => entry.id)).toContain(leave.id);
   });
+});
+
+it("tells staff no more about their own hours and leave than anyone else", async () => {
+  await must("owner", "POST", `/members/${boss}/hours`, {
+    day: day(-7),
+    minutes: 5,
+    reason: "Between staff",
+    departmentId: world.patrol.id
+  });
+  const [own] = (await must("boss", "GET", `/members/${boss}/hours/${day(-7)}`)).corrections;
+  expect(own).toMatchObject({ minutes: 5, reason: null, by: null });
+  expect(await status("owner", "GET", `/members/${boss}/hours/9999-12-31`)).toBe(400);
+
+  await must("owner", "POST", `/members/${boss}/leave`, {
+    startsOn: day(30),
+    endsOn: day(31),
+    reason: "Away"
+  });
+  const { current } = await must("boss", "GET", "/leave");
+  expect(current.find((leave: { member: { id: string } }) => leave.member.id === boss).decidedBy).toBeNull();
 });

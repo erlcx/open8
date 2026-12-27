@@ -728,6 +728,25 @@ export const ranks = pgTable(
   })
 );
 
+/**
+ * What a rank asked for each week and since when, a row for every change, so that past
+ * weeks keep being judged by what was asked then. `ranks.weeklyMinutes` is the latest.
+ */
+export const rankHours = pgTable(
+  "rank_hours",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    rankId: uuid("rank_id")
+      .notNull()
+      .references(() => ranks.id, { onDelete: "cascade" }),
+    weeklyMinutes: integer("weekly_minutes"),
+    since: timestamp("since", { withTimezone: true }).notNull().defaultNow()
+  },
+  (table) => ({
+    rankIdx: index("rank_hours_rank_idx").on(table.rankId, table.since)
+  })
+);
+
 export const recordFieldDefinitions = pgTable(
   "record_field_definitions",
   {

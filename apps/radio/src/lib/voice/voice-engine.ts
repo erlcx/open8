@@ -201,6 +201,8 @@ export class VoiceEngine {
 
   /** Counts joins and leaves, so whatever a newer one overtook knows to stop. */
   private attempt = 0;
+  /** Counts changes of channel, including ones still waiting to hear if they're allowed. */
+  private switching = 0;
   /** The room whose microphone is being opened, muted or unmuted right now. */
   private microphoneBusy: Room | null = null;
   private retry = new Retry();
@@ -267,8 +269,9 @@ export class VoiceEngine {
   // --- connect / leave ----------------------------------------------------
 
   /** Join a channel: mint a fresh token, then connect LiveKit to the returned room. */
-  async connect(channelId: string, channelName: string | null) {
+  async connect(channelId: string, channelName: string | null, mint?: JoinResponse) {
     const attempt = ++this.attempt;
+    this.switching += 1;
     this.retry.reset();
     this.errorMessage = null;
     this.activeChannelId = channelId;
@@ -278,16 +281,16 @@ export class VoiceEngine {
     const closed = Promise.all([this.closeRoom(), this.closeListener(channelId)]);
     this.rebuild();
     await closed;
-    if (attempt === this.attempt) await this.open(channelId);
+    if (attempt === this.attempt) await this.open(channelId, mint);
   }
 
-  private async open(channelId: string) {
+  private async open(channelId: string, minted?: JoinResponse) {
     const attempt = this.attempt;
     const reconnecting = this.status === "reconnecting";
 
     let mint: JoinResponse;
     try {
-      mint = await api.join(channelId);
+      mint = minted ?? (await api.join(channelId));
     } catch (err) {
       if (attempt !== this.attempt) return;
       if (reconnecting && !isRefusal(err)) this.scheduleReconnect();
@@ -350,14 +353,26 @@ export class VoiceEngine {
 
   /**
    * Talk on this channel instead. From a channel they were listening to, the two swap: they
-   * keep hearing the one they talked on. From any other, it's left behind.
+   * keep hearing the one they talked on. From any other, it's left behind. Refused, they
+   * stay as they were, and this throws the reason.
    */
   async talkOn(channel: ChannelRef) {
     if (channel.id === this.activeChannelId) return;
+    let mint: JoinResponse | undefined;
+    if (this.activeChannelId !== null || this.listeners.has(channel.id)) {
+      const request = ++this.switching;
+      try {
+        mint = await api.join(channel.id);
+      } catch (err) {
+        if (request !== this.switching) return;
+        throw err;
+      }
+      if (request !== this.switching) return;
+    }
     const before = this.activeChannelId;
     const { activeChannelName, transmitMode } = this;
     const swap = this.listeners.has(channel.id);
-    const connecting = this.connect(channel.id, channel.name);
+    const connecting = this.connect(channel.id, channel.name, mint);
     if (swap && before) {
       this.listen({ id: before, name: activeChannelName ?? "", transmitMode });
     }
@@ -418,6 +433,7 @@ export class VoiceEngine {
   /** Back to not being on any channel, with the reason to show if it wasn't asked for. */
   private async stop(error: string | null) {
     this.attempt += 1;
+    this.switching += 1;
     this.retry.cancel();
     this.pttActive = false;
     const closed = this.closeRoom();

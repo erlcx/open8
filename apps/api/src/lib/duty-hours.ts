@@ -1,4 +1,4 @@
-import { and, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNull, lt, lte, or } from "drizzle-orm";
 import { schema, type DbExecutor } from "@open8/db";
 
 import { addDays, startOfDay } from "./days";
@@ -46,7 +46,7 @@ export interface DutyRecord {
   /** Open while they're still on duty. */
   sessions: { departmentId: string | null; from: Date; to: Date | null }[];
   adjustments: { departmentId: string | null; day: string; minutes: number }[];
-  /** What each rank they had asked for, while they had it. */
+  /** What each rank they had asked for, while they had it and it asked that. */
   ranks: { departmentId: string | null; weeklyMinutes: number; from: Date; to: Date | null }[];
   /** Approved leave. */
   leave: { startsOn: string; endsOn: string }[];
@@ -167,7 +167,7 @@ export async function loadDutyRecords(
   const from = new Date(Math.min(...weeks.map(({ days }) => days[0].from)));
   const to = new Date(Math.max(...weeks.map(({ days }) => days[6].to)));
 
-  const { cadUnits, dutyAdjustments, leaveRequests, memberRankAssignments, ranks } = schema;
+  const { cadUnits, dutyAdjustments, leaveRequests, memberRankAssignments, rankHours, ranks } = schema;
   // One after the other: a transaction has a single connection.
   const sessions = await tx
     .select({
@@ -203,7 +203,7 @@ export async function loadDutyRecords(
     .select({
       membershipId: memberRankAssignments.membershipId,
       departmentId: ranks.departmentId,
-      weeklyMinutes: ranks.weeklyMinutes,
+      rankId: ranks.id,
       from: memberRankAssignments.assignedAt,
       to: memberRankAssignments.removedAt
     })
@@ -212,11 +212,15 @@ export async function loadDutyRecords(
     .where(
       and(
         inArray(memberRankAssignments.membershipId, ids),
-        isNotNull(ranks.weeklyMinutes),
         lt(memberRankAssignments.assignedAt, to),
         or(isNull(memberRankAssignments.removedAt), gt(memberRankAssignments.removedAt, from))
       )
     );
+  const asked = await tx
+    .select()
+    .from(rankHours)
+    .where(inArray(rankHours.rankId, [...new Set(held.map(({ rankId }) => rankId))]))
+    .orderBy(asc(rankHours.since));
   const leave = await tx
     .select({
       membershipId: leaveRequests.membershipId,
@@ -235,8 +239,17 @@ export async function loadDutyRecords(
 
   for (const { membershipId, ...entry } of sessions) records.get(membershipId)!.sessions.push(entry);
   for (const { membershipId, ...entry } of adjustments) records.get(membershipId)!.adjustments.push(entry);
-  for (const { membershipId, weeklyMinutes, ...entry } of held) {
-    records.get(membershipId)!.ranks.push({ ...entry, weeklyMinutes: weeklyMinutes! });
+  const askedBy = new Map<string, typeof asked>();
+  for (const row of asked) askedBy.set(row.rankId, [...(askedBy.get(row.rankId) ?? []), row]);
+  for (const { membershipId, rankId, departmentId, from, to } of held) {
+    const changes = askedBy.get(rankId) ?? [];
+    changes.forEach(({ weeklyMinutes, since }, index) => {
+      const until = changes[index + 1]?.since ?? null;
+      const start = since > from ? since : from;
+      const end = to && (!until || to < until) ? to : until;
+      if (weeklyMinutes === null || (end && end <= start)) return;
+      records.get(membershipId)!.ranks.push({ departmentId, weeklyMinutes, from: start, to: end });
+    });
   }
   for (const { membershipId, ...entry } of leave) records.get(membershipId)!.leave.push(entry);
   return records;

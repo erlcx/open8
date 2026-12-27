@@ -244,7 +244,7 @@ it("stops counting points that ran out or were withdrawn", async () => {
   await give("marshal", id, { points: 5 });
   await db
     .update(schema.warnings)
-    .set({ expiresAt: new Date(Date.now() - 1000) })
+    .set({ expiresAt: new Date(Date.now() - 60_000) })
     .where(eq(schema.warnings.id, expired));
   expect(await post("marshal", `${withdrawn}/withdraw`)).toBe(400);
   expect(await post("marshal", `${withdrawn}/withdraw`, { reason: "Wrong person" })).toBe(200);

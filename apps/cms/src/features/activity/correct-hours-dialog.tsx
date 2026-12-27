@@ -261,7 +261,7 @@ function Breakdown({ membershipId, day }: { membershipId: string; day: string })
     ...query.data.corrections.map((correction) => ({
       ...correction,
       key: correction.id,
-      text: `Corrected${correction.by ? ` by ${correction.by}` : ""}: ${correction.reason}`,
+      text: `Corrected${correction.by ? ` by ${correction.by}` : ""}${correction.reason ? `: ${correction.reason}` : ""}`,
       amount: signedMinutes(correction.minutes)
     }))
   ].sort((a, b) => a.day.localeCompare(b.day));

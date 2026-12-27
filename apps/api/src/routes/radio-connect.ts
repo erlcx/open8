@@ -33,13 +33,12 @@ import {
   resolveChannelCapability
 } from "../lib/radio-access";
 import { hasOpenPanic } from "../lib/panic";
-import { enforceRadioAccess } from "../lib/radio-enforce";
+import { countListenedChannels, enforceRadioAccess } from "../lib/radio-enforce";
 import { resolveRadioIdentity } from "../lib/radio-identity";
 import { recordRadioMetadata, revokeRadioTokens } from "../lib/radio-metadata";
 import {
   broadcastRadioRealtime,
   radioChannelOf,
-  radioChannelsListenedTo,
   removeRadioParticipant
 } from "../lib/radio-realtime";
 
@@ -353,17 +352,6 @@ async function admit(request: FastifyRequest<{ Params: ChannelParams }>, listeni
     capability: { ...capability, canSpeak, priority },
     expiresInSeconds: RADIO_TOKEN_TTL_SECONDS
   };
-}
-
-/** How many channels someone listens to, besides this one. */
-async function countListenedChannels(membershipId: string, channelId: string): Promise<number> {
-  const others = radioChannelsListenedTo(membershipId).filter((id) => id !== channelId);
-  if (others.length < MAX_LISTENED_CHANNELS) return others.length;
-  // About to refuse. They may have stopped one a moment ago, so ask LiveKit.
-  const connected = await Promise.all(
-    others.map((id) => isInRoom(roomNameForChannel(id), radioIdentity(membershipId, true)))
-  );
-  return connected.filter(Boolean).length;
 }
 
 async function requireModerate(request: FastifyRequest) {

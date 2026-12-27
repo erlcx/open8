@@ -248,6 +248,11 @@ export async function registerRankRoutes(app: FastifyInstance) {
             weeklyMinutes: input.weeklyMinutes ?? null
           })
           .returning();
+        if (created.weeklyMinutes !== null) {
+          await tx
+            .insert(schema.rankHours)
+            .values({ rankId: created.id, weeklyMinutes: created.weeklyMinutes });
+        }
 
         await recordRankAudit(tx, {
           actorAccountId: context.account.id,
@@ -434,6 +439,11 @@ export async function registerRankRoutes(app: FastifyInstance) {
           .set({ ...input.values, updatedAt: new Date() })
           .where(eq(schema.ranks.id, current.id))
           .returning();
+        if (updated.weeklyMinutes !== current.weeklyMinutes) {
+          await tx
+            .insert(schema.rankHours)
+            .values({ rankId: updated.id, weeklyMinutes: updated.weeklyMinutes });
+        }
 
         await recordRankAudit(tx, {
           actorAccountId: context.account.id,

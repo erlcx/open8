@@ -658,6 +658,11 @@ async function main() {
             weeklyMinutes: (deptRankHours(level, blueprint.ranks.length) ?? 0) * 60 || null
           })
           .returning();
+        if (rank.weeklyMinutes !== null) {
+          await tx
+            .insert(schema.rankHours)
+            .values({ rankId: rank.id, weeklyMinutes: rank.weeklyMinutes, since: daysAgo(180) });
+        }
         ranks.push({ id: rank.id, name: rank.name });
         bump("ranks");
       }

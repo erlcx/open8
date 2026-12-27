@@ -10,7 +10,7 @@ const UNKNOWN_ID = "00000000-0000-4000-8000-000000000000";
 const GUILD_ID = "900000000000000001";
 
 /** These stay reachable: one configures the CAD, the other is LiveKit reporting in. */
-const ALWAYS_ON = ["GET /v1/cad/settings", "PATCH /v1/cad/settings", "POST /v1/radio/webhook"];
+const ALWAYS_ON = ["GET /v1/cad/settings", "GET /v1/cad/settings/players", "PATCH /v1/cad/settings", "POST /v1/radio/webhook"];
 
 let api: TestApi;
 let world: World;

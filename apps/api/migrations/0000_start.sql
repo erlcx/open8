@@ -657,6 +657,13 @@ CREATE TABLE "radio_member_mutes" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+CREATE TABLE "rank_hours" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"rank_id" uuid NOT NULL,
+	"weekly_minutes" integer,
+	"since" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE "ranks" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"department_id" uuid,
@@ -851,6 +858,7 @@ ALTER TABLE "radio_connection_metadata" ADD CONSTRAINT "radio_connection_metadat
 ALTER TABLE "radio_connection_metadata" ADD CONSTRAINT "radio_connection_metadata_channel_id_radio_channels_id_fk" FOREIGN KEY ("channel_id") REFERENCES "public"."radio_channels"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "radio_member_mutes" ADD CONSTRAINT "radio_member_mutes_membership_id_community_memberships_id_fk" FOREIGN KEY ("membership_id") REFERENCES "public"."community_memberships"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "radio_member_mutes" ADD CONSTRAINT "radio_member_mutes_muted_by_account_id_platform_accounts_id_fk" FOREIGN KEY ("muted_by_account_id") REFERENCES "public"."platform_accounts"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "rank_hours" ADD CONSTRAINT "rank_hours_rank_id_ranks_id_fk" FOREIGN KEY ("rank_id") REFERENCES "public"."ranks"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "ranks" ADD CONSTRAINT "ranks_department_id_departments_id_fk" FOREIGN KEY ("department_id") REFERENCES "public"."departments"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "session" ADD CONSTRAINT "session_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "vehicle_flags" ADD CONSTRAINT "vehicle_flags_vehicle_id_vehicles_id_fk" FOREIGN KEY ("vehicle_id") REFERENCES "public"."vehicles"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -947,6 +955,7 @@ CREATE INDEX "radio_connection_metadata_created_idx" ON "radio_connection_metada
 CREATE INDEX "radio_connection_metadata_channel_id_idx" ON "radio_connection_metadata" USING btree ("channel_id");--> statement-breakpoint
 CREATE INDEX "radio_connection_metadata_membership_id_idx" ON "radio_connection_metadata" USING btree ("membership_id","created_at");--> statement-breakpoint
 CREATE UNIQUE INDEX "radio_member_mutes_membership_idx" ON "radio_member_mutes" USING btree ("membership_id");--> statement-breakpoint
+CREATE INDEX "rank_hours_rank_idx" ON "rank_hours" USING btree ("rank_id","since");--> statement-breakpoint
 CREATE INDEX "ranks_department_position_idx" ON "ranks" USING btree ("department_id","position");--> statement-breakpoint
 CREATE UNIQUE INDEX "ranks_system_key_idx" ON "ranks" USING btree ("system_key") WHERE "ranks"."system_key" is not null;--> statement-breakpoint
 CREATE UNIQUE INDEX "record_field_definitions_singleton_key_idx" ON "record_field_definitions" USING btree ("record_type","key") WHERE "record_field_definitions"."target_id" is null;--> statement-breakpoint

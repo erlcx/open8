@@ -66,7 +66,7 @@ export async function registerActivityRoutes(app: FastifyInstance) {
       const today = dayAt(now, community.timezone);
       const day = request.query.week === undefined ? today : requiredDay(request.query.week, "week");
       const week = weekOf(day, community);
-      if (week.startsOn > today) throw validationError("That week hasn't started yet.");
+      assertStarted(week, today);
 
       const people = (await loadPeople(reach)).filter(
         ({ joinedAt }) => !joinedAt || joinedAt.getTime() < week.days[6].to
@@ -130,6 +130,9 @@ export async function registerActivityRoutes(app: FastifyInstance) {
       const access = await getCommunityAccess(await requireRequestContext(request));
       const { member, reach } = await requireReachable(access, request.params.membershipId);
       const week = weekOf(requiredDay(request.params.week, "week"), access.community);
+      assertStarted(week, dayAt(new Date(), access.community.timezone));
+      // Staff are told as little about their own corrections as anyone else.
+      const isOwn = member.id === access.membership.id && !isCommunityOwner(access.subject);
       const { dutyAdjustments, platformAccounts } = schema;
       const [records, corrections, marks] = await Promise.all([
         loadDutyRecords(db, [member], [week]),
@@ -167,8 +170,8 @@ export async function registerActivityRoutes(app: FastifyInstance) {
             day: entry.day,
             department: mark(entry.departmentId),
             minutes: entry.minutes,
-            reason: entry.reason,
-            by
+            reason: isOwn ? null : entry.reason,
+            by: isOwn ? null : by
           }))
       };
     }
@@ -210,6 +213,10 @@ export async function registerActivityRoutes(app: FastifyInstance) {
       });
     }
   );
+}
+
+function assertStarted(week: { startsOn: string }, today: string) {
+  if (week.startsOn > today) throw validationError("That week hasn't started yet.");
 }
 
 // === who may see and do what ===============================================

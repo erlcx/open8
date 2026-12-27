@@ -315,6 +315,27 @@ describe("listening to other channels", () => {
     expect(heardChannels(engine)).toEqual(["main"]);
   });
 
+  it("stays as it was when the other channel won't have them", async () => {
+    const { engine } = await listening("side");
+    vi.mocked(api.join).mockRejectedValueOnce(Reflect.construct(ApiError, [423, "This channel is full."]) as ApiError);
+    await expect(engine.talkOn(ref("side"))).rejects.toThrow("full");
+    expect(voice(engine)).toMatchObject({ activeChannelId: "main", connectionState: "connected" });
+    expect(heardChannels(engine)).toEqual(["side"]);
+    expect(open("talk:main")).toBeDefined();
+    expect(open("listen:side")).toBeDefined();
+  });
+
+  it("doesn't switch after leaving while the switch was still being asked for", async () => {
+    const { engine } = await listening("side");
+    let answer = (_mint: JoinResponse) => {};
+    vi.mocked(api.join).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const switching = engine.talkOn(ref("side"));
+    await engine.leave();
+    answer(mint("side"));
+    await switching;
+    expect(voice(engine).activeChannelId).toBeNull();
+  });
+
   it("goes on when staff move them, but not twice on the same channel", async () => {
     const { engine } = await listening("side", "other");
     engine.followMove({ membershipId: "me", fromChannelId: "main", toChannelId: "side" });

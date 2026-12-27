@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { and, asc, desc, eq, gte, inArray, isNull, lte, or, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db, schema, type DbExecutor } from "@open8/db";
+import { isCommunityOwner } from "@open8/permissions";
 import type { AuditActionType, StaffLeave, StaffLeaveRequest } from "@open8/types";
 
 import { departmentsWith, getCommunityAccess, type CommunityAccess } from "../lib/access";
@@ -322,7 +323,9 @@ async function loadForStaff(
   return rows.map(({ leave, membership, account, imageUrl, decidedBy }) => ({
     ...describeLeave(leave),
     member: { id: membership.id, slug: membership.slug, name: membership.displayName ?? account, imageUrl },
-    decidedBy,
+    // Nobody is told who decided about them.
+    decidedBy:
+      membership.id === access.membership.id && !isCommunityOwner(access.subject) ? null : decidedBy,
     canManage: below.has(membership.id)
   }));
 }
