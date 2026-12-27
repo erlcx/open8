@@ -42,6 +42,8 @@ export interface AppTopBarProps {
   onAccountSettings?: () => void;
   /** Sign out, then send the member wherever this app wants them. */
   onSignOut: () => void | Promise<void>;
+  /** Opens the app's menu on screens too narrow to keep it open. */
+  menuSlot?: ReactNode;
   /** Centred content, e.g. CAD's duty widget. */
   centerSlot?: ReactNode;
   /** Right-aligned status, e.g. Radio's connection strip. */
@@ -64,6 +66,7 @@ export function AppTopBar({
   onHome,
   onAccountSettings,
   onSignOut,
+  menuSlot,
   centerSlot,
   statusSlot
 }: AppTopBarProps) {
@@ -82,10 +85,18 @@ export function AppTopBar({
   };
   const products = PRODUCTS.filter((key) => key === product || canOpen[key]);
 
+  const menu = menuSlot ? <div className="-ml-2 shrink-0 md:hidden">{menuSlot}</div> : null;
+
   if (isDesktopShell()) {
-    if (!centerSlot && !statusSlot) return null;
+    if (!menuSlot && !centerSlot && !statusSlot) return null;
     return (
-      <div className="flex h-11 shrink-0 items-center gap-4 bg-card px-4">
+      <div
+        className={cn(
+          "flex h-11 shrink-0 items-center gap-4 bg-card px-4",
+          !centerSlot && !statusSlot && "md:hidden"
+        )}
+      >
+        {menu}
         <div className="flex min-w-0 flex-1 justify-center">{centerSlot}</div>
         {statusSlot}
       </div>
@@ -94,7 +105,8 @@ export function AppTopBar({
 
   return (
     <TopNav className="shrink-0">
-      <div className="flex h-full w-full min-w-0 items-center gap-4">
+      <div className="flex h-full w-full min-w-0 items-center gap-2 sm:gap-4">
+        {menu}
         <TopNavBrand className="min-w-0">
           <button
             type="button"
