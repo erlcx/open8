@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, isNull } from "drizzle-orm";
 import { db, schema } from "@open8/db";
 import type { FastifyBaseLogger } from "fastify";
 
@@ -117,4 +117,17 @@ export async function enforceChannelAccess(
       metadata: { reason: "access_revoked", cause: reason }
     });
   }
+}
+
+/** {@link enforceChannelAccess} for every channel, when members' own access changed. */
+export async function enforceRadioAccess(
+  community: typeof schema.community.$inferSelect,
+  reason: string,
+  log: FastifyBaseLogger
+): Promise<void> {
+  const channels = await db.query.radioChannels.findMany({
+    where: isNull(schema.radioChannels.archivedAt),
+    columns: { id: true }
+  });
+  await Promise.all(channels.map(({ id }) => enforceChannelAccess(community, id, reason, { log })));
 }

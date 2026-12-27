@@ -417,7 +417,8 @@ export const session = pgTable(
   {
     id: text("id").primaryKey(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-    token: text("token").notNull().unique(),
+    /** SHA-256 of the token in the cookie, so a leaked database can't sign anyone in. */
+    tokenHash: text("token_hash").notNull().unique(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     ipAddress: text("ip_address"),
@@ -449,7 +450,8 @@ export const platformAccounts = pgTable(
   },
   (table) => ({
     userIdx: uniqueIndex("platform_accounts_user_id_idx").on(table.userId),
-    emailIdx: index("platform_accounts_email_idx").on(table.email)
+    emailIdx: index("platform_accounts_email_idx").on(table.email),
+    discordIdx: uniqueIndex("platform_accounts_discord_user_id_idx").on(table.discordUserId)
   })
 );
 
@@ -1129,7 +1131,7 @@ export const cadCalls = pgTable(
   },
   (table) => ({
     statusIdx: index("cad_calls_status_idx").on(table.status),
-    numberIdx: index("cad_calls_number_idx").on(table.callNumber),
+    numberIdx: uniqueIndex("cad_calls_number_idx").on(table.callNumber),
     externalRefIdx: uniqueIndex("cad_calls_external_ref_idx")
       .on(table.externalRef)
       .where(sql`${table.externalRef} is not null`)
@@ -1284,7 +1286,7 @@ export const cadIncidentReports = pgTable(
   },
   (table) => ({
     statusIdx: index("cad_incident_reports_status_idx").on(table.status),
-    numberIdx: index("cad_incident_reports_number_idx").on(table.incidentNumber),
+    numberIdx: uniqueIndex("cad_incident_reports_number_idx").on(table.incidentNumber),
     callIdx: index("cad_incident_reports_call_id_idx").on(table.callId)
   })
 );

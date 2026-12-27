@@ -1,5 +1,5 @@
 import { and, eq, inArray, max, ne } from "drizzle-orm";
-import { db, schema } from "@open8/db";
+import { db, schema, type DbExecutor } from "@open8/db";
 import type { BuiltInDatasetKind, DatasetKind, FieldType } from "@open8/types";
 
 import { fieldScopeFilter, type FieldScope } from "./field-definitions";
@@ -42,8 +42,8 @@ export const BUILT_IN_DATASETS: { kind: BuiltInDatasetKind; name: string; fields
   }
 ];
 
-export async function datasetSlugTaken(slug: string, excludeId?: string) {
-  const existing = await db.query.datasets.findFirst({
+export async function datasetSlugTaken(tx: DbExecutor, slug: string, excludeId?: string) {
+  const existing = await tx.query.datasets.findFirst({
     where: and(
       eq(schema.datasets.slug, slug),
       excludeId ? ne(schema.datasets.id, excludeId) : undefined
@@ -74,7 +74,7 @@ export async function ensureBuiltInDatasets() {
   for (const builtIn of BUILT_IN_DATASETS) {
     let datasetId = byKind.get(builtIn.kind);
     if (!datasetId) {
-      const slug = await uniqueSlug(builtIn.name, (candidate) => datasetSlugTaken(candidate));
+      const slug = await uniqueSlug(builtIn.name, (candidate) => datasetSlugTaken(db, candidate));
       const [created] = await db
         .insert(schema.datasets)
         .values({ kind: builtIn.kind, name: builtIn.name, slug })

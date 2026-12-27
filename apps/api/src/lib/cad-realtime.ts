@@ -1,5 +1,7 @@
 import type { WebSocket } from "@fastify/websocket";
 
+import { createSocketGroup } from "./socket-group";
+
 export type CadRealtimeEvent =
   | {
       type: "dispatch.snapshot";
@@ -17,12 +19,10 @@ export type CadRealtimeEvent =
       sentAt: string;
     };
 
-const subscribers = new Set<WebSocket>();
+const subscribers = createSocketGroup("CAD access required");
 
-export function subscribeCadRealtime(socket: WebSocket) {
-  subscribers.add(socket);
-  return () => void subscribers.delete(socket);
-}
+export const subscribeCadRealtime = subscribers.add;
+export const recheckCadSubscribers = subscribers.recheck;
 
 export function sendCadRealtime(socket: WebSocket, event: CadRealtimeEvent) {
   if (socket.readyState !== socket.OPEN) {
@@ -32,7 +32,7 @@ export function sendCadRealtime(socket: WebSocket, event: CadRealtimeEvent) {
 }
 
 export function broadcastCadRealtime(event: CadRealtimeEvent) {
-  for (const socket of subscribers) {
+  for (const socket of subscribers.sockets()) {
     sendCadRealtime(socket, event);
   }
 }

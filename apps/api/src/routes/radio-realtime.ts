@@ -29,22 +29,12 @@ export async function registerRadioRealtimeRoutes(app: FastifyInstance) {
     "/v1/radio/realtime",
     { websocket: true },
     async (socket, request: FastifyRequest) => {
-      try {
-        const context = await requireRequestContext(request);
-        const access = await getCommunityAccess(context);
+      const subscribed = await subscribeRadioRealtime(socket, async () => {
+        const access = await getCommunityAccess(await requireRequestContext(request));
         const staff = radioStaffFlags(access.subject);
-        if (!staff.hasAccess && !staff.isManager && !staff.isModerator) {
-          socket.close(1008, "Radio access required");
-          return;
-        }
-      } catch (err) {
-        request.log.warn({ err }, "Radio realtime access check failed");
-        socket.close(1008, "Radio access required");
-        return;
-      }
-
-      const unsubscribe = subscribeRadioRealtime(socket);
-      socket.on("close", unsubscribe);
+        return staff.hasAccess || staff.isManager || staff.isModerator;
+      });
+      if (!subscribed) return;
 
       // Presence is in-memory, so an API restart loses it while LiveKit is still
       // holding the real roster — every channel would render as empty to everyone

@@ -8,23 +8,11 @@ import { loadCadDispatchSnapshot } from "./cad-dispatch";
 
 export async function registerCadRealtimeRoutes(app: FastifyInstance) {
   app.get("/v1/cad/realtime", { websocket: true }, async (socket, request: FastifyRequest) => {
-    try {
-      const context = await requireRequestContext(request);
-      const access = await getCommunityAccess(context);
-      const cad = await resolveCadAccess(access);
-
-      if (!cad.canAccess) {
-        socket.close(1008, "CAD access required");
-        return;
-      }
-    } catch (err) {
-      request.log.warn({ err }, "CAD realtime access check failed");
-      socket.close(1008, "CAD access required");
-      return;
-    }
-
-    const unsubscribe = subscribeCadRealtime(socket);
-    socket.on("close", unsubscribe);
+    const subscribed = await subscribeCadRealtime(socket, async () => {
+      const access = await getCommunityAccess(await requireRequestContext(request));
+      return (await resolveCadAccess(access)).canAccess;
+    });
+    if (!subscribed) return;
 
     sendCadRealtime(socket, {
       type: "dispatch.snapshot",

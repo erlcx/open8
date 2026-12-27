@@ -5,7 +5,7 @@ import { pool } from "@open8/db";
 
 import { env } from "./lib/env";
 import { requireRequestContext } from "./lib/context";
-import { ApiError, sendApiError } from "./lib/errors";
+import { ApiError, conflict, forbidden, notFound, sendApiError, validationError } from "./lib/errors";
 import { blockProductsThatAreOff } from "./lib/products";
 import { authSensitiveRateLimit, writeHeavyRateLimit } from "./lib/rate-limit";
 import { registerCommunityRoutes } from "./routes/community";
@@ -71,6 +71,11 @@ export async function buildApp(options: BuildAppOptions = {}) {
       return sendApiError(reply, error);
     }
 
+    const known = clientError(error);
+    if (known) {
+      return sendApiError(reply, known);
+    }
+
     app.log.error(error);
 
     return reply.status(500).send({
@@ -79,6 +84,16 @@ export async function buildApp(options: BuildAppOptions = {}) {
         message: "Unexpected server error"
       }
     });
+  });
+
+  // Cookies also travel with requests that sites on sibling subdomains make. Browsers
+  // always name the origin on writes and WebSockets; other services don't send one.
+  app.addHook("onRequest", async (request) => {
+    const { origin, upgrade } = request.headers;
+    const reads = ["GET", "HEAD", "OPTIONS"].includes(request.method) && !upgrade;
+    if (origin && !reads && !env.corsOrigins.includes(origin)) {
+      throw forbidden("This request came from another site");
+    }
   });
 
   app.addHook("preHandler", async (request, reply) => {
@@ -153,4 +168,22 @@ export async function buildApp(options: BuildAppOptions = {}) {
   await registerStatusRoutes(app);
 
   return app;
+}
+
+/** Errors from Fastify and Postgres that mean the request was wrong, not the server. */
+function clientError(error: unknown): ApiError | null {
+  const { statusCode, message } = error as { statusCode?: number; message?: string };
+  if (statusCode && statusCode >= 400 && statusCode < 500) {
+    return validationError(message ?? "The request couldn't be read");
+  }
+  // Drizzle wraps what the driver threw.
+  const cause = (error as { cause?: { code?: string } }).cause ?? (error as { code?: string });
+  switch (cause.code) {
+    case "22P02": // Not a UUID, so no row can have it.
+      return notFound();
+    case "23505":
+      return conflict("That already exists");
+    default:
+      return null;
+  }
 }

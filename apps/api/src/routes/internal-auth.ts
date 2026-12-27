@@ -1,10 +1,10 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, lt, ne } from "drizzle-orm";
 import { db, ensurePlatformAccountForAuthUser, recordAuditLog, schema } from "@open8/db";
 
 import { env } from "../lib/env";
-import { unauthorized, validationError } from "../lib/errors";
+import { conflict, unauthorized, validationError } from "../lib/errors";
 
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30;
 
@@ -15,9 +15,11 @@ function requiredString(value: unknown, field: string): string {
   return value.trim();
 }
 
+const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
+
 async function resolveToken(token: string) {
   const session = await db.query.session.findFirst({
-    where: and(eq(schema.session.token, token), gt(schema.session.expiresAt, new Date()))
+    where: and(eq(schema.session.tokenHash, hashToken(token)), gt(schema.session.expiresAt, new Date()))
   });
   if (!session) return null;
   const user = await db.query.user.findFirst({ where: eq(schema.user.id, session.userId) });
@@ -70,14 +72,15 @@ export async function registerInternalAuthRoutes(app: FastifyInstance) {
 
       const session = {
         id: randomUUID(),
-        token: randomBytes(32).toString("hex"),
         userId: user.id,
         expiresAt: new Date(Date.now() + SESSION_TTL_MS),
         ipAddress: typeof body.ipAddress === "string" ? body.ipAddress : null,
         userAgent: typeof body.userAgent === "string" ? body.userAgent : null
       };
-      await db.insert(schema.session).values(session);
-      return { user, account, session };
+      const token = randomBytes(32).toString("hex");
+      await db.delete(schema.session).where(lt(schema.session.expiresAt, new Date()));
+      await db.insert(schema.session).values({ ...session, tokenHash: hashToken(token) });
+      return { user, account, session: { ...session, token } };
     });
 
     internal.post("/internal/auth/session", async (request) => {
@@ -97,7 +100,7 @@ export async function registerInternalAuthRoutes(app: FastifyInstance) {
     internal.post("/internal/auth/logout", async (request) => {
       const body = (request.body ?? {}) as Record<string, unknown>;
       if (typeof body.token === "string" && body.token) {
-        await db.delete(schema.session).where(eq(schema.session.token, body.token));
+        await db.delete(schema.session).where(eq(schema.session.tokenHash, hashToken(body.token)));
       }
       return { ok: true };
     });
@@ -123,6 +126,16 @@ export async function registerInternalAuthRoutes(app: FastifyInstance) {
         body.disconnect === true ? null : requiredString(body.discordUserId, "discordUserId");
       const discordUsername =
         body.disconnect === true ? null : requiredString(body.discordUsername, "discordUsername");
+      if (discordUserId) {
+        // Discord commands act as the linked member, so an account belongs to one person.
+        const taken = await db.query.platformAccounts.findFirst({
+          where: and(
+            eq(schema.platformAccounts.discordUserId, discordUserId),
+            ne(schema.platformAccounts.id, account.id)
+          )
+        });
+        if (taken) throw conflict("That Discord account is already linked to someone else");
+      }
       await db
         .update(schema.platformAccounts)
         .set({ discordUserId, discordUsername, updatedAt: new Date() })

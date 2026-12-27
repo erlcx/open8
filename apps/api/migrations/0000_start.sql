@@ -637,13 +637,13 @@ CREATE TABLE "record_field_definitions" (
 CREATE TABLE "session" (
 	"id" text PRIMARY KEY NOT NULL,
 	"expires_at" timestamp with time zone NOT NULL,
-	"token" text NOT NULL,
+	"token_hash" text NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"ip_address" text,
 	"user_agent" text,
 	"user_id" text NOT NULL,
-	CONSTRAINT "session_token_unique" UNIQUE("token")
+	CONSTRAINT "session_token_hash_unique" UNIQUE("token_hash")
 );
 --> statement-breakpoint
 CREATE TABLE "user" (
@@ -791,11 +791,11 @@ CREATE INDEX "cad_bolos_character_id_idx" ON "cad_bolos" USING btree ("character
 CREATE INDEX "cad_bolos_vehicle_id_idx" ON "cad_bolos" USING btree ("vehicle_id");--> statement-breakpoint
 CREATE INDEX "cad_call_notes_call_id_idx" ON "cad_call_notes" USING btree ("call_id");--> statement-breakpoint
 CREATE INDEX "cad_calls_status_idx" ON "cad_calls" USING btree ("status");--> statement-breakpoint
-CREATE INDEX "cad_calls_number_idx" ON "cad_calls" USING btree ("call_number");--> statement-breakpoint
+CREATE UNIQUE INDEX "cad_calls_number_idx" ON "cad_calls" USING btree ("call_number");--> statement-breakpoint
 CREATE UNIQUE INDEX "cad_calls_external_ref_idx" ON "cad_calls" USING btree ("external_ref") WHERE "cad_calls"."external_ref" is not null;--> statement-breakpoint
 CREATE INDEX "cad_incident_patient_notes_incident_id_idx" ON "cad_incident_patient_notes" USING btree ("incident_id");--> statement-breakpoint
 CREATE INDEX "cad_incident_reports_status_idx" ON "cad_incident_reports" USING btree ("status");--> statement-breakpoint
-CREATE INDEX "cad_incident_reports_number_idx" ON "cad_incident_reports" USING btree ("incident_number");--> statement-breakpoint
+CREATE UNIQUE INDEX "cad_incident_reports_number_idx" ON "cad_incident_reports" USING btree ("incident_number");--> statement-breakpoint
 CREATE INDEX "cad_incident_reports_call_id_idx" ON "cad_incident_reports" USING btree ("call_id");--> statement-breakpoint
 CREATE INDEX "cad_incident_rescue_entries_incident_id_idx" ON "cad_incident_rescue_entries" USING btree ("incident_id");--> statement-breakpoint
 CREATE INDEX "cad_unit_status_history_unit_id_idx" ON "cad_unit_status_history" USING btree ("unit_id");--> statement-breakpoint
@@ -840,6 +840,7 @@ CREATE UNIQUE INDEX "member_rank_assignments_active_idx" ON "member_rank_assignm
 CREATE INDEX "member_rank_assignments_rank_id_idx" ON "member_rank_assignments" USING btree ("rank_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "platform_accounts_user_id_idx" ON "platform_accounts" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "platform_accounts_email_idx" ON "platform_accounts" USING btree ("email");--> statement-breakpoint
+CREATE UNIQUE INDEX "platform_accounts_discord_user_id_idx" ON "platform_accounts" USING btree ("discord_user_id");--> statement-breakpoint
 CREATE INDEX "radio_channel_access_channel_id_idx" ON "radio_channel_access" USING btree ("channel_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "radio_channel_access_channel_subject_idx" ON "radio_channel_access" USING btree ("channel_id","subject_type","subject_id") WHERE "radio_channel_access"."subject_id" is not null;--> statement-breakpoint
 CREATE UNIQUE INDEX "radio_channel_access_channel_everyone_idx" ON "radio_channel_access" USING btree ("channel_id") WHERE "radio_channel_access"."subject_type" = 'everyone';--> statement-breakpoint

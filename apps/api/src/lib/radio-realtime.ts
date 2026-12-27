@@ -1,6 +1,8 @@
 import type { WebSocket } from "@fastify/websocket";
 import type { RadioParticipant, RadioPresenceEvent } from "@open8/types";
 
+import { createSocketGroup } from "./socket-group";
+
 /**
  * Open8 Radio presence — who is connected where — is IN-MEMORY ONLY (no
  * presence in the DB). It's fed by LiveKit webhooks (participant joined/left) and
@@ -9,13 +11,11 @@ import type { RadioParticipant, RadioPresenceEvent } from "@open8/types";
  * A member is in at most one channel at a time, so the map is keyed by membership id.
  */
 
-const subscribers = new Set<WebSocket>();
+const subscribers = createSocketGroup("Radio access required");
 const presence = new Map<string, RadioParticipant>();
 
-export function subscribeRadioRealtime(socket: WebSocket) {
-  subscribers.add(socket);
-  return () => void subscribers.delete(socket);
-}
+export const subscribeRadioRealtime = subscribers.add;
+export const recheckRadioSubscribers = subscribers.recheck;
 
 export function sendRadioRealtime(socket: WebSocket, event: RadioPresenceEvent) {
   if (socket.readyState !== socket.OPEN) {
@@ -25,7 +25,7 @@ export function sendRadioRealtime(socket: WebSocket, event: RadioPresenceEvent) 
 }
 
 export function broadcastRadioRealtime(event: RadioPresenceEvent) {
-  for (const socket of subscribers) {
+  for (const socket of subscribers.sockets()) {
     sendRadioRealtime(socket, event);
   }
 }
