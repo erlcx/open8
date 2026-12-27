@@ -49,7 +49,7 @@ export function CommunityMenu() {
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="sm" className="app-region-none min-w-0 gap-2 px-2">
             <CommunityCrest name={communityName(active)} logoUrl={active.branding?.logoUrl} className="size-5 rounded-sm text-xs" />
-            <span className="max-w-48 truncate font-semibold">{communityName(active)}</span>
+            <span className="max-w-48 truncate font-semibold max-sm:sr-only">{communityName(active)}</span>
             <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
           </Button>
         </DropdownMenuTrigger>

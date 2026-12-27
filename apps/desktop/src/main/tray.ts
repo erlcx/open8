@@ -1,7 +1,8 @@
 import { app, dialog, Menu, nativeImage, Tray, type NativeImage } from "electron";
 
-import type { AuthState, RadioBridgeState, UpdateStatus } from "../shared/contract";
+import type { AuthState, RadioBridgeState, RadioPanic, UpdateStatus } from "../shared/contract";
 import { APP_NAME } from "./app-metadata";
+import { compactWindow } from "./compact-window";
 import { radioState } from "./radio-state";
 import { resourcePath } from "./paths";
 import { updater } from "./updater";
@@ -32,7 +33,14 @@ class TrayController {
       this.tray.on("click", () => windows.show());
     }
     this.rebuild();
-    radioState.subscribe(() => this.rebuild());
+    // Not for every key-up on the channel: replacing the menu closes it while it's open.
+    let shown = "";
+    radioState.subscribe((_prev, { people: _people, talk: _talk, ...rest }) => {
+      const next = JSON.stringify(rest);
+      if (next === shown) return;
+      shown = next;
+      this.rebuild();
+    });
   }
 
   /** Re-render the menu (window shown/hidden changes the Open/Hide entry). */
@@ -75,8 +83,23 @@ class TrayController {
           label: windows.isVisible() ? `Hide ${APP_NAME}` : `Open ${APP_NAME}`,
           click: () => (windows.isVisible() ? windows.hide() : windows.show())
         },
+        ...state.panics.map((panic) => ({
+          label: panicLine(panic),
+          // Answering from here says who has it; everyone else gets to see where it is.
+          click: () =>
+            panic.canAnswer
+              ? windows.sendRadioCommand({ type: "answer-panic", id: panic.id })
+              : windows.showRadio()
+        })),
         { type: "separator" },
         { label: statusLine(state), enabled: false },
+        {
+          label: "Small window over the game",
+          type: "checkbox",
+          checked: compactWindow.isOpen(),
+          enabled: this.user !== null,
+          click: () => compactWindow.setOpen(!compactWindow.isOpen())
+        },
         {
           label: "Mute microphone",
           type: "checkbox",
@@ -136,7 +159,12 @@ class TrayController {
 
 function statusLine(state: RadioBridgeState): string {
   if (!state.connected) return "Radio: not connected";
-  return `${channelLabel(state)} — ${connectionLabel(state)}`;
+  return `${channelLabel(state)}: ${connectionLabel(state)}`;
+}
+
+function panicLine(panic: RadioPanic): string {
+  if (panic.answeredBy) return `Panic: ${panic.who}. ${panic.answeredBy} has it`;
+  return panic.canAnswer ? `Answer panic: ${panic.who}` : `Panic: ${panic.who}`;
 }
 
 /**
@@ -145,13 +173,15 @@ function statusLine(state: RadioBridgeState): string {
  * in the same state object.
  */
 function tooltip(state: RadioBridgeState): string {
+  const panic = state.panics.find((entry) => entry.answeredBy === null);
+  if (panic) return `Panic: ${panic.who}`;
   if (!state.connected) return APP_NAME;
   const flags: string[] = [];
   if (state.transmitting) flags.push("transmitting");
   if (state.muted) flags.push("muted");
   if (state.deafened) flags.push("deafened");
   const detail = flags.length ? `${connectionLabel(state)} · ${flags.join(", ")}` : connectionLabel(state);
-  return `${APP_NAME} — ${channelLabel(state)}\n${detail}`;
+  return `${APP_NAME}: ${channelLabel(state)}\n${detail}`;
 }
 
 function connectionLabel(state: RadioBridgeState): string {

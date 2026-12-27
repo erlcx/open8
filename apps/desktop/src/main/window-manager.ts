@@ -2,10 +2,12 @@ import { join } from "node:path";
 import {
   app,
   BaseWindow,
+  BrowserWindow,
   Notification,
   WebContentsView,
   screen,
   shell as electronShell,
+  type BrowserWindowConstructorOptions,
   type WebContents,
   type WebFrameMain
 } from "electron";
@@ -20,6 +22,8 @@ import {
 } from "../shared/contract";
 import { APP_NAME } from "./app-metadata";
 import { auth } from "./auth";
+import { compactWindow } from "./compact-window";
+import { PAGE_BACKGROUND, preloadDir, rendererDir } from "./paths";
 import { partitionFor } from "./session";
 import { isDev, servers, type Server } from "./servers";
 import { radioState } from "./radio-state";
@@ -31,17 +35,16 @@ import { settings, type WindowBounds } from "./settings-store";
 // `setBarHeight`). Keeping these in sync with the CSS by hand had already failed —
 // the bar is 44px, the strip ~49px — leaving a transparent gap above the product.
 const CHROME_BASE_HEIGHT = 44; // product switcher + window controls
-const STATUS_STRIP_HEIGHT = 56; // shown only while Radio is connected
+const STATUS_STRIP_HEIGHT = 40; // shown while Radio is connected and out of sight
 
 const DEFAULT_BOUNDS = { width: 1280, height: 820 };
 /** Give up waiting for the chrome to paint and show the window anyway. */
 const FIRST_PAINT_TIMEOUT_MS = 4_000;
 
-const preloadDir = join(__dirname, "../preload");
-const rendererDir = join(__dirname, "../renderer");
-
-/** `--background` from the shared design tokens; see packages/ui/src/styles.css. */
-const PAGE_BACKGROUND = "#0B0C0E";
+/** Narrow enough for the CAD's patrol page beside the game. */
+const MIN_SIZE = { minWidth: 480, minHeight: 600 };
+/** Parts of the CAD's board that open in a window of their own, below the CAD's address. */
+const CAD_WINDOWS_PATH = "/windows/";
 
 /**
  * Owns the single BaseWindow and every WebContentsView inside it: the shell chrome
@@ -55,6 +58,10 @@ export class WindowManager {
   private chrome: WebContentsView | null = null;
   private measuredBarHeight: number | null = null;
   private products = new Map<ProductId, WebContentsView>();
+  /** Parts of the CAD opened in windows of their own. */
+  private cadWindows = new Set<BrowserWindow>();
+  /** Panics already told about, so a reload of Radio doesn't repeat them. */
+  private announcedPanics = new Set<string>();
   private active: ProductId = "cms";
   private loggedIn = false;
   /** What setLoggedIn last asked for — survives a window destroy for re-creation. */
@@ -76,8 +83,7 @@ export class WindowManager {
       width: saved?.width ?? DEFAULT_BOUNDS.width,
       height: saved?.height ?? DEFAULT_BOUNDS.height,
       ...(saved && isReachable(saved) ? { x: saved.x, y: saved.y } : {}),
-      minWidth: 940,
-      minHeight: 600,
+      ...MIN_SIZE,
       // Launch used to flash an empty dark 1280x820 rectangle for as long as the
       // chrome took to load. Stay hidden until the chrome has painted once.
       show: false,
@@ -86,9 +92,6 @@ export class WindowManager {
       ...(process.platform === "darwin"
         ? { titleBarStyle: "hiddenInset" as const, trafficLightPosition: { x: 12, y: 14 } }
         : { frame: false }),
-      // `--background` (#0B0C0E), the page colour every surface in the suite sits on.
-      // Not `--popover` (#1D222B): that token is for floating layers, and using it here
-      // showed the wrong shade behind the views on launch and while resizing.
       backgroundColor: PAGE_BACKGROUND,
       title: APP_NAME,
       // Packaged Windows builds inherit build/icon.ico from the executable. Dev
@@ -159,6 +162,7 @@ export class WindowManager {
       this.clearFirstPaintTimeout();
       this.window = null;
       this.chrome = null;
+      this.closeExtraWindows();
       this.products.clear();
       this.viewErrors.clear();
       this.loggedIn = false;
@@ -273,7 +277,9 @@ export class WindowManager {
       void requestMicrophoneAccess();
       for (const id of PRODUCT_IDS) this.ensureProduct(id);
       this.setActiveProduct("cms");
+      compactWindow.restore();
     } else {
+      this.closeExtraWindows();
       for (const [, view] of this.products) {
         this.window?.contentView.removeChildView(view);
         view.webContents.close();
@@ -286,6 +292,12 @@ export class WindowManager {
       radioState.reset();
     }
     this.layout();
+  }
+
+  /** Nothing outlives the main window's views: they hold the session and the voice call. */
+  private closeExtraWindows(): void {
+    compactWindow.hide();
+    for (const window of [...this.cadWindows]) window.destroy();
   }
 
   /** The open community. Product views only exist while one is open and signed in to. */
@@ -333,6 +345,9 @@ export class WindowManager {
       openExternal(url);
     });
     view.webContents.setWindowOpenHandler(({ url }) => {
+      if (id === "cad" && isCadWindow(server, url)) {
+        return { action: "allow", overrideBrowserWindowOptions: this.cadWindowOptions(server) };
+      }
       if (this.routeCrossProductNavigation(id, url)) return { action: "deny" };
       if (isOurOrigin(server, url)) {
         // Same-suite target that isn't another product: still not something to open
@@ -343,6 +358,7 @@ export class WindowManager {
       openExternal(url);
       return { action: "deny" };
     });
+    view.webContents.on("did-create-window", (window) => this.adoptCadWindow(server, window));
     view.webContents.on("did-navigate", () => {
       this.clearViewError(id);
       this.detectSessionLoss(id);
@@ -369,6 +385,52 @@ export class WindowManager {
     return view;
   }
 
+  // --- the CAD's own windows ------------------------------------------------
+
+  private cadWindowOptions(server: Server): BrowserWindowConstructorOptions {
+    return {
+      minWidth: 360,
+      minHeight: 300,
+      backgroundColor: PAGE_BACKGROUND,
+      autoHideMenuBar: true,
+      webPreferences: {
+        preload: join(preloadDir, "product.js"),
+        partition: partitionFor(server),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true
+      }
+    };
+  }
+
+  /** It stays on its part of the board. Every other address opens where it belongs. */
+  private adoptCadWindow(server: Server, window: BrowserWindow): void {
+    this.cadWindows.add(window);
+    window.on("closed", () => this.cadWindows.delete(window));
+    const elsewhere = (url: string) => {
+      if (productFromUrl(server, url)) this.showProductPage(url);
+      else openExternal(url);
+    };
+    window.webContents.setWindowOpenHandler(({ url }) => {
+      elsewhere(url);
+      return { action: "deny" };
+    });
+    window.webContents.on("will-navigate", (event, url) => {
+      if (isCadWindow(server, url)) return;
+      event.preventDefault();
+      elsewhere(url);
+    });
+  }
+
+  /** Open a page of the community in the main window. */
+  private showProductPage(url: string): void {
+    const target = this.loggedIn ? productFromUrl(this.server, url) : null;
+    if (!target) return;
+    void this.ensureProduct(target).webContents.loadURL(url);
+    this.setActiveProduct(target);
+    this.show();
+  }
+
   // --- product switching --------------------------------------------------
 
   getActiveProduct(): ProductId {
@@ -377,13 +439,21 @@ export class WindowManager {
 
   setActiveProduct(id: ProductId): void {
     const changed = this.active !== id;
+    const hadStrip = this.hasStatusStrip();
     this.active = id;
+    if (hadStrip !== this.hasStatusStrip()) this.measuredBarHeight = null;
     if (this.loggedIn) {
       for (const [pid, view] of this.products) view.setVisible(pid === id && !this.viewErrors.has(pid));
     }
     this.layout();
     this.publishViewError();
     if (changed) this.chrome?.webContents.send(IPC.productChanged, id);
+  }
+
+  /** Bring the window forward on Radio, for the small window and the tray. */
+  showRadio(): void {
+    this.show();
+    if (this.loggedIn) this.setActiveProduct("radio");
   }
 
   /** The titlebar's wordmark: the CMS overview. */
@@ -487,15 +557,28 @@ export class WindowManager {
     this.radioWebContents()?.send(IPC.open8Ptt, pressed);
   }
 
-  sendPttActive(active: boolean): void {
-    this.radioWebContents()?.send(IPC.open8PttActive, active);
+  /** The key push-to-talk listens for everywhere, or null while Radio's own is in charge. */
+  sendPttKey(label: string | null): void {
+    this.radioWebContents()?.send(IPC.open8PttActive, label);
+  }
+
+  sendCompactWindow(open: boolean): void {
+    this.chrome?.webContents.send(IPC.compactChanged, open);
+    this.radioWebContents()?.send(IPC.open8CompactChanged, open);
+    // It may have been closed with its talk button still held down.
+    if (!open) this.sendRadioCommand({ type: "talk", value: false });
   }
 
   // --- layout -------------------------------------------------------------
 
+  /** Radio says all of this itself, bigger, while it's the one on screen. */
+  private hasStatusStrip(): boolean {
+    return radioState.get().connected && this.active !== "radio";
+  }
+
   private barHeight(): number {
     if (!this.loggedIn) return this.window?.getContentBounds().height ?? 0;
-    const base = CHROME_BASE_HEIGHT + (radioState.get().connected ? STATUS_STRIP_HEIGHT : 0);
+    const base = CHROME_BASE_HEIGHT + (this.hasStatusStrip() ? STATUS_STRIP_HEIGHT : 0);
     if (this.measuredBarHeight === null) return base;
     // The measurement is one frame behind a connect/disconnect: the strip appears
     // in the renderer while main still holds the 44px bar-only height, so the strip
@@ -568,6 +651,19 @@ export class WindowManager {
       this.layout();
     }
     this.chrome?.webContents.send(IPC.radioChanged, next);
+
+    for (const panic of next.panics) {
+      if (this.announcedPanics.has(panic.id)) continue;
+      this.announcedPanics.add(panic.id);
+      if (panic.mine || panic.answeredBy) continue;
+      notify({
+        title: `Panic: ${panic.who}`,
+        body: [panic.who === panic.name ? null : panic.name, panic.channelName ?? "Not on the radio"]
+          .filter(Boolean)
+          .join(", "),
+        category: "radio"
+      });
+    }
 
     // Notifications on meaningful connection transitions (quiet by default), and
     // never for something the user is already watching happen on screen.
@@ -696,6 +792,16 @@ function productFromUrl(server: Server, url: string): ProductId | null {
     }
   }
   return null;
+}
+
+/** Part of the CAD's board by itself, the one kind of page that gets its own window. */
+function isCadWindow(server: Server, url: string): boolean {
+  if (!URL.canParse(url)) return false;
+  const cad = new URL(server.productUrls.cad);
+  const target = new URL(url);
+  return (
+    target.origin === cad.origin && target.pathname.startsWith(cad.pathname + CAD_WINDOWS_PATH)
+  );
 }
 
 /** Whether a window here has a titlebar to grab: the display it was on may be gone. */

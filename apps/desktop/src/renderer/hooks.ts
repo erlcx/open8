@@ -33,6 +33,16 @@ export function useRadio(): RadioBridgeState {
   return state;
 }
 
+/** Whether the small radio window is over the game. */
+export function useCompactWindow(): boolean {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    void shell.getCompactWindow().then(setOpen);
+    return shell.onCompactWindow(setOpen);
+  }, []);
+  return open;
+}
+
 export function useActiveProduct(): ProductId {
   const [product, setProduct] = useState<ProductId>("cms");
   useEffect(() => {

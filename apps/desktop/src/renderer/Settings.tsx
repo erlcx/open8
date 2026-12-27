@@ -15,21 +15,22 @@ import {
 } from "@open8/ui";
 
 import { isTypingKey, type NotificationCategory, type UpdateStatus } from "../shared/contract";
-import { usePttStatus, useSettings, useUpdateStatus } from "./hooks";
+import { useCompactWindow, usePttStatus, useSettings, useUpdateStatus } from "./hooks";
 import { shell } from "./shell-api";
 
 const NOTIFICATION_LABELS: Record<NotificationCategory, string> = {
-  radio: "Radio connected and disconnected"
+  radio: "Panics and Radio's connection"
 };
 
 const NOTIFICATION_DESCRIPTIONS: Record<NotificationCategory, string> = {
-  radio: "A native notification when your voice connection comes up or drops."
+  radio: "When someone calls for help, and when your voice connection drops or comes back."
 };
 
 export function SettingsPanel({ onClose }: { onClose: () => void }) {
   const settings = useSettings();
   const update = useUpdateStatus();
   const ptt = usePttStatus();
+  const compactOpen = useCompactWindow();
   const [capture, setCapture] = useState<
     { state: "idle" } | { state: "capturing" } | { state: "failed"; message: string }
   >({ state: "idle" });
@@ -171,6 +172,16 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                 </AlertDescription>
               </Alert>
             ) : null}
+          </Section>
+
+          <Section title="While you play">
+            <ToggleRow
+              id="settings-compact"
+              label="Small radio window over the game"
+              description="It stays on top of other windows and never takes the keyboard. A game in exclusive fullscreen hides it, so play borderless or in a window."
+              checked={compactOpen}
+              onChange={(checked) => shell.setCompactWindow(checked)}
+            />
           </Section>
 
           <Section title="Window and startup">

@@ -16,7 +16,6 @@ import {
   Alert,
   AlertDescription,
   AlertTitle,
-  Badge,
   Button,
   DropdownMenu,
   DropdownMenuLabel,
@@ -50,6 +49,7 @@ import { FirstRunPanel } from "./FirstRun";
 import {
   useActiveProduct,
   useAuth,
+  useCompactWindow,
   useCommunity,
   useFirstRun,
   usePttStatus,
@@ -294,7 +294,7 @@ function Chrome({ user }: { user: ShellUser }) {
           </div>
         </TitleBar>
 
-        {radio.connected ? <StatusStrip /> : null}
+        {radio.connected && active !== "radio" ? <StatusStrip /> : null}
 
         {accessibilityBlocked ? (
           <Alert variant="warning" className="rounded-none px-4 py-2">
@@ -361,7 +361,7 @@ function UpdateBadge({
     return (
       <Button size="sm" className="app-region-none" onClick={() => shell.quitAndInstall()}>
         <Download aria-hidden />
-        Restart to update
+        <span className="max-sm:sr-only">Restart to update</span>
       </Button>
     );
   }
@@ -369,7 +369,9 @@ function UpdateBadge({
     return (
       <Button variant="ghost" size="sm" className="app-region-none" onClick={onOpenSettings}>
         <Download aria-hidden />
-        {update.state === "downloading" ? `Downloading ${update.percent}%` : "Update available"}
+        <span className="max-sm:sr-only">
+          {update.state === "downloading" ? `Downloading ${update.percent}%` : "Update available"}
+        </span>
       </Button>
     );
   }
@@ -382,7 +384,7 @@ function UpdateBadge({
         onClick={onOpenSettings}
       >
         <TriangleAlert aria-hidden />
-        Update failed
+        <span className="max-sm:sr-only">Update failed</span>
       </Button>
     );
   }
@@ -404,7 +406,7 @@ function AccountMenu({
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="sm" className="gap-2 px-2">
           <PersonAvatar name={user.name} src={user.image} size="sm" />
-          <span className="max-w-36 truncate">{user.name}</span>
+          <span className="max-w-36 truncate max-sm:sr-only">{user.name}</span>
           <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
         </Button>
       </DropdownMenuTrigger>
@@ -454,54 +456,51 @@ function AccountMenu({
   );
 }
 
-/** The always-visible Radio status strip — a projection of the one Radio renderer. */
+/** What's happening on the radio, while another product is on screen. */
 function StatusStrip() {
   const radio = useRadio();
-  const status = connectionPresentation(radio.connectionState);
+  const compactOpen = useCompactWindow();
+  const { talk } = radio;
+  const onAir = talk.state === "on-air";
   return (
     <div
       className={cn(
-        "flex shrink-0 items-center gap-3 px-4 py-1.5 transition-colors",
-        radio.transmitting ? "bg-success text-success-foreground" : "bg-secondary"
+        "flex h-10 shrink-0 items-center gap-2 pl-1.5 pr-3 text-sm",
+        onAir ? "bg-success-solid text-success-solid-foreground" : "bg-secondary"
       )}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-2.5">
-        {radio.transmitting ? null : (
-          <StatusDot tone={status.tone} size="lg" pulse={status.pulse} aria-hidden />
-        )}
-        <div className="min-w-0">
-          <p className="flex items-center gap-2 truncate text-sm font-semibold">
-            {radio.callsign ?? "Connected"}
-            {!radio.canSpeak ? <Badge variant="neutral">Listen only</Badge> : null}
-          </p>
-          <p className={cn("truncate text-xs", !radio.transmitting && "text-muted-foreground")}>
-            {radio.transmitting ? "On air" : status.label}
-            {radio.channelName ? `, ${radio.channelName}` : ""}
-          </p>
-        </div>
-      </div>
-      <div className="flex items-center gap-1.5">
-        {/* A listen-only member has no microphone in the channel to mute. */}
-        {radio.canSpeak ? (
-          <Button
-            variant={radio.muted ? "secondary" : "outline"}
-            size="sm"
-            onClick={() => shell.radioCommand({ type: "toggle-mute" })}
-          >
-            {radio.muted ? "Unmute" : "Mute"}
-          </Button>
-        ) : null}
+      <button
+        type="button"
+        title="Open Radio"
+        onClick={() => shell.setActiveProduct("radio")}
+        className="flex min-w-0 flex-1 items-baseline gap-2.5 rounded px-2.5 py-1 text-left outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span className="shrink-0 font-semibold">{radio.channelName ?? "Radio"}</span>
+        <span className={cn("truncate", !onAir && talk.state !== "talking" && "text-muted-foreground")}>
+          {talk.state === "talking" ? `${talk.title} is talking` : talk.title}
+        </span>
+      </button>
+      {/* A listen-only member has no microphone in the channel to mute. */}
+      {radio.canSpeak ? (
         <Button
-          variant={radio.deafened ? "secondary" : "outline"}
-          size="sm"
-          onClick={() => shell.radioCommand({ type: "toggle-deafen" })}
+          variant="ghost"
+          size="xs"
+          className="text-inherit"
+          onClick={() => shell.radioCommand({ type: "toggle-mute" })}
         >
-          {radio.deafened ? "Undeafen" : "Deafen"}
+          {radio.muted ? "Unmute" : "Mute"}
         </Button>
-        <Button variant="outline" size="sm" onClick={() => shell.setActiveProduct("radio")}>
-          Open Radio
-        </Button>
-      </div>
+      ) : null}
+      <Button
+        variant="ghost"
+        size="xs"
+        className="text-inherit"
+        aria-pressed={compactOpen}
+        title="Stays on top of the game, unless the game is in exclusive fullscreen."
+        onClick={() => shell.setCompactWindow(!compactOpen)}
+      >
+        {compactOpen ? "Hide small window" : "Small window"}
+      </Button>
     </div>
   );
 }

@@ -12,7 +12,10 @@ const IPC = {
   open8PttActive: "open8:ptt:active",
   open8ReportRadio: "open8:radio:report",
   open8RadioCommand: "open8:radio:command",
-  open8Notify: "open8:notify"
+  open8Notify: "open8:notify",
+  open8CompactGet: "open8:compact:get",
+  open8CompactSet: "open8:compact:set",
+  open8CompactChanged: "open8:compact:changed"
 } as const;
 
 /**
@@ -33,9 +36,9 @@ const bridge = {
     return () => ipcRenderer.removeListener(IPC.open8Ptt, listener);
   },
 
-  /** main → renderer: whether the global key hook is listening right now. */
-  onGlobalPttChange(handler: (active: boolean) => void): () => void {
-    const listener = (_e: unknown, active: boolean) => handler(active);
+  /** main → renderer: the key the global hook is listening for, or null while it isn't. */
+  onGlobalPttChange(handler: (key: string | null) => void): () => void {
+    const listener = (_e: unknown, key: string | null) => handler(key);
     ipcRenderer.on(IPC.open8PttActive, listener);
     return () => ipcRenderer.removeListener(IPC.open8PttActive, listener);
   },
@@ -50,6 +53,19 @@ const bridge = {
     const listener = (_e: unknown, command: RadioCommand) => handler(command);
     ipcRenderer.on(IPC.open8RadioCommand, listener);
     return () => ipcRenderer.removeListener(IPC.open8RadioCommand, listener);
+  },
+
+  /** renderer → main: show or hide the small radio window over the game. */
+  setCompactWindow(open: boolean): void {
+    ipcRenderer.send(IPC.open8CompactSet, open);
+  },
+
+  /** Whether it's open, now and whenever that changes. */
+  onCompactWindowChange(handler: (open: boolean) => void): () => void {
+    const listener = (_e: unknown, open: boolean) => handler(open);
+    ipcRenderer.on(IPC.open8CompactChanged, listener);
+    void ipcRenderer.invoke(IPC.open8CompactGet).then(handler);
+    return () => ipcRenderer.removeListener(IPC.open8CompactChanged, listener);
   },
 
   /** Post a native notification (category-gated + quiet by default in the shell). */

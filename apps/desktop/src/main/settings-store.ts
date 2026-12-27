@@ -24,10 +24,18 @@ export interface WindowBounds {
   maximized: boolean;
 }
 
+/** The small radio window: whether it's in use, and where it was left. */
+export interface CompactWindowState {
+  open: boolean;
+  x?: number;
+  y?: number;
+}
+
 interface StoreFlags {
   sawTrayExplainer: boolean;
   sawFirstRun: boolean;
   bounds: WindowBounds | null;
+  compactWindow: CompactWindowState;
   servers: ServersState;
 }
 
@@ -40,6 +48,7 @@ class SettingsStore {
     sawTrayExplainer: false,
     sawFirstRun: false,
     bounds: null,
+    compactWindow: { open: false },
     servers: { saved: [], activeUrl: null }
   };
 
@@ -59,6 +68,7 @@ class SettingsStore {
         this.flags.sawTrayExplainer = Boolean(raw._flags.sawTrayExplainer);
         this.flags.sawFirstRun = Boolean(raw._flags.sawFirstRun);
         this.flags.bounds = normalizeBounds(raw._flags.bounds);
+        this.flags.compactWindow = normalizeCompactWindow(raw._flags.compactWindow);
         this.flags.servers = raw._flags.servers ?? this.flags.servers;
       }
       return this.withPttBinding({
@@ -138,6 +148,15 @@ class SettingsStore {
     this.persist();
   }
 
+  compactWindow(): CompactWindowState {
+    return this.flags.compactWindow;
+  }
+
+  saveCompactWindow(state: CompactWindowState) {
+    this.flags.compactWindow = state;
+    this.persist();
+  }
+
   servers(): ServersState {
     return this.flags.servers;
   }
@@ -170,6 +189,12 @@ function normalizeBounds(value: unknown): WindowBounds | null {
     height: Math.round(height),
     maximized: raw.maximized === true
   };
+}
+
+function normalizeCompactWindow(value: unknown): CompactWindowState {
+  const { open, x, y } = (value ?? {}) as Record<string, unknown>;
+  const placed = Number.isInteger(x) && Number.isInteger(y);
+  return { open: open === true, ...(placed ? { x: x as number, y: y as number } : {}) };
 }
 
 let store: SettingsStore | null = null;

@@ -10,6 +10,7 @@ import {
 import { APP_PROTOCOL, configureAppIdentity, configureApplicationMenu } from "./app-metadata";
 import { auth } from "./auth";
 import { refreshBranding } from "./communities";
+import { compactWindow } from "./compact-window";
 import { registerIpc } from "./ipc";
 import { ptt } from "./ptt";
 import { radioState } from "./radio-state";
@@ -112,7 +113,12 @@ function wireControllers(): void {
   // PTT hook forwards only the configured key's up/down to the Radio renderer.
   ptt.setListener((pressed) => windows.sendPtt(pressed));
 
-  ptt.setActiveListener((active) => windows.sendPttActive(active));
+  ptt.setActiveListener((active) => windows.sendPttKey(active ? settings().get().pttLabel : null));
+
+  compactWindow.subscribe((open) => {
+    windows.sendCompactWindow(open);
+    tray.refresh();
+  });
 
   // Whether the native hook loaded at all, and (macOS) whether it is trusted —
   // both decide if the "Enable global push-to-talk" switch means anything.

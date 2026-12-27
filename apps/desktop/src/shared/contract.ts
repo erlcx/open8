@@ -48,12 +48,41 @@ export interface RadioBridgeState {
   connected: boolean;
   channelId: string | null;
   channelName: string | null;
-  /** Resolved "callsign name" display identity, never a raw account id. */
-  callsign: string | null;
   canSpeak: boolean;
   transmitting: boolean;
   muted: boolean;
   deafened: boolean;
+  /** How many people are on the channel. */
+  people: number;
+  /** What Radio's talk area says right now. The shell shows it and never works it out. */
+  talk: {
+    state: "off" | "clear" | "talking" | "on-air" | "blocked";
+    /** A callsign, or what's going on. */
+    title: string;
+    detail: string;
+    /** When the current talker, or this member, started (ms). */
+    since: number | null;
+    /** What the talk button says. */
+    hint: string;
+    canTalk: boolean;
+  };
+  /** Everyone calling for help, on any channel. */
+  panics: RadioPanic[];
+}
+
+/** Someone calling for help, with what this member may do about it. */
+export interface RadioPanic {
+  id: string;
+  /** Callsign, or their name without one. */
+  who: string;
+  name: string;
+  channelName: string | null;
+  raisedAt: string;
+  answeredBy: string | null;
+  /** This member called it themselves. */
+  mine: boolean;
+  canAnswer: boolean;
+  canClear: boolean;
 }
 
 export const IDLE_RADIO_STATE: RadioBridgeState = {
@@ -61,11 +90,20 @@ export const IDLE_RADIO_STATE: RadioBridgeState = {
   connected: false,
   channelId: null,
   channelName: null,
-  callsign: null,
   canSpeak: false,
   transmitting: false,
   muted: false,
-  deafened: false
+  deafened: false,
+  people: 0,
+  talk: {
+    state: "off",
+    title: "Not on a channel",
+    detail: "Pick one in Radio.",
+    since: null,
+    hint: "",
+    canTalk: false
+  },
+  panics: []
 };
 
 /** Commands the shell/tray send to the Radio renderer over the bridge. */
@@ -74,7 +112,12 @@ export type RadioCommand =
   | { type: "toggle-deafen" }
   | { type: "set-muted"; value: boolean }
   | { type: "set-deafened"; value: boolean }
-  | { type: "leave" };
+  | { type: "leave" }
+  /** The small window's talk button was pressed or let go. */
+  | { type: "talk"; value: boolean }
+  | { type: "panic" }
+  | { type: "answer-panic"; id: string }
+  | { type: "clear-panic"; id: string };
 
 /** A native notification request, category-gated by local settings. */
 export interface NotifyRequest {
@@ -240,6 +283,12 @@ export const IPC = {
   radioGet: "shell:radio:get",
   radioChanged: "shell:radio:changed",
   radioCommand: "shell:radio:command",
+  /** Bring the window forward, on Radio. */
+  radioOpen: "shell:radio:open",
+  /** The small radio window over the game. */
+  compactGet: "shell:compact:get",
+  compactSet: "shell:compact:set",
+  compactChanged: "shell:compact:changed",
   overlaySet: "shell:overlay:set",
   chromeBarHeight: "shell:chrome:bar-height",
   winMinimize: "shell:win:minimize",
@@ -280,5 +329,8 @@ export const IPC = {
   open8RadioCommand: "open8:radio:command", // main → radio renderer
   open8Ptt: "open8:ptt", // main → radio renderer
   open8PttActive: "open8:ptt:active", // main → radio renderer
-  open8Notify: "open8:notify"
+  open8Notify: "open8:notify",
+  open8CompactGet: "open8:compact:get",
+  open8CompactSet: "open8:compact:set",
+  open8CompactChanged: "open8:compact:changed" // main → radio renderer
 } as const;

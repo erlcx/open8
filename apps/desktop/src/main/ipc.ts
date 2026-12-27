@@ -10,6 +10,7 @@ import {
 import { auth } from "./auth";
 import { addCommunity, openCommunity, refreshBranding, removeCommunity } from "./communities";
 import { fetchCommunity } from "./community";
+import { compactWindow } from "./compact-window";
 import { notify } from "./notifications";
 import { ptt } from "./ptt";
 import { radioState } from "./radio-state";
@@ -52,6 +53,9 @@ export function registerIpc(): void {
 
   // --- shell chrome: radio strip ---------------------------------------
   ipcMain.handle(IPC.radioGet, () => radioState.get());
+  ipcMain.on(IPC.radioOpen, () => windows.showRadio());
+  ipcMain.handle(IPC.compactGet, () => compactWindow.isOpen());
+  ipcMain.on(IPC.compactSet, (_e, open: unknown) => compactWindow.setOpen(open === true));
   ipcMain.on(IPC.radioCommand, (_e, command: RadioCommand) => windows.sendRadioCommand(command));
 
   ipcMain.on(IPC.overlaySet, (_e, open: boolean) => windows.setOverlayOpen(open === true));
@@ -85,6 +89,10 @@ export function registerIpc(): void {
   // --- product views (window.open8) -------------------------------------
   ipcMain.on(IPC.open8ReportRadio, (event, state: RadioBridgeState) => {
     if (windows.isProductPage(event.senderFrame)) radioState.set(state);
+  });
+  ipcMain.handle(IPC.open8CompactGet, () => compactWindow.isOpen());
+  ipcMain.on(IPC.open8CompactSet, (event, open: unknown) => {
+    if (windows.isProductPage(event.senderFrame)) compactWindow.setOpen(open === true);
   });
   ipcMain.on(IPC.open8Notify, (event, request) => {
     if (windows.isProductPage(event.senderFrame)) notify(request);

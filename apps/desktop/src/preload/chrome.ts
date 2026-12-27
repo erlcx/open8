@@ -91,6 +91,11 @@ const shell = {
   onRadioState: (handler: (state: RadioBridgeState) => void) => on(IPC.radioChanged, handler),
   radioCommand: (command: RadioCommand): void => ipcRenderer.send(IPC.radioCommand, command),
 
+  /** The small radio window over the game. */
+  getCompactWindow: (): Promise<boolean> => ipcRenderer.invoke(IPC.compactGet),
+  setCompactWindow: (open: boolean): void => ipcRenderer.send(IPC.compactSet, open),
+  onCompactWindow: (handler: (open: boolean) => void) => on(IPC.compactChanged, handler),
+
   // window controls
   minimize: (): void => ipcRenderer.send(IPC.winMinimize),
   maximizeToggle: (): void => ipcRenderer.send(IPC.winMaximizeToggle),
