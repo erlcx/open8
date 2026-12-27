@@ -270,7 +270,10 @@ export function describeEntry(entry: AuditLogEntry, names: Names): SentencePart[
 }
 
 function sentenceFor(entry: AuditLogEntry): string {
-  const { action, metadata } = entry;
+  const { action, actor, metadata, objectId } = entry;
+  if (action.startsWith("leave.") && actor?.membershipId && actor.membershipId === objectId) {
+    return SENTENCES[action as LoggedAction].replace("{name}'s", "their own");
+  }
   if (action === "radio.member_muted" && metadata.muted === false) return "unmuted {person} on the radio";
   if (action === "department.updated" && metadata.change === "member_callsign_set" && !metadata.callsign) {
     return "took {person}'s callsign in {name}";

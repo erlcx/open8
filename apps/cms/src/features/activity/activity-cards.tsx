@@ -24,7 +24,7 @@ export function WeeksList({ weeks, empty }: { weeks: DutyWeek[]; empty: string }
   return (
     <ul className="divide-y divide-border border-t border-border text-sm">
       {shown.map((week) => (
-        <li key={week.startsOn} className="flex flex-wrap gap-x-6 gap-y-0.5 px-5 py-2.5">
+        <li key={week.startsOn} className="flex flex-col gap-x-6 gap-y-0.5 px-5 py-2.5 sm:flex-row">
           <span className="w-32 shrink-0 text-muted-foreground">
             {week.isCurrent ? "This week" : formatDays(week.startsOn, week.endsOn)}
           </span>
