@@ -14,6 +14,7 @@ import {
   getGuildChannels,
   getGuildRoles,
   isDiscordStatus,
+  openDirectMessage,
   type OutboundMessagePayload
 } from "./discord/rest";
 import {
@@ -119,12 +120,17 @@ await app.register(async (internal) => {
   });
 
   /**
-   * Relay a fully composed message (embeds, role mentions, buttons) into a
-   * channel. The API builds the payload; the bot only talks to Discord.
+   * Relay a fully composed message (embeds, role mentions, buttons) into a channel, or
+   * to one person. The API builds the payload; the bot only talks to Discord.
    */
   internal.post("/internal/message", async (request) => {
-    const body = (request.body ?? {}) as OutboundMessagePayload & { channelId?: unknown };
-    const channelId = requireString(body.channelId, "channelId");
+    const body = (request.body ?? {}) as OutboundMessagePayload & {
+      channelId?: unknown;
+      userId?: unknown;
+    };
+    const channelId = body.userId
+      ? await openDirectMessage(requireString(body.userId, "userId"))
+      : requireString(body.channelId, "channelId");
     await createChannelMessage(channelId, body);
     return { ok: true };
   });

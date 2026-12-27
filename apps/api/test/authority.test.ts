@@ -46,7 +46,7 @@ const owner = (method: Method, path: string, body?: object) =>
 /** Sign someone up and make them a member. */
 async function join(name: string): Promise<string> {
   await api.signUp(name);
-  return (await owner("POST", "/members/invite", { robloxUsername: name })).member.id;
+  return (await owner("POST", "/members/add", { robloxUsernames: [name] })).added[0].membershipId;
 }
 
 interface NewRank {
@@ -134,7 +134,7 @@ describe("accepting applications", () => {
     await owner("PATCH", "/community", { accessMode: "application" });
     const formId = await openForm();
     await hire("appmanager", { permissions: ["cms.applications.manage"] });
-    await hire("hr", { permissions: ["cms.applications.manage", "cms.members.manage"] });
+    await hire("hiring", { permissions: ["cms.applications.manage", "cms.members.manage"] });
 
     expect(await status("suspended", "POST", `/apply/${formId}`)).toBe(403);
 
@@ -148,7 +148,7 @@ describe("accepting applications", () => {
 
     expect(await status("appmanager", "POST", accept)).toBe(403);
     expect(await statusOf(id)).toBe("removed");
-    expect(await status("hr", "POST", accept)).toBe(200);
+    expect(await status("hiring", "POST", accept)).toBe(200);
     expect(await statusOf(id)).toBe("active");
     expect(await ranksOf(id)).not.toContain(rankId);
     await owner("PATCH", "/community", { accessMode: "public" });
@@ -509,22 +509,6 @@ describe("what members can read", () => {
 });
 
 describe("input", () => {
-  it("invites the exact username, whatever its case", async () => {
-    await api.signUp("aXbob");
-    const invite = (robloxUsername: string) =>
-      send("owner", "POST", "/members/invite", { robloxUsername });
-    for (const name of ["a_bob", "aXbo%"]) {
-      const { status: code, body } = await invite(name);
-      expect(code).toBe(404);
-      expect(body.error.message).toBe(
-        `${name} hasn't signed in to this site yet. Send them the link, then add them here.`
-      );
-    }
-    const { status: code, body } = await invite("AXBOB");
-    expect(code).toBe(200);
-    expect(body.member.robloxUsername).toBe("aXbob");
-  });
-
   it("only takes images uploaded to the site", async () => {
     const register = (url: string) =>
       status("member", "POST", "/images", {

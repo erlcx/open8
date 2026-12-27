@@ -490,6 +490,7 @@ export const auditActionTypes = [
   "community.ownership_transferred",
   "community.archived",
   "member.invited",
+  "member.invite_cancelled",
   "member.joined",
   "member.approved",
   "member.suspended",
@@ -497,6 +498,8 @@ export const auditActionTypes = [
   "member.banned",
   "member.restored",
   "member.notes_updated",
+  "join_link.created",
+  "join_link.revoked",
   "department.created",
   "department.updated",
   "department.archived",
@@ -673,6 +676,53 @@ export const departmentColors = [
   "#8a2f6b",
   "#4a5868"
 ] as const;
+
+/** A department an owner can start with, offered while setting the site up. */
+export interface DepartmentTemplate {
+  key: string;
+  name: string;
+  shortName: string;
+  callsignFormat: string;
+  color: string;
+  /** Rank names, highest first. */
+  ranks: string[];
+}
+
+/** Which first steps a new site has taken. Products that are off have no steps. */
+export interface SetupChecklist {
+  departments: boolean;
+  members: boolean;
+  discord: boolean;
+  gameServer?: boolean;
+  onDuty?: boolean;
+  radio?: boolean;
+}
+
+export interface HomeSummary {
+  me: {
+    membershipId: string;
+    slug: string;
+    name: string;
+    imageUrl: string | null;
+    /** Their rank in the community as a whole, if any. */
+    staffRank: { name: string; iconUrl: string | null } | null;
+    departments: {
+      id: string;
+      name: string;
+      shortName: string | null;
+      color: string;
+      iconUrl: string | null;
+      callsign: string | null;
+      rank: { name: string; iconUrl: string | null } | null;
+    }[];
+    discordUsername: string | null;
+    hasCharacter: boolean;
+  };
+  /** Applications waiting for a decision the caller could make. */
+  applicationsWaiting: number;
+  /** Null for people who don't run the site, and once it's been hidden. */
+  checklist: SetupChecklist | null;
+}
 
 /** What the sign-in page shows. It loads without a session, so all of this is public. */
 export interface CommunityBranding {

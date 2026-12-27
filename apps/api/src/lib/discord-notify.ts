@@ -1,6 +1,7 @@
 import type { FastifyBaseLogger } from "fastify";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db, schema } from "@open8/db";
+import type { ApplicationResponseStatus } from "@open8/types";
 
 import { env } from "./env";
 
@@ -14,9 +15,10 @@ import { env } from "./env";
  * write.
  */
 
-/** A ready-to-send Discord message: the channel plus the raw REST payload. */
-interface OutboundMessage {
-  channelId: string;
+/** A ready-to-send Discord message: where it goes plus the raw REST payload. */
+type OutboundMessage = ({ channelId: string } | { userId: string }) & MessagePayload;
+
+interface MessagePayload {
   content?: string;
   embeds?: DiscordEmbed[];
   components?: unknown[];
@@ -371,5 +373,49 @@ export function notifyApplicationSubmitted(
         }
       ]
     }));
+  });
+}
+
+/** What an applicant is told, by the state their application is now in. */
+const APPLICANT_NEWS: Partial<Record<ApplicationResponseStatus, string>> = {
+  interview: "Staff want to interview you",
+  accepted: "You're in",
+  denied: "Your application wasn't accepted"
+};
+
+/**
+ * Message an applicant about their application, if they linked Discord. Discord only lets
+ * the bot write to people who share a server with it, so the site shows the same news.
+ */
+export function notifyApplicant(
+  community: CommunityRef,
+  response: typeof schema.applicationResponses.$inferSelect,
+  formTitle: string,
+  log: FastifyBaseLogger
+): void {
+  const title = APPLICANT_NEWS[response.status];
+  if (!title) return;
+
+  dispatch(log, async () => {
+    const applicant = await db.query.platformAccounts.findFirst({
+      where: eq(schema.platformAccounts.id, response.applicantAccountId)
+    });
+    if (!applicant?.discordUserId) return [];
+    return [
+      {
+        userId: applicant.discordUserId,
+        allowedMentions: { parse: [] },
+        embeds: [
+          {
+            title,
+            description: response.applicantMessage ?? undefined,
+            url: response.status === "accepted" ? env.cmsAppUrl : `${env.cmsAppUrl}/apply`,
+            color: EMBED_COLOR,
+            footer: { text: `${community.name} • ${formTitle}` },
+            timestamp: new Date().toISOString()
+          }
+        ]
+      }
+    ];
   });
 }

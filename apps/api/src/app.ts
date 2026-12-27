@@ -10,6 +10,8 @@ import { blockProductsThatAreOff } from "./lib/products";
 import { authSensitiveRateLimit, writeHeavyRateLimit } from "./lib/rate-limit";
 import { registerCommunityRoutes } from "./routes/community";
 import { registerDepartmentRoutes } from "./routes/departments";
+import { registerHomeRoutes } from "./routes/home";
+import { registerJoinRoutes } from "./routes/join";
 import { registerMemberRoutes } from "./routes/members";
 import { registerRankRoutes } from "./routes/ranks";
 import { registerRecordSchemaRoutes } from "./routes/record-schemas";
@@ -133,6 +135,8 @@ export async function buildApp(options: BuildAppOptions = {}) {
   await registerCommunityRoutes(app);
   await registerDepartmentRoutes(app);
   await registerMemberRoutes(app);
+  await registerJoinRoutes(app);
+  await registerHomeRoutes(app);
   await registerRankRoutes(app);
   await registerRecordSchemaRoutes(app);
   await registerDatasetRoutes(app);

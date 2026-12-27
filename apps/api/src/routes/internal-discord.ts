@@ -707,7 +707,7 @@ export async function registerInternalDiscordRoutes(app: FastifyInstance) {
       if (decision === "accept") {
         await applyApplicationAccept(access, request.log, responseId, { reason });
       } else {
-        await applyApplicationDeny(access, responseId, reason ?? null);
+        await applyApplicationDeny(access, request.log, responseId, { reason });
       }
 
       const row = await db

@@ -70,3 +70,26 @@ export async function lookupRobloxUser(userId: string): Promise<RobloxUserLookup
     return { ok: false, reason: "unavailable" };
   }
 }
+
+/** The Roblox accounts behind up to 100 usernames, or null when Roblox can't be reached. */
+export async function lookupRobloxIds(usernames: string[]) {
+  try {
+    const response = await fetch("https://users.roblox.com/v1/usernames/users", {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({ usernames, excludeBannedUsers: false }),
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!response.ok) return null;
+    const { data } = (await response.json()) as {
+      data: { requestedUsername: string; id: number; name: string }[];
+    };
+    return data.map((user) => ({
+      requested: user.requestedUsername,
+      id: String(user.id),
+      name: user.name
+    }));
+  } catch {
+    return null;
+  }
+}

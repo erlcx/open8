@@ -283,6 +283,7 @@ export const auditActionTypeEnum = pgEnum("audit_action_type", [
   "community.ownership_transferred",
   "community.archived",
   "member.invited",
+  "member.invite_cancelled",
   "member.joined",
   "member.approved",
   "member.suspended",
@@ -290,6 +291,8 @@ export const auditActionTypeEnum = pgEnum("audit_action_type", [
   "member.banned",
   "member.restored",
   "member.notes_updated",
+  "join_link.created",
+  "join_link.revoked",
   "department.created",
   "department.updated",
   "department.archived",
@@ -594,6 +597,47 @@ export const memberHistory = pgTable(
     createdIdx: index("member_history_created_idx").on(table.createdAt)
   })
 );
+
+/**
+ * A link that lets whoever has it join, straight into a department and rank if it names
+ * them. It acts with its creator's authority, so it stops working if they lose that.
+ */
+export const joinLinks = pgTable(
+  "join_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    code: text("code").notNull().unique(),
+    departmentId: uuid("department_id").references(() => departments.id, { onDelete: "cascade" }),
+    rankId: uuid("rank_id").references(() => ranks.id, { onDelete: "cascade" }),
+    /** Null for no limit. */
+    maxUses: integer("max_uses"),
+    uses: integer("uses").notNull().default(0),
+    /** Null for never. */
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdByAccountId: uuid("created_by_account_id")
+      .notNull()
+      .references(() => platformAccounts.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  (table) => ({
+    createdIdx: index("join_links_created_idx").on(table.createdAt)
+  })
+);
+
+/** Someone staff added who has never signed in here. They become a member when they do. */
+export const pendingMembers = pgTable("pending_members", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  robloxUserId: text("roblox_user_id").notNull().unique(),
+  robloxUsername: text("roblox_username").notNull(),
+  departmentId: uuid("department_id").references(() => departments.id, { onDelete: "set null" }),
+  rankId: uuid("rank_id").references(() => ranks.id, { onDelete: "set null" }),
+  notes: text("notes"),
+  invitedByAccountId: uuid("invited_by_account_id")
+    .notNull()
+    .references(() => platformAccounts.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+});
 
 export const departments = pgTable(
   "departments",
@@ -1498,6 +1542,8 @@ export const applicationResponses = pgTable(
       onDelete: "set null"
     }),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
+    /** What staff last wrote to the applicant. Notes to each other live in the events. */
+    applicantMessage: text("applicant_message"),
     resultMembershipId: uuid("result_membership_id").references(() => communityMemberships.id, {
       onDelete: "set null"
     }),

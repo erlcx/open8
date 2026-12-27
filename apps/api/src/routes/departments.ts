@@ -7,6 +7,7 @@ import {
   type PermissionSubject
 } from "@open8/permissions";
 import { departmentColors, type AuditActionType } from "@open8/types";
+import { joinDepartment } from "../lib/membership";
 import { optionalNullableHexColor } from "../lib/parse";
 
 import { getCommunityAccess, memberIdentity } from "../lib/access";
@@ -329,14 +330,12 @@ async function assignDepartmentMember(request: FastifyRequest<{ Params: Departme
       throw conflict("Member is already assigned to this department");
     }
 
-    const [assignment] = await tx
-      .insert(schema.memberDepartmentAssignments)
-      .values({
-        departmentId: department.id,
-        membershipId: membership.id,
-        assignedByAccountId: context.account.id
-      })
-      .returning();
+    const assignment = await joinDepartment(
+      tx,
+      context.account.id,
+      department.id,
+      membership.id
+    );
 
     await recordDepartmentAudit(tx, {
       actorAccountId: context.account.id,

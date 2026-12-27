@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { and, count, eq, inArray, isNull } from "drizzle-orm";
-import { db, schema } from "@open8/db";
+import { db, schema, type DbExecutor } from "@open8/db";
 import {
   canAccessCommunity,
   hasCommunityPermission,
@@ -19,20 +19,21 @@ import {
 import { accessChanged } from "../lib/access-changed";
 import { requireRequestContext, type RequestContext } from "../lib/context";
 import { env } from "../lib/env";
-import {
-  communityTemplateSummaries,
-  findCommunityTemplate,
-  referencedTemplateKeys,
-  seedCommunityTemplateStructure,
-  type CommunityTemplate
-} from "../lib/community-templates";
 import { broadcastCadAccessChanged } from "../lib/cad-realtime";
 import { triggerMemberSync } from "../lib/discord-sync";
 import { blocked, conflict, forbidden, notFound, validationError } from "../lib/errors";
+import { joinDepartment } from "../lib/membership";
 import { disconnectEveryone } from "../lib/radio-enforce";
 import { broadcastRadioAccessChanged } from "../lib/radio-realtime";
 import { slugify } from "../lib/slug";
+import {
+  createStarterContent,
+  departmentTemplates,
+  isDepartmentTemplate,
+  STARTER_TEMPLATE_KEYS
+} from "../lib/starter-content";
 import { findTemplate } from "../lib/templates";
+import { createStarterForm } from "./applications";
 import { applyTemplate } from "./templates";
 
 const communityAccessModes = new Set<CommunityAccessMode>(["private", "application", "public"]);
@@ -54,7 +55,8 @@ interface CommunityBody {
   radioEnabled?: unknown;
   settings?: unknown;
   cadAccessSettings?: unknown;
-  communityTemplateKey?: unknown;
+  departments?: unknown;
+  owner?: unknown;
 }
 
 interface TransferBody {
@@ -63,11 +65,10 @@ interface TransferBody {
 }
 
 export async function registerCommunityRoutes(app: FastifyInstance) {
-  // Pre-creation catalog of whole-community starter templates for the create flow.
-  // Authenticated but not community-scoped (no community exists yet).
-  app.get("/v1/community-templates", async (request) => {
+  /** The departments setup offers. There's no community to be a member of yet. */
+  app.get("/v1/department-templates", async (request) => {
     await requireRequestContext(request);
-    return { templates: communityTemplateSummaries() };
+    return { departments: departmentTemplates() };
   });
 
   // First-time setup. The site holds one community, and only the Roblox account named
@@ -80,16 +81,6 @@ export async function registerCommunityRoutes(app: FastifyInstance) {
     }
 
     const input = parseCreateCommunityBody(request.body);
-
-    // Optional "start from a template": seeds departments/ranks + record schemas,
-    // datasets, and license types. Unknown key ⇒ validation error (fail fast).
-    let communityTemplate: CommunityTemplate | null = null;
-    if (input.communityTemplateKey) {
-      communityTemplate = findCommunityTemplate(input.communityTemplateKey) ?? null;
-      if (!communityTemplate) {
-        throw validationError("Unknown community template");
-      }
-    }
 
     const result = await db.transaction(async (tx) => {
       const [community] = await tx
@@ -129,15 +120,27 @@ export async function registerCommunityRoutes(app: FastifyInstance) {
         .returning();
 
       const { ownerRank } = await seedSystemRanks(
-        tx as unknown as DatabaseLike,
+        tx,
         membership.id,
         context.account.id
       );
 
-      // Seed the chosen template's departments + ranks atomically with creation.
-      // Record schemas/datasets/licenses are applied after commit (below).
-      if (communityTemplate) {
-        await seedCommunityTemplateStructure(tx as unknown as DatabaseLike, communityTemplate);
+      const departments = input.departments
+        ? await createStarterContent(tx, context.account.id, input.departments)
+        : [];
+      const own = departments.find(({ template }) => template === input.owner?.department);
+      if (own) {
+        await joinDepartment(tx, context.account.id, own.department.id, membership.id);
+        const rank = own.ranks.find(({ name }) => name === input.owner?.rank);
+        if (!rank) throw validationError("Choose one of the department's ranks");
+        await tx.insert(schema.memberRankAssignments).values({
+          rankId: rank.id,
+          membershipId: membership.id,
+          assignedByAccountId: context.account.id
+        });
+      }
+      if (input.accessMode === "application") {
+        await createStarterForm(tx, context.account.id, input.name);
       }
 
       await tx.insert(schema.auditLogs).values({
@@ -150,30 +153,22 @@ export async function registerCommunityRoutes(app: FastifyInstance) {
           ownerAccountId: context.account.id,
           membershipId: membership.id,
           ownerRankId: ownerRank.id,
-          communityTemplateKey: communityTemplate?.key ?? null
+          departments: departments.map(({ template }) => template)
         }
       });
 
       return { community, membership: memberIdentity(membership) };
     });
 
-    // Apply the template's referenced record templates (record schemas,
-    // datasets, license types) as additive follow-ups, reusing the exact same
-    // seeder the per-surface template picker uses. The owner holds every
-    // permission, so no gating is needed. Best-effort: the community + its
-    // departments/ranks are already committed, so a content-seed hiccup never
-    // fails creation — it's logged and the owner can apply templates later.
-    if (communityTemplate) {
-      try {
-        for (const key of referencedTemplateKeys(communityTemplate)) {
-          const template = findTemplate(key);
-          if (template) {
-            await applyTemplate(context.account.id, template);
-          }
-        }
-      } catch (err) {
-        request.log.error({ err, template: communityTemplate.key }, "failed to seed community template content");
+    // The penal code, record forms and licenses. The site already works without them, and
+    // the CMS can add them later, so a problem here doesn't undo the setup.
+    try {
+      for (const key of input.departments ? STARTER_TEMPLATE_KEYS : []) {
+        const template = findTemplate(key);
+        if (template) await applyTemplate(context.account.id, template);
       }
+    } catch (err) {
+      request.log.error({ err }, "failed to add the starter records");
     }
 
     return result;
@@ -363,7 +358,7 @@ export async function registerCommunityRoutes(app: FastifyInstance) {
         }
 
         // Move the Owner system rank from the old owner to the new one.
-        const ownerRank = await findOwnerRank(tx as unknown as DatabaseLike);
+        const ownerRank = await findOwnerRank(tx);
         if (ownerRank) {
           await tx
             .update(schema.memberRankAssignments)
@@ -437,7 +432,41 @@ function parseCreateCommunityBody(body: unknown) {
     radioEnabled: optionalBoolean(value.radioEnabled, "radioEnabled") ?? true,
     settings: optionalRecord(value.settings, "settings") ?? {},
     cadAccessSettings: optionalRecord(value.cadAccessSettings, "cadAccessSettings"),
-    communityTemplateKey: optionalNullableString(value.communityTemplateKey, "communityTemplateKey", 80)
+    departments: parseStarterDepartments(value.departments),
+    owner: parseOwnPlace(value.owner)
+  };
+}
+
+/** Which departments to start with. Left out, the site starts with nothing but its owner. */
+function parseStarterDepartments(value: unknown) {
+  if (value === undefined) return null;
+  if (!Array.isArray(value)) throw validationError("departments must be a list");
+  const departments = value.map((entry) => {
+    const { template, name, shortName } = parseObject(entry);
+    if (typeof template !== "string" || !isDepartmentTemplate(template)) {
+      throw validationError("Unknown department");
+    }
+    return {
+      template,
+      name: requiredString(name, "Department name", 2, 120),
+      shortName: requiredString(shortName, "Short name", 1, 24)
+    };
+  });
+  for (const key of ["template", "name"] as const) {
+    if (new Set(departments.map((department) => department[key])).size < departments.length) {
+      throw validationError("Two departments can't be the same");
+    }
+  }
+  return departments;
+}
+
+/** The department and rank the owner takes for themselves. */
+function parseOwnPlace(value: unknown) {
+  if (value === undefined || value === null) return null;
+  const { department, rank } = parseObject(value);
+  return {
+    department: requiredString(department, "owner.department", 1, 80),
+    rank: requiredString(rank, "owner.rank", 1, 120)
   };
 }
 
@@ -566,15 +595,13 @@ function buildViewerCapabilities({ community, subject }: CommunityAccess) {
   };
 }
 
-type DatabaseLike = typeof db;
-
 /**
  * Seed a new community's two non-deletable system ranks — "Owner" (admin, held
  * by the community owner) and "Everyone" (the implicit baseline for every member)
  * — and assign Owner to the owner's membership.
  */
 async function seedSystemRanks(
-  tx: DatabaseLike,
+  tx: DbExecutor,
   ownerMembershipId: string,
   actorAccountId: string
 ) {
@@ -597,7 +624,7 @@ async function seedSystemRanks(
   return { ownerRank, everyoneRank };
 }
 
-async function findOwnerRank(tx: DatabaseLike) {
+async function findOwnerRank(tx: DbExecutor) {
   return tx.query.ranks.findFirst({
     where: and(eq(schema.ranks.systemKey, "owner"), isNull(schema.ranks.archivedAt))
   });

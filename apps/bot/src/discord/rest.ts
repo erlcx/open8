@@ -143,6 +143,14 @@ export async function createChannelMessage(
   });
 }
 
+/** The channel for direct messages with someone. Discord returns the same one every time. */
+export async function openDirectMessage(userId: string): Promise<string> {
+  const channel = (await rest().post(Routes.userChannels(), {
+    body: { recipient_id: userId }
+  })) as { id: string };
+  return channel.id;
+}
+
 export async function setGuildMemberNickname(
   guildId: string,
   userId: string,

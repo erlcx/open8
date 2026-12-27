@@ -7,6 +7,7 @@ import { db, ensurePlatformAccountForAuthUser, recordAuditLog, schema } from "@o
 import { findCommunity } from "../lib/access";
 import { env } from "../lib/env";
 import { conflict, unauthorized, validationError } from "../lib/errors";
+import { claimInvitation } from "./join";
 
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30;
 
@@ -124,6 +125,10 @@ export async function registerInternalAuthRoutes(app: FastifyInstance) {
         ipAddress: typeof body.ipAddress === "string" ? body.ipAddress : null,
         userAgent: typeof body.userAgent === "string" ? body.userAgent : null
       };
+      // Signing in has to work even when the invitation doesn't.
+      await claimInvitation(account, request.log).catch((err) =>
+        request.log.error({ err }, "couldn't use an invitation")
+      );
       const token = randomBytes(32).toString("hex");
       await db.delete(schema.session).where(lt(schema.session.expiresAt, new Date()));
       await db.insert(schema.session).values({ ...session, tokenHash: hashToken(token) });

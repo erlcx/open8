@@ -9,7 +9,8 @@ const UNKNOWN_ID = "00000000-0000-4000-8000-000000000000";
 const OPEN_TO_NON_MEMBERS = new Set([
   "GET /me",
   "GET /community/public",
-  "GET /community-templates",
+  "GET /department-templates",
+  "GET /join/:code",
   "POST /join",
   "GET /apply",
   "GET /apply/:formRef",
@@ -31,8 +32,11 @@ const cadUsers: Role[] = [...admins, "officer"];
 /** Who can read each list. Every other active member gets a 403. */
 const readers: Record<string, Role[]> = {
   "/community": everyMember,
+  "/home": everyMember,
   "/departments": admins,
   "/members": admins,
+  "/pending-members": admins,
+  "/join-links": admins,
   "/ranks": admins,
   "/record-schemas/:recordType": admins,
   "/datasets": admins,

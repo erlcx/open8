@@ -552,19 +552,8 @@ export async function applyRankAssignment(
   return result;
 }
 
-/**
- * Put a member on a rank, replacing the one they had on that ladder. Every way of
- * handing out a rank goes through this, so they all have the same guards: authority
- * over the department, seniority, and no permissions the caller doesn't hold.
- */
-export async function giveRank(
-  tx: Tx,
-  access: CommunityAccess,
-  rankId: string,
-  membershipId: string,
-  reason?: string
-) {
-  const actorAccountId = access.membership.accountId;
+/** The rank, if the caller may hand it out to anyone at all. */
+export async function ensureGrantableRank(tx: DbExecutor, access: CommunityAccess, rankId: string) {
   const rank = await ensureRank(tx, rankId);
   if (rank.systemKey) {
     throw blocked("System ranks (Owner, Everyone) can't be assigned directly.");
@@ -580,6 +569,23 @@ export async function giveRank(
   );
   const authority = await loadAuthority(tx, access, "cms.members.manage", rank.departmentId);
   authority.assertAbovePosition(rank.position);
+  return { rank, authority };
+}
+
+/**
+ * Put a member on a rank, replacing the one they had on that ladder. Every way of
+ * handing out a rank goes through this, so they all have the same guards: authority
+ * over the department, seniority, and no permissions the caller doesn't hold.
+ */
+export async function giveRank(
+  tx: DbExecutor,
+  access: CommunityAccess,
+  rankId: string,
+  membershipId: string,
+  reason?: string
+) {
+  const actorAccountId = access.membership.accountId;
+  const { rank, authority } = await ensureGrantableRank(tx, access, rankId);
 
   const membership = await ensureActiveMember(tx, membershipId);
   if (membership.id !== access.membership.id) {

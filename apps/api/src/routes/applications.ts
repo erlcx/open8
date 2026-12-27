@@ -1,5 +1,5 @@
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from "fastify";
-import { and, desc, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { db, schema, type DbExecutor } from "@open8/db";
 import {
   canManageDepartment,
@@ -44,9 +44,11 @@ import {
   requiredString,
   requireUuid
 } from "../lib/parse";
-import { normalizeFieldValues } from "../lib/record-schema";
+import { addMember, joinDepartment } from "../lib/membership";
+import { normalizeFieldConfig, normalizeFieldValues } from "../lib/record-schema";
+import type { TemplateField } from "../lib/templates";
 import { uniqueSlug } from "../lib/slug";
-import { notifyApplicationSubmitted, notifyMemberEvent } from "../lib/discord-notify";
+import { notifyApplicant, notifyApplicationSubmitted, notifyMemberEvent } from "../lib/discord-notify";
 import { changeMemberStatus } from "./members";
 import { endRankAssignments, giveRank } from "./ranks";
 
@@ -158,6 +160,19 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
       return { form: { ...form, fields: [], canEdit: true } };
     }
   );
+
+  /** A ready-made form for joining the community, open straight away and theirs to edit. */
+  app.post("/v1/applications/starter", async (request) => {
+    const context = await requireRequestContext(request);
+    const access = await getCommunityAccess(context);
+    if (!canManageFormForDepartment(access, "community", null)) {
+      throw forbidden();
+    }
+    const form = await db.transaction((tx) =>
+      createStarterForm(tx, context.account.id, access.community.name)
+    );
+    return { form };
+  });
 
   app.get(
     "/v1/applications/:formRef",
@@ -413,7 +428,14 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
       ]);
 
       return {
-        response: { ...response, applicant: serializeAccount(account, imageUrl) },
+        response: {
+          ...response,
+          applicant: {
+            ...serializeAccount(account, imageUrl),
+            /** Whether a decision can reach them on Discord. */
+            hasDiscord: account.discordUserId !== null
+          }
+        },
         form: { ...form, fields },
         events,
         // Per-form: reading doesn't imply the caller may decide on it.
@@ -468,6 +490,7 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
       const status = parseStatusInput(value.status, reviewStatuses);
       const isInterview = status === "interview";
       const note = optionalNullableString(value.note, "note", 5000) ?? null;
+      const message = parseApplicantMessage(value);
 
       const result = await db.transaction(async (tx) => {
         const { response, form } = await ensureResponseTx(tx, request.params.responseId);
@@ -475,13 +498,18 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
         if (!inFlightStatuses.includes(response.status)) {
           throw blocked(`This application is already ${response.status}`);
         }
-        return applyStatusChange(tx, context.account.id, response, status, {
+        const updated = await applyStatusChange(tx, context.account.id, response, status, {
           eventType: isInterview ? "interview" : "status_changed",
-          body: note
+          body: note,
+          message
         });
+        return { response: updated, formTitle: form.title };
       });
 
-      return { response: result };
+      if (isInterview) {
+        notifyApplicant(access.community, result.response, result.formTitle, request.log);
+      }
+      return { response: result.response };
     }
   );
 
@@ -491,8 +519,11 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
       const context = await requireRequestContext(request);
       const access = await getCommunityAccess(context);
 
-      const reason = optionalNullableString(parseObject(request.body ?? {}).reason, "reason", 1000) ?? null;
-      const result = await applyApplicationDeny(access, request.params.responseId, reason);
+      const value = parseObject(request.body ?? {});
+      const result = await applyApplicationDeny(access, request.log, request.params.responseId, {
+        reason: optionalNullableString(value.reason, "reason", 1000) ?? null,
+        message: parseApplicantMessage(value)
+      });
       return { response: result };
     }
   );
@@ -668,6 +699,7 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
           status: row.response.status,
           submittedAt: row.response.submittedAt,
           decidedAt: row.response.decidedAt,
+          message: row.response.applicantMessage,
           form: row.form
         }))
       };
@@ -736,11 +768,12 @@ async function acceptResponse(request: FastifyRequest<{ Params: ResponseParams }
  */
 export async function applyApplicationDeny(
   access: CommunityAccess,
+  log: FastifyBaseLogger,
   responseId: string,
-  reason: string | null
+  { reason = null, message = null }: { reason?: string | null; message?: string | null }
 ) {
   const actorAccountId = access.membership.accountId;
-  return db.transaction(async (tx) => {
+  const { response, formTitle } = await db.transaction(async (tx) => {
     const { response, form } = await ensureResponseTx(tx, responseId);
     requireReview(access, response, form);
     if (!inFlightStatuses.includes(response.status)) {
@@ -750,7 +783,13 @@ export async function applyApplicationDeny(
     const now = new Date();
     const [updated] = await tx
       .update(schema.applicationResponses)
-      .set({ status: "denied", decidedByAccountId: actorAccountId, decidedAt: now, updatedAt: now })
+      .set({
+        status: "denied",
+        decidedByAccountId: actorAccountId,
+        decidedAt: now,
+        applicantMessage: message,
+        updatedAt: now
+      })
       .where(eq(schema.applicationResponses.id, response.id))
       .returning();
 
@@ -772,8 +811,11 @@ export async function applyApplicationDeny(
       metadata: { formId: form.id }
     });
 
-    return updated;
+    return { response: updated, formTitle: form.title };
   });
+
+  notifyApplicant(access.community, response, formTitle, log);
+  return response;
 }
 
 /**
@@ -786,7 +828,7 @@ export async function applyApplicationAccept(
   access: CommunityAccess,
   log: FastifyBaseLogger,
   responseId: string,
-  input: { rankId?: string; reason?: string | null }
+  input: { rankId?: string; reason?: string | null; message?: string | null }
 ) {
   const actorAccountId = access.membership.accountId;
 
@@ -826,23 +868,11 @@ export async function applyApplicationAccept(
       }
       const now = new Date();
       if (!membership) {
-        const slug = await uniqueSlug(
-          account.displayName ?? account.robloxUsername ?? "member",
-          (candidate) => formMemberSlugTaken(tx, candidate)
-        );
-        [membership] = await tx
-          .insert(schema.communityMemberships)
-          .values({
-            accountId: account.id,
-            slug,
-            status: "active",
-            displayName: account.displayName,
-            robloxUserId: account.robloxUserId,
-            robloxUsername: account.robloxUsername,
-            joinedAt: now
-          })
-          .returning();
-        await recordMembershipApproval(tx, actorAccountId, membership.id);
+        membership = await addMember(tx, account, {
+          actorAccountId,
+          action: "member.approved",
+          metadata: { via: "application" }
+        });
       } else {
         if (!hasCommunityPermission(access.subject, "cms.members.manage")) {
           throw forbidden(
@@ -889,7 +919,7 @@ export async function applyApplicationAccept(
         throw blocked("This form's target department no longer exists");
       }
       assignedDepartmentId = department.id;
-      await assignDepartment(tx, actorAccountId, department.id, membership.id);
+      await joinDepartment(tx, actorAccountId, department.id, membership.id);
 
       if (input.rankId) {
         const rank = await tx.query.ranks.findFirst({
@@ -920,6 +950,7 @@ export async function applyApplicationAccept(
         decidedByAccountId: actorAccountId,
         decidedAt: now,
         resultMembershipId: membership.id,
+        applicantMessage: input.message ?? null,
         updatedAt: now
       })
       .where(eq(schema.applicationResponses.id, response.id))
@@ -970,6 +1001,7 @@ export async function applyApplicationAccept(
       response: updated,
       membershipId: membership.id,
       formKind: form.kind,
+      formTitle: form.title,
       memberName:
         membership.displayName ?? membership.robloxUsername ?? account.displayName ?? "A member"
     };
@@ -977,6 +1009,7 @@ export async function applyApplicationAccept(
 
   triggerMemberSync(result.membershipId, log);
   await accessChanged("application.accepted", log);
+  notifyApplicant(access.community, result.response, result.formTitle, log);
   // Community-form accepts add/activate a member — surface that in the log channel.
   if (result.formKind !== "department") {
     notifyMemberEvent(
@@ -1055,6 +1088,32 @@ function applicationsScope(
   return { all: false, departmentIds: departmentIdsWith(access, keys) };
 }
 
+/** How many applications are waiting for a decision this caller could make. */
+export async function countWaitingApplications(access: CommunityAccess) {
+  const reviewsAll = hasCommunityPermission(access.subject, "cms.applications.manage");
+  const [waiting] = await db
+    .select({ total: count() })
+    .from(schema.applicationResponses)
+    .innerJoin(
+      schema.applicationForms,
+      eq(schema.applicationResponses.formId, schema.applicationForms.id)
+    )
+    .where(
+      and(
+        isNull(schema.applicationForms.archivedAt),
+        inArray(schema.applicationResponses.status, inFlightStatuses),
+        ne(schema.applicationResponses.applicantAccountId, access.membership.accountId),
+        reviewsAll
+          ? undefined
+          : inArray(
+              schema.applicationForms.targetDepartmentId,
+              departmentIdsWith(access, ["cms.applications.review"])
+            )
+      )
+    );
+  return waiting.total;
+}
+
 /** Whether the caller may read a specific form. */
 function canReadForm(access: CommunityAccess, form: ApplicationForm) {
   if (form.kind === "department" && form.targetDepartmentId) {
@@ -1124,6 +1183,64 @@ async function requireFormManage(request: FastifyRequest<{ Params: FormParams }>
   }
   return { context, access, form };
 }
+
+export async function createStarterForm(
+  tx: DbExecutor,
+  actorAccountId: string,
+  communityName: string
+) {
+  const title = `Join ${communityName}`;
+  const slug = await uniqueSlug(title, (candidate) => formSlugTaken(tx, candidate));
+  const [form] = await tx
+    .insert(schema.applicationForms)
+    .values({ kind: "community", title, slug, status: "open" })
+    .returning();
+  await tx.insert(schema.recordFieldDefinitions).values(
+    STARTER_QUESTIONS.map(({ config = {}, required = true, ...question }, position) => ({
+      ...question,
+      recordType: "application_form" as const,
+      targetId: form.id,
+      required,
+      config: normalizeFieldConfig(question.type, config),
+      position
+    }))
+  );
+  await writeAudit(tx, {
+    actorAccountId,
+    area: "application",
+    action: "application.form_created",
+    objectType: "application_form",
+    objectId: form.id,
+    metadata: { form }
+  });
+  return form;
+}
+
+const STARTER_QUESTIONS: TemplateField[] = [
+  { key: "age", label: "How old are you?", type: "number", config: { min: 9, max: 99 } },
+  { key: "time_zone", label: "What time zone are you in?", type: "text" },
+  {
+    key: "experience",
+    label: "How long have you played ER:LC?",
+    type: "select",
+    config: {
+      options: [
+        { value: "new", label: "I'm new" },
+        { value: "months", label: "A few months" },
+        { value: "year", label: "About a year" },
+        { value: "years", label: "More than a year" }
+      ]
+    }
+  },
+  { key: "why", label: "Why do you want to join?", type: "text", config: { multiline: true } },
+  {
+    key: "other_communities",
+    label: "Which other communities have you been in?",
+    type: "text",
+    config: { multiline: true },
+    required: false
+  }
+];
 
 async function ensureForm(ref: string) {
   const form = await db.query.applicationForms.findFirst({
@@ -1265,41 +1382,6 @@ async function departmentIdentityMap() {
   return new Map(rows.map(({ id, ...department }) => [id, department]));
 }
 
-async function assignDepartment(tx: Tx, actorAccountId: string, departmentId: string, membershipId: string) {
-  const existing = await tx.query.memberDepartmentAssignments.findFirst({
-    where: and(
-      eq(schema.memberDepartmentAssignments.departmentId, departmentId),
-      eq(schema.memberDepartmentAssignments.membershipId, membershipId),
-      isNull(schema.memberDepartmentAssignments.removedAt)
-    )
-  });
-  if (existing) return existing;
-
-  const [assignment] = await tx
-    .insert(schema.memberDepartmentAssignments)
-    .values({ departmentId, membershipId, assignedByAccountId: actorAccountId })
-    .returning();
-  return assignment;
-}
-
-/** Record the member.approved action on both the member history and audit log. */
-async function recordMembershipApproval(tx: Tx, actorAccountId: string, membershipId: string) {
-  await tx.insert(schema.memberHistory).values({
-    membershipId,
-    actorAccountId,
-    action: "member.approved",
-    metadata: { via: "application" }
-  });
-  await writeAudit(tx, {
-    actorAccountId,
-    area: "member",
-    action: "member.approved",
-    objectType: "community_membership",
-    objectId: membershipId,
-    metadata: { via: "application" }
-  });
-}
-
 async function recordResponseEvent(
   tx: Tx,
   input: {
@@ -1328,11 +1410,15 @@ async function applyStatusChange(
   actorAccountId: string,
   response: typeof schema.applicationResponses.$inferSelect,
   status: ApplicationResponseStatus,
-  event: { eventType: typeof schema.applicationResponseEvents.$inferInsert.type; body: string | null }
+  event: {
+    eventType: typeof schema.applicationResponseEvents.$inferInsert.type;
+    body: string | null;
+    message: string | null;
+  }
 ) {
   const [updated] = await tx
     .update(schema.applicationResponses)
-    .set({ status, updatedAt: new Date() })
+    .set({ status, applicantMessage: event.message, updatedAt: new Date() })
     .where(eq(schema.applicationResponses.id, response.id))
     .returning();
 
@@ -1410,13 +1496,6 @@ async function formSlugTaken(tx: DbExecutor, slug: string, excludeId?: string) {
       eq(schema.applicationForms.slug, slug),
       excludeId ? ne(schema.applicationForms.id, excludeId) : undefined
     )
-  });
-  return Boolean(existing);
-}
-
-async function formMemberSlugTaken(tx: DbExecutor, slug: string) {
-  const existing = await tx.query.communityMemberships.findFirst({
-    where: eq(schema.communityMemberships.slug, slug)
   });
   return Boolean(existing);
 }
@@ -1509,15 +1588,21 @@ async function ensureDepartmentExists(departmentId: string) {
 interface AcceptBody {
   rankId?: string;
   reason: string | null;
+  message: string | null;
 }
 
 function parseAcceptBody(body: unknown): AcceptBody {
   const value = parseObject(body ?? {});
   return {
     rankId: optionalUuid(value.rankId, "rankId"),
-    reason: optionalNullableString(value.reason, "reason", 1000) ?? null
+    reason: optionalNullableString(value.reason, "reason", 1000) ?? null,
+    message: parseApplicantMessage(value)
   };
 }
+
+/** What the applicant gets to read, unlike the reason and notes staff keep for themselves. */
+const parseApplicantMessage = (value: Record<string, unknown>) =>
+  optionalNullableString(value.message, "message", 1000) ?? null;
 
 function parseKind(value: unknown): ApplicationFormKind {
   if (typeof value !== "string" || !applicationFormKinds.includes(value as ApplicationFormKind)) {
