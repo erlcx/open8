@@ -3,6 +3,8 @@ import { db, schema } from "@open8/db";
 import { holdsPermissionInAnyScope, type PermissionSubject } from "@open8/permissions";
 import type { RadioChannelAccessSubject } from "@open8/types";
 
+import { loadMembershipSubject } from "./access";
+
 /**
  * A member's radio-relevant global capabilities, derived from their ranks. `hasAccess`
  * is the base "can participate in Radio at all" gate (`radio.access`); staff flags
@@ -111,6 +113,7 @@ function ruleMatches(rule: AccessRuleLike, facts: MemberAccessFacts): boolean {
 
 /**
  * Resolve a member's join/speak capability for a channel, server-side. The rules:
+ *   - Without `radio.access` or a staff permission there is no Radio at all.
  *   - No access rows ⇒ the channel is open to the whole community:
  *     everyone with `radio.access` may join and speak.
  *   - With rows, a matching `canJoin`/`canSpeak` grant is required (speak implies join).
@@ -123,9 +126,6 @@ function ruleMatches(rule: AccessRuleLike, facts: MemberAccessFacts): boolean {
  *     applied here, not by muting a live track, so rejoining or channel-hopping can't
  *     shake it off — the token simply mints without publish rights.
  *   - Priority speaker comes only from a matching access rule that also grants speech.
- *
- * The caller must already hold `radio.access` or a staff flag (enforced at the route);
- * this function refines that into per-channel capability.
  */
 export function resolveChannelCapability(
   channel: ChannelLike,
@@ -140,7 +140,10 @@ export function resolveChannelCapability(
   let potentialJoin: boolean;
   let potentialSpeak: boolean;
   let potentialPriority = false;
-  if (rules.length === 0) {
+  if (!isStaff && !staff.hasAccess) {
+    potentialJoin = false;
+    potentialSpeak = false;
+  } else if (rules.length === 0) {
     potentialJoin = true;
     potentialSpeak = true;
   } else {
@@ -180,6 +183,32 @@ export function resolveChannelCapability(
   const canSpeak = canJoin && (isStaff || potentialSpeak) && !mutedByStaff;
 
   return { visible, canJoin, canSpeak, lockedOut, priority: canSpeak && potentialPriority, mutedByStaff };
+}
+
+export async function loadChannelRules(channelId: string): Promise<AccessRuleLike[]> {
+  return db
+    .select()
+    .from(schema.radioChannelAccess)
+    .where(eq(schema.radioChannelAccess.channelId, channelId));
+}
+
+/** What a member may do in a channel right now, for when they aren't the one asking. */
+export async function loadMemberCapability(
+  community: typeof schema.community.$inferSelect,
+  channel: ChannelLike,
+  rules: AccessRuleLike[],
+  membershipId: string
+): Promise<ChannelCapability> {
+  const [subject, facts, mutedByStaff] = await Promise.all([
+    loadMembershipSubject(community, membershipId),
+    loadMemberAccessFacts(membershipId),
+    isRadioMuted(membershipId)
+  ]);
+  const staff =
+    subject && community.radioEnabled
+      ? radioStaffFlags(subject)
+      : { hasAccess: false, isManager: false, isModerator: false };
+  return resolveChannelCapability(channel, rules, facts, staff, { mutedByStaff });
 }
 
 /** Whether a staff mute is currently on this member (community-scoped, survives rejoin). */

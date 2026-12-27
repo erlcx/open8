@@ -408,10 +408,7 @@ export async function registerRadioRoutes(app: FastifyInstance) {
       });
 
       // Broadcast + disconnect anyone still connected to the now-deleted channel.
-      await enforceChannelAccess(access.community, channel.id, "channel.deleted", {
-        channelDeleted: true,
-        log: request.log
-      });
+      await enforceChannelAccess(access.community, channel.id, "channel.deleted", request.log);
       return { channel };
     }
   );
@@ -467,9 +464,7 @@ export async function registerRadioRoutes(app: FastifyInstance) {
         return inserted;
       });
 
-      await enforceChannelAccess(access.community, current.id, "channel.access_changed", {
-        log: request.log
-      });
+      await enforceChannelAccess(access.community, current.id, "channel.access_changed", request.log);
       return { accessRules: saved };
     }
   );
@@ -511,7 +506,7 @@ async function setLocked(request: FastifyRequest<{ Params: ChannelParams }>, loc
 
   // Locking kicks non-staff who are still connected; unlocking just refreshes trees.
   if (locked) {
-    await enforceChannelAccess(access.community, channel.id, "channel.locked", { log: request.log });
+    await enforceChannelAccess(access.community, channel.id, "channel.locked", request.log);
   } else {
     broadcastRadioAccessChanged("channel.unlocked");
   }

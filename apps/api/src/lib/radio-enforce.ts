@@ -1,20 +1,27 @@
-import { eq, isNull } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db, schema } from "@open8/db";
+import type { RadioParticipant } from "@open8/types";
 import type { FastifyBaseLogger } from "fastify";
+import type { ParticipantInfo } from "livekit-server-sdk";
 
-import { loadMembershipSubject } from "./access";
+import { findCommunity } from "./access";
 import { livekitConfigured } from "./env";
-import { channelIdFromRoom, getRoomService, roomNameForChannel } from "./livekit";
 import {
-  loadMemberAccessFacts,
-  radioStaffFlags,
-  resolveChannelCapability
-} from "./radio-access";
-import { recordRadioMetadata } from "./radio-metadata";
+  channelIdFromRoom,
+  getRoomService,
+  radioPermission,
+  removeFromRoom,
+  roomNameForChannel,
+  type RadioTokenMetadata
+} from "./livekit";
+import { loadChannelRules, loadMemberCapability, type AccessRuleLike } from "./radio-access";
+import { radioTokensRevokedAt, recordRadioMetadata } from "./radio-metadata";
 import {
   broadcastRadioAccessChanged,
+  getRadioParticipant,
   radioPresenceSnapshot,
-  removeRadioParticipant
+  removeRadioParticipant,
+  upsertRadioParticipant
 } from "./radio-realtime";
 
 /** Hang up every channel. For when the community turns Radio off. */
@@ -41,93 +48,180 @@ export async function disconnectEveryone(log: FastifyBaseLogger): Promise<void> 
   }
 }
 
+type Community = typeof schema.community.$inferSelect;
+
 /**
- * Enforce access after a change that can strip join rights on a channel (access
- * rules edited, channel locked or deleted). Broadcasts `access.changed` so clients
- * re-resolve, then re-checks every LiveKit participant currently in that channel's
- * room and server-side-disconnects anyone who can no longer join — the token mint
- * is the gate on the way in, this is the gate on the way out.
+ * Apply the database's answer to one connected person: remove them, or change what
+ * they may do in place. Returns their presence record, or null when they had to go.
  *
- * Reads the live roster from LiveKit (authoritative), not the webhook-fed presence
- * map, so it works even before a webhook round-trip. When `channelDeleted` is true
- * the channel is gone and everyone is removed. LiveKit being unconfigured/unreachable
- * degrades to a no-op after the broadcast (documented Radio blocker).
+ * A token only gets someone through the door. It can be older than a ban or a mute,
+ * and LiveKit hands connected clients refreshed copies without asking us, so everyone
+ * who joins is checked here too.
  */
-export async function enforceChannelAccess(
-  community: typeof schema.community.$inferSelect,
-  channelId: string,
-  reason: string,
-  options: { channelDeleted?: boolean; log?: FastifyBaseLogger } = {}
-): Promise<void> {
-  broadcastRadioAccessChanged(reason);
+async function enforceParticipant(
+  community: Community,
+  channel: { id: string; locked: boolean; archivedAt: Date | null } | undefined,
+  rules: AccessRuleLike[],
+  room: string,
+  participant: ParticipantInfo,
+  cause: string
+): Promise<{ record: RadioParticipant; changed: boolean } | null> {
+  const membershipId = participant.identity;
+  const metadata = parseMetadata(participant.metadata);
+  const [capability, revokedAt] = await Promise.all([
+    channel && !channel.archivedAt
+      ? loadMemberCapability(community, channel, rules, membershipId)
+      : null,
+    radioTokensRevokedAt(membershipId)
+  ]);
+  const revoked = (metadata.issuedAt ?? 0) <= revokedAt;
 
-  if (!livekitConfigured) {
-    return;
-  }
-
-  const room = roomNameForChannel(channelId);
-  const service = getRoomService();
-
-  let participants: Awaited<ReturnType<typeof service.listParticipants>>;
-  try {
-    participants = await service.listParticipants(room);
-  } catch {
-    // No active room session ⇒ nobody to enforce against.
-    return;
-  }
-
-  // The channel may have been deleted; load it (+ rules) only when it still exists.
-  const channel = options.channelDeleted
-    ? null
-    : await db.query.radioChannels.findFirst({
-        where: eq(schema.radioChannels.id, channelId)
-      });
-  const rules = channel
-    ? await db.query.radioChannelAccess.findMany({
-        where: eq(schema.radioChannelAccess.channelId, channelId)
-      })
-    : [];
-
-  for (const participant of participants) {
-    const membershipId = participant.identity;
-    let canJoin = false;
-
-    if (channel && !channel.archivedAt) {
-      const subject = await loadMembershipSubject(community, membershipId);
-      if (subject) {
-        const facts = await loadMemberAccessFacts(membershipId);
-        canJoin = resolveChannelCapability(channel, rules, facts, radioStaffFlags(subject)).canJoin;
-      }
-    }
-
-    if (canJoin) {
-      continue;
-    }
-
-    try {
-      await service.removeParticipant(room, membershipId);
-    } catch (err) {
-      options.log?.warn({ err, room, membershipId }, "radio: failed to disconnect participant");
-    }
+  if (!channel || !capability?.canJoin || revoked) {
+    await removeFromRoom(room, membershipId);
+    const channelId = channelIdFromRoom(room)!;
     removeRadioParticipant(membershipId, channelId);
-    await recordRadioMetadata({
-      membershipId,
-      channelId,
-      action: "channel_left",
-      metadata: { reason: "access_revoked", cause: reason }
+    if (!revoked) {
+      await recordRadioMetadata({
+        membershipId,
+        channelId,
+        action: "channel_left",
+        metadata: { reason: "access_revoked", cause }
+      });
+    }
+    return null;
+  }
+
+  const { canSpeak, priority, mutedByStaff } = capability;
+  const changed =
+    participant.permission?.canPublish !== canSpeak ||
+    metadata.canSpeak !== canSpeak ||
+    metadata.priority !== priority ||
+    metadata.mutedByStaff !== mutedByStaff;
+  if (changed) {
+    // Taking publishing away also ends the live microphone track, mid-sentence.
+    await getRoomService().updateParticipant(room, membershipId, {
+      metadata: JSON.stringify({ ...metadata, canSpeak, priority, mutedByStaff }),
+      permission: radioPermission(canSpeak)
     });
+  }
+
+  const displayName = metadata.displayName ?? participant.name;
+  return {
+    changed,
+    record: {
+      membershipId,
+      channelId: channel.id,
+      displayName,
+      name: metadata.name ?? displayName,
+      callsign: metadata.callsign ?? null,
+      avatarUrl: metadata.avatarUrl ?? null,
+      departmentLabel: metadata.departmentLabel ?? null,
+      canSpeak,
+      priority,
+      mutedByStaff,
+      joinedAt: new Date(Number(participant.joinedAt) * 1000).toISOString()
+    }
+  };
+}
+
+function parseMetadata(raw: string): Partial<RadioTokenMetadata> {
+  try {
+    return JSON.parse(raw) as Partial<RadioTokenMetadata>;
+  } catch {
+    return {};
   }
 }
 
-/** {@link enforceChannelAccess} for every channel, when members' own access changed. */
-export async function enforceRadioAccess(
-  community: typeof schema.community.$inferSelect,
+async function loadChannel(channelId: string) {
+  const [channel, rules] = await Promise.all([
+    db.query.radioChannels.findFirst({ where: eq(schema.radioChannels.id, channelId) }),
+    loadChannelRules(channelId)
+  ]);
+  return { channel, rules };
+}
+
+/** Someone just connected: check them, and put them on the presence list if they may stay. */
+export async function admitParticipant(channelId: string, participant: ParticipantInfo) {
+  const community = await findCommunity();
+  if (!community) return;
+  const { channel, rules } = await loadChannel(channelId);
+  const room = roomNameForChannel(channelId);
+  const kept = await enforceParticipant(community, channel, rules, room, participant, "joined");
+  if (kept) upsertRadioParticipant(kept.record);
+}
+
+/** Check everyone connected to these rooms, or just one member. */
+async function enforceRooms(
+  community: Community,
+  rooms: string[],
+  cause: string,
+  log: FastifyBaseLogger,
+  membershipId?: string
+): Promise<void> {
+  await Promise.all(
+    rooms.map(async (room) => {
+      const channelId = channelIdFromRoom(room);
+      if (channelId === null) return;
+      // Reads the live roster from LiveKit, not the presence map, which can lag.
+      // It answers with an error when nobody is in the room.
+      const participants = await getRoomService().listParticipants(room).catch(() => []);
+      if (participants.length === 0) return;
+
+      const { channel, rules } = await loadChannel(channelId);
+      for (const participant of participants) {
+        if (membershipId && participant.identity !== membershipId) continue;
+        try {
+          const kept = await enforceParticipant(community, channel, rules, room, participant, cause);
+          if (kept && (kept.changed || !getRadioParticipant(participant.identity))) {
+            upsertRadioParticipant(kept.record);
+          }
+        } catch (err) {
+          log.warn({ err, room, membershipId: participant.identity }, "radio: failed to enforce access");
+        }
+      }
+    })
+  );
+}
+
+/**
+ * Check every channel against the database. Needs no event to have reached us, so it
+ * also covers a missed webhook and rebuilds presence after a restart.
+ */
+export async function enforceEveryRoom(
+  community: Community,
+  cause: string,
+  log: FastifyBaseLogger,
+  membershipId?: string
+): Promise<void> {
+  if (!livekitConfigured) return;
+  try {
+    const rooms = await getRoomService().listRooms();
+    await enforceRooms(community, rooms.map((room) => room.name), cause, log, membershipId);
+  } catch (err) {
+    log.warn({ err, cause }, "radio: couldn't check who is connected");
+  }
+}
+
+/** After a channel's rules or lock changed, or it was deleted. */
+export async function enforceChannelAccess(
+  community: Community,
+  channelId: string,
   reason: string,
   log: FastifyBaseLogger
 ): Promise<void> {
-  const channels = await db.query.radioChannels.findMany({
-    where: isNull(schema.radioChannels.archivedAt),
-    columns: { id: true }
-  });
-  await Promise.all(channels.map(({ id }) => enforceChannelAccess(community, id, reason, { log })));
+  broadcastRadioAccessChanged(reason);
+  if (livekitConfigured) {
+    await enforceRooms(community, [roomNameForChannel(channelId)], reason, log);
+  }
+}
+
+/** After members' own access changed. */
+export async function enforceRadioAccess(
+  community: Community,
+  reason: string,
+  log: FastifyBaseLogger,
+  membershipId?: string
+): Promise<void> {
+  broadcastRadioAccessChanged(reason);
+  await enforceEveryRoom(community, reason, log, membershipId);
 }

@@ -1113,6 +1113,14 @@ export type RadioPresenceEvent =
       sentAt: string;
     }
   | {
+      /** Staff moved someone; their own client follows by joining the new channel. */
+      type: "member.moved";
+      membershipId: string;
+      fromChannelId: string;
+      toChannelId: string;
+      sentAt: string;
+    }
+  | {
       type: "access.changed";
       reason: string;
       sentAt: string;

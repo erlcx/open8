@@ -1,3 +1,4 @@
+import { and, eq, sql } from "drizzle-orm";
 import { db, schema } from "@open8/db";
 import type { RadioMetadataActionType } from "@open8/types";
 
@@ -25,4 +26,31 @@ export async function recordRadioMetadata(input: RadioMetadataInput): Promise<vo
   } catch {
     // Metadata is history, not a gate — swallow so it never breaks the caller.
   }
+}
+
+/**
+ * Staff took this member off a channel: every token they were given until now stops
+ * working. They can still join again with a new one, which goes through the API.
+ */
+export async function revokeRadioTokens(
+  membershipId: string,
+  channelId: string,
+  metadata: Record<string, unknown>
+): Promise<void> {
+  await db.insert(schema.radioConnectionMetadata).values({
+    membershipId,
+    channelId,
+    action: "channel_left",
+    metadata: { ...metadata, tokensRevokedAt: Date.now() }
+  });
+}
+
+/** When {@link revokeRadioTokens} last ran for this member (ms), or 0. */
+export async function radioTokensRevokedAt(membershipId: string): Promise<number> {
+  const { metadata, membershipId: member, action } = schema.radioConnectionMetadata;
+  const [row] = await db
+    .select({ at: sql<string | null>`max((${metadata} ->> 'tokensRevokedAt')::bigint)` })
+    .from(schema.radioConnectionMetadata)
+    .where(and(eq(member, membershipId), eq(action, "channel_left")));
+  return Number(row?.at ?? 0);
 }

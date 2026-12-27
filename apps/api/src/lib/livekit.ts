@@ -1,4 +1,10 @@
-import { AccessToken, RoomServiceClient, WebhookReceiver } from "livekit-server-sdk";
+import {
+  AccessToken,
+  RoomServiceClient,
+  ServerError,
+  TrackSource,
+  WebhookReceiver
+} from "livekit-server-sdk";
 
 import { env, livekitConfigured } from "./env";
 
@@ -43,6 +49,15 @@ export function getRoomService(): RoomServiceClient {
   return roomService;
 }
 
+/** Take someone off a channel. Fine if they had just left by themselves. */
+export async function removeFromRoom(room: string, identity: string): Promise<void> {
+  try {
+    await getRoomService().removeParticipant(room, identity);
+  } catch (err) {
+    if (!(err instanceof ServerError && err.status === 404)) throw err;
+  }
+}
+
 let webhookReceiver: WebhookReceiver | null = null;
 
 /** Lazily-instantiated webhook receiver — verifies LiveKit's signed webhook bodies. */
@@ -54,54 +69,77 @@ export function getWebhookReceiver(): WebhookReceiver {
   return webhookReceiver;
 }
 
+/**
+ * What API-signed token metadata says about a participant. Everyone in the room can
+ * read it and only the API can write it, so clients take priority from here.
+ */
+export interface RadioTokenMetadata {
+  membershipId: string;
+  /** When the API minted the token (ms). LiveKit's own refreshed copies keep it. */
+  issuedAt: number;
+  displayName: string;
+  name: string;
+  callsign: string | null;
+  avatarUrl: string | null;
+  departmentLabel: string | null;
+  canSpeak: boolean;
+  priority: boolean;
+  mutedByStaff: boolean;
+}
+
+/** What LiveKit lets someone do on a channel. Speakers also announce their key-ups. */
+export function radioPermission(canSpeak: boolean) {
+  return {
+    canSubscribe: true,
+    canPublish: canSpeak,
+    canPublishData: canSpeak,
+    canPublishSources: [TrackSource.MICROPHONE]
+  };
+}
+
 export interface MintRadioTokenInput {
   /** Stable participant identity — the membership id. */
   identity: string;
-  /** Human-facing name shown in LiveKit (the resolved "callsign + name"). */
-  name: string;
-  /** JSON metadata stamped onto the participant (resolved identity, channel, etc.). */
-  metadata: string;
+  metadata: RadioTokenMetadata;
   room: string;
-  canSubscribe: boolean;
-  canPublish: boolean;
   ttlSeconds: number;
 }
 
 /**
- * Mint a short-lived LiveKit access token. This is the ONLY gate to media: the
- * grants here (`roomJoin` + `canSubscribe`/`canPublish`) are exactly the join/speak
- * capability the API resolved, so a client editing its own state can never reach a
- * room or publish it wasn't granted.
+ * Mint a short-lived LiveKit access token with exactly the join/speak capability the
+ * API resolved. It stays usable after access changes, so everyone who joins with one
+ * is checked again (`radio-enforce.ts`).
  */
 export async function mintRadioToken(input: MintRadioTokenInput): Promise<string> {
   requireConfigured();
   const token = new AccessToken(env.livekitApiKey, env.livekitApiSecret, {
     identity: input.identity,
-    name: input.name,
-    metadata: input.metadata,
+    name: input.metadata.displayName,
+    metadata: JSON.stringify(input.metadata),
     ttl: input.ttlSeconds
   });
   token.addGrant({
     roomJoin: true,
     room: input.room,
-    canSubscribe: input.canSubscribe,
-    canPublish: input.canPublish,
-    // Radio is audio only — no data channels, no screen share.
-    canPublishData: false
+    ...radioPermission(input.metadata.canSpeak),
+    canUpdateOwnMetadata: false
   });
   return token.toJwt();
 }
 
 /**
- * Current participant count in a channel's room, read authoritatively from LiveKit
+ * How many other people are in a channel's room, read authoritatively from LiveKit
  * (not the webhook-fed presence map, which can lag). A room that doesn't exist yet
  * has no participants; any transient error is treated as unknown (0) by the caller.
  */
-export async function countRoomParticipants(channelId: string): Promise<number> {
+export async function countOtherParticipants(
+  channelId: string,
+  membershipId: string
+): Promise<number> {
   const room = roomNameForChannel(channelId);
   try {
     const participants = await getRoomService().listParticipants(room);
-    return participants.length;
+    return participants.filter(({ identity }) => identity !== membershipId).length;
   } catch {
     // LiveKit returns an error for a room with no active session — that's zero.
     return 0;

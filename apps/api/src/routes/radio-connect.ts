@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "@open8/db";
 import { hasCommunityPermission } from "@open8/permissions";
 
-import { getCommunityAccess, loadMembershipSubject } from "../lib/access";
+import { getCommunityAccess } from "../lib/access";
 import { writeAudit } from "../lib/audit";
 import { requireRequestContext } from "../lib/context";
 import { blocked, forbidden, notFound, serviceUnavailable, validationError } from "../lib/errors";
@@ -16,23 +16,30 @@ import {
 } from "../lib/parse";
 import { env, livekitConfigured } from "../lib/env";
 import {
-  countRoomParticipants,
+  countOtherParticipants,
   getRoomService,
   mintRadioToken,
+  removeFromRoom,
   roomNameForChannel
 } from "../lib/livekit";
 import {
   isRadioMuted,
+  loadChannelRules,
   loadMemberAccessFacts,
+  loadMemberCapability,
   radioStaffFlags,
-  resolveChannelCapability,
-  type AccessRuleLike
+  resolveChannelCapability
 } from "../lib/radio-access";
+import { enforceRadioAccess } from "../lib/radio-enforce";
 import { resolveRadioIdentity } from "../lib/radio-identity";
-import { recordRadioMetadata } from "../lib/radio-metadata";
-import { broadcastRadioAccessChanged, getRadioParticipant, upsertRadioParticipant, removeRadioParticipant } from "../lib/radio-realtime";
+import { recordRadioMetadata, revokeRadioTokens } from "../lib/radio-metadata";
+import {
+  broadcastRadioRealtime,
+  getRadioParticipant,
+  removeRadioParticipant
+} from "../lib/radio-realtime";
 
-/** LiveKit token TTL — short-lived; the client refreshes it to stay connected. */
+/** LiveKit token TTL. Only for joining: LiveKit refreshes it for connected clients. */
 const RADIO_TOKEN_TTL_SECONDS = 300;
 
 interface ChannelParams {
@@ -43,7 +50,7 @@ interface MemberParams {
 }
 
 export async function registerRadioConnectRoutes(app: FastifyInstance) {
-  // --- Join (token mint) — the ONLY gate to media -------------------------
+  // --- Join (token mint) --------------------------------------------------
 
   app.post(
     "/v1/radio/channels/:channelId/join",
@@ -88,7 +95,7 @@ export async function registerRadioConnectRoutes(app: FastifyInstance) {
       // User limit is a soft cap on join; staff (manage/moderate) bypass it so they
       // can always enter to moderate. Occupancy is read authoritatively from LiveKit.
       if (channel.userLimit != null && !staff.isManager && !staff.isModerator) {
-        const occupancy = await countRoomParticipants(channel.id);
+        const occupancy = await countOtherParticipants(channel.id, access.membership.id);
         if (occupancy >= channel.userLimit) {
           await recordRadioMetadata({
             membershipId: access.membership.id,
@@ -101,28 +108,18 @@ export async function registerRadioConnectRoutes(app: FastifyInstance) {
       }
 
       const identity = await resolveRadioIdentity(access.membership.id);
-      // Stamped into the LiveKit token so the presence map (fed by webhooks) has the
-      // full display identity without a second lookup — still no raw account ids.
-      const metadata = JSON.stringify({
-        membershipId: access.membership.id,
-        channelId: channel.id,
-        displayName: identity.displayName,
-        name: identity.name,
-        callsign: identity.callsign,
-        avatarUrl: identity.avatarUrl,
-        departmentLabel: identity.departmentLabel,
-        canSpeak: capability.canSpeak,
-        priority: capability.priority,
-        mutedByStaff: capability.mutedByStaff
-      });
-
       const token = await mintRadioToken({
         identity: access.membership.id,
-        name: identity.displayName,
-        metadata,
+        // Gives the presence map (fed by webhooks) and the other people in the room the
+        // full display identity without a second lookup — still no raw account ids.
+        metadata: {
+          ...identity,
+          issuedAt: Date.now(),
+          canSpeak: capability.canSpeak,
+          priority: capability.priority,
+          mutedByStaff: capability.mutedByStaff
+        },
         room: roomNameForChannel(channel.id),
-        canSubscribe: capability.canJoin,
-        canPublish: capability.canSpeak,
         ttlSeconds: RADIO_TOKEN_TTL_SECONDS
       });
 
@@ -137,14 +134,7 @@ export async function registerRadioConnectRoutes(app: FastifyInstance) {
         token,
         url: env.livekitWsUrl,
         room: roomNameForChannel(channel.id),
-        identity: {
-          membershipId: access.membership.id,
-          displayName: identity.displayName,
-          name: identity.name,
-          callsign: identity.callsign,
-          avatarUrl: identity.avatarUrl,
-          departmentLabel: identity.departmentLabel
-        },
+        identity,
         channel: {
           id: channel.id,
           slug: channel.slug,
@@ -160,6 +150,8 @@ export async function registerRadioConnectRoutes(app: FastifyInstance) {
   // --- Moderation (radio.members.moderate) --------------------------------
 
   // Move a connected member to another channel (re-resolving their access there).
+  // LiveKit can't move people itself outside its cloud: they are taken off this channel,
+  // and their own client joins the next one when it hears about the move.
   app.post(
     "/v1/radio/members/:membershipId/move",
     async (request: FastifyRequest<{ Params: MemberParams }>) => {
@@ -172,15 +164,11 @@ export async function registerRadioConnectRoutes(app: FastifyInstance) {
       }
 
       const membershipId = requireMembershipParam(request);
-      // The target member must actually be allowed in the destination channel.
-      const targetSubject = await loadTargetSubject(access.community, membershipId);
-      const rules = await loadChannelRules(toChannel.id);
-      const facts = await loadMemberAccessFacts(membershipId);
-      const capability = resolveChannelCapability(
+      const capability = await loadMemberCapability(
+        access.community,
         toChannel,
-        rules,
-        facts,
-        radioStaffFlags(targetSubject)
+        await loadChannelRules(toChannel.id),
+        membershipId
       );
       if (!capability.canJoin) {
         throw blocked("That member can't join the destination channel.");
@@ -189,16 +177,26 @@ export async function registerRadioConnectRoutes(app: FastifyInstance) {
       if (!livekitConfigured) {
         throw serviceUnavailable("Radio voice isn't available right now.");
       }
+      const room = roomNameForChannel(fromChannel.id);
       try {
-        await getRoomService().moveParticipant(
-          roomNameForChannel(fromChannel.id),
-          membershipId,
-          roomNameForChannel(toChannel.id)
-        );
-      } catch (err) {
-        request.log.warn({ err }, "radio: moveParticipant failed");
+        await getRoomService().getParticipant(room, membershipId);
+      } catch {
         throw blocked("That member isn't connected to the source channel.");
       }
+      await revokeRadioTokens(membershipId, fromChannel.id, {
+        reason: "staff_move",
+        by: context.account.id,
+        toChannelId: toChannel.id
+      });
+      broadcastRadioRealtime({
+        type: "member.moved",
+        membershipId,
+        fromChannelId: fromChannel.id,
+        toChannelId: toChannel.id,
+        sentAt: new Date().toISOString()
+      });
+      await removeFromRoom(room, membershipId);
+      removeRadioParticipant(membershipId, fromChannel.id);
 
       await writeAudit(db, {
         actorAccountId: context.account.id,
@@ -212,25 +210,16 @@ export async function registerRadioConnectRoutes(app: FastifyInstance) {
           toChannelId: toChannel.id
         }
       });
-      await recordRadioMetadata({
-        membershipId,
-        channelId: toChannel.id,
-        action: "channel_joined",
-        metadata: { movedBy: context.account.id, fromChannelId: fromChannel.id }
-      });
-      // Nudge clients (incl. the moved member) to re-resolve + refresh their token.
-      broadcastRadioAccessChanged("member.moved");
       return { moved: true };
     }
   );
 
   // Server-side mute/unmute a member on Radio (a moderation state, not a device mute).
   //
-  // The mute is a persisted row, not a muted live track: it's applied at the token mint
-  // (`resolveChannelCapability`), so a muted member stays muted across a rejoin, a
-  // reconnect, and a channel hop. Muting someone who happens to be connected also cuts
-  // their live tracks immediately so it takes effect mid-sentence rather than at their
-  // next join; being offline is fine and still records the mute.
+  // The mute is a persisted row that `resolveChannelCapability` reads, so a muted member
+  // stays muted across a rejoin, a reconnect, and a channel hop. Someone who happens to be
+  // connected loses (or gets back) LiveKit's permission to publish on the spot; being
+  // offline is fine and still records the mute.
   app.post(
     "/v1/radio/members/:membershipId/mute",
     async (request: FastifyRequest<{ Params: MemberParams }>) => {
@@ -249,7 +238,7 @@ export async function registerRadioConnectRoutes(app: FastifyInstance) {
       }
       const isSelf = membershipId === access.membership.id;
 
-      // A channel is optional context: it scopes the live-track cut and the audit entry.
+      // A channel is optional context for the audit entry.
       const channel =
         body.channelId === undefined || body.channelId === null
           ? null
@@ -273,33 +262,13 @@ export async function registerRadioConnectRoutes(app: FastifyInstance) {
           .where(eq(schema.radioMemberMutes.membershipId, membershipId));
       }
 
-      // Apply it to the live session too, when there is one. A member who isn't
-      // connected is not an error — the mute is already recorded.
-      const presence = getRadioParticipant(membershipId);
-      const liveChannelId = channel?.id ?? presence?.channelId ?? null;
-      if (livekitConfigured && liveChannelId) {
-        try {
-          const room = roomNameForChannel(liveChannelId);
-          const service = getRoomService();
-          const participant = await service.getParticipant(room, membershipId);
-          for (const track of participant.tracks) {
-            await service.mutePublishedTrack(room, membershipId, track.sid, muted);
-          }
-        } catch (err) {
-          request.log.debug({ err }, "radio: live mute skipped (member not connected)");
-        }
-      }
-
-      // Reflect it in presence so every client shows it without a refetch, and nudge
-      // the member's own client to re-mint — that's what actually restores their mic.
-      if (presence) {
-        upsertRadioParticipant({
-          ...presence,
-          mutedByStaff: muted,
-          canSpeak: muted ? false : presence.canSpeak
-        });
-      }
-      broadcastRadioAccessChanged(muted ? "member.muted" : "member.unmuted");
+      const liveChannelId = channel?.id ?? getRadioParticipant(membershipId)?.channelId ?? null;
+      await enforceRadioAccess(
+        access.community,
+        muted ? "member.muted" : "member.unmuted",
+        request.log,
+        membershipId
+      );
 
       await writeAudit(db, {
         actorAccountId: context.account.id,
@@ -313,7 +282,8 @@ export async function registerRadioConnectRoutes(app: FastifyInstance) {
     }
   );
 
-  // Disconnect a member from a channel entirely.
+  // Disconnect a member from a channel. Ends this connection and every token they hold,
+  // so only a new join through the API gets them back; it isn't a ban.
   app.post(
     "/v1/radio/members/:membershipId/disconnect",
     async (request: FastifyRequest<{ Params: MemberParams }>) => {
@@ -325,9 +295,12 @@ export async function registerRadioConnectRoutes(app: FastifyInstance) {
       if (!livekitConfigured) {
         throw serviceUnavailable("Radio voice isn't available right now.");
       }
-      const room = roomNameForChannel(channel.id);
+      await revokeRadioTokens(membershipId, channel.id, {
+        reason: "staff_disconnect",
+        by: context.account.id
+      });
       try {
-        await getRoomService().removeParticipant(room, membershipId);
+        await getRoomService().removeParticipant(roomNameForChannel(channel.id), membershipId);
       } catch (err) {
         request.log.warn({ err }, "radio: removeParticipant failed");
         throw blocked("That member isn't connected to that channel.");
@@ -341,12 +314,6 @@ export async function registerRadioConnectRoutes(app: FastifyInstance) {
         objectType: "radio_channel",
         objectId: channel.id,
         metadata: { membershipId }
-      });
-      await recordRadioMetadata({
-        membershipId,
-        channelId: channel.id,
-        action: "channel_left",
-        metadata: { reason: "staff_disconnect", by: context.account.id }
       });
       return { disconnected: true };
     }
@@ -372,18 +339,6 @@ function requireMembershipParam(request: FastifyRequest<{ Params: MemberParams }
   return membershipId;
 }
 
-/** Build the target member's permission subject (moderation acts on other members). */
-async function loadTargetSubject(
-  community: typeof schema.community.$inferSelect,
-  membershipId: string
-) {
-  const subject = await loadMembershipSubject(community, membershipId);
-  if (!subject) {
-    throw notFound("Member was not found");
-  }
-  return subject;
-}
-
 async function loadLiveChannel(ref: string) {
   const channel = await db.query.radioChannels.findFirst({
     where: isUuid(ref) ? eq(schema.radioChannels.id, ref) : eq(schema.radioChannels.slug, ref)
@@ -392,11 +347,4 @@ async function loadLiveChannel(ref: string) {
     throw notFound("Channel was not found");
   }
   return channel;
-}
-
-async function loadChannelRules(channelId: string): Promise<AccessRuleLike[]> {
-  return db
-    .select()
-    .from(schema.radioChannelAccess)
-    .where(eq(schema.radioChannelAccess.channelId, channelId));
 }

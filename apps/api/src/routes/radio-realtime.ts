@@ -1,28 +1,26 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { isNull } from "drizzle-orm";
-import { db, schema } from "@open8/db";
-import type { RadioParticipant } from "@open8/types";
 
-import { getCommunityAccess } from "../lib/access";
+import { findCommunity, getCommunityAccess } from "../lib/access";
 import { requireRequestContext } from "../lib/context";
 import { livekitConfigured } from "../lib/env";
-import {
-  channelIdFromRoom,
-  getRoomService,
-  getWebhookReceiver,
-  roomNameForChannel
-} from "../lib/livekit";
+import { channelIdFromRoom, getWebhookReceiver } from "../lib/livekit";
 import { radioStaffFlags } from "../lib/radio-access";
+import { admitParticipant, enforceEveryRoom } from "../lib/radio-enforce";
 import { recordRadioMetadata } from "../lib/radio-metadata";
 import {
   radioPresenceSnapshot,
   removeRadioParticipant,
   sendRadioRealtime,
-  subscribeRadioRealtime,
-  upsertRadioParticipant
+  subscribeRadioRealtime
 } from "../lib/radio-realtime";
 
+/** How often everyone connected is checked again, in case a webhook never arrived. */
+const RECHECK_MS = 60_000;
+
 export async function registerRadioRealtimeRoutes(app: FastifyInstance) {
+  const recheck = setInterval(() => void checkEveryRoom("recheck", app.log), RECHECK_MS);
+  app.addHook("onClose", () => clearInterval(recheck));
+
   // --- Presence WebSocket (gated by radio.access) -------------------------
 
   app.get(
@@ -108,76 +106,27 @@ let lastRehydrate = 0;
  * after a restart or a missed webhook.
  */
 async function rehydratePresence(log: FastifyRequest["log"]): Promise<void> {
-  if (!livekitConfigured) return;
   if (radioPresenceSnapshot().length > 0) return;
 
   const now = Date.now();
   if (now - lastRehydrate < REHYDRATE_COOLDOWN_MS) return;
   lastRehydrate = now;
+  await checkEveryRoom("rehydrate", log);
+}
 
+async function checkEveryRoom(cause: string, log: FastifyRequest["log"]): Promise<void> {
   try {
-    const channels = await db
-      .select({ id: schema.radioChannels.id })
-      .from(schema.radioChannels)
-      .where(isNull(schema.radioChannels.archivedAt));
-
-    const service = getRoomService();
-    await Promise.all(
-      channels.map(async (channel) => {
-        let participants;
-        try {
-          participants = await service.listParticipants(roomNameForChannel(channel.id));
-        } catch {
-          // No active room session for this channel — nothing to restore.
-          return;
-        }
-        for (const participant of participants) {
-          const meta = parseParticipantMetadata(participant.metadata);
-          // Everything the presence map needs was stamped into the token at join,
-          // so this needs no extra database lookups per person.
-          const displayName = meta.displayName ?? participant.name ?? "Member";
-          upsertRadioParticipant({
-            membershipId: meta.membershipId ?? participant.identity,
-            channelId: channel.id,
-            displayName,
-            name: meta.name ?? displayName,
-            callsign: meta.callsign ?? null,
-            avatarUrl: meta.avatarUrl ?? null,
-            departmentLabel: meta.departmentLabel ?? null,
-            canSpeak: meta.canSpeak ?? false,
-            priority: meta.priority ?? false,
-            mutedByStaff: meta.mutedByStaff ?? false,
-            // The original join time is gone with the map; the connection is what
-            // we can still observe, so date it from here rather than inventing one.
-            joinedAt: new Date().toISOString()
-          });
-        }
-      })
-    );
+    const community = await findCommunity();
+    if (community) await enforceEveryRoom(community, cause, log);
   } catch (err) {
-    // A failed rebuild degrades to the old behaviour (an empty list), never a 500.
-    log.warn({ err }, "radio: presence rehydrate failed");
+    log.warn({ err, cause }, "radio: couldn't check who is connected");
   }
 }
 
-interface ParticipantMetadata {
-  membershipId?: string;
-  channelId?: string;
-  displayName?: string;
-  name?: string;
-  callsign?: string | null;
-  avatarUrl?: string | null;
-  departmentLabel?: string | null;
-  canSpeak?: boolean;
-  priority?: boolean;
-  mutedByStaff?: boolean;
-}
-
 /**
- * Translate a verified LiveKit webhook into presence + metadata. Participants are
- * identified by the JSON we stamped into the token metadata at join time (never a
- * raw account id). Only join/leave are handled here — transmit start/stop come from
- * LiveKit client events (Phase 3), and no audio is ever seen or stored.
+ * Translate a verified LiveKit webhook into presence + metadata. A participant's
+ * identity is their membership id. Only join/leave are handled here — who is talking
+ * comes from LiveKit client events, and no audio is ever seen or stored.
  */
 async function handleWebhookEvent(event: Awaited<ReturnType<ReturnType<typeof getWebhookReceiver>["receive"]>>) {
   const room = event.room?.name;
@@ -190,49 +139,18 @@ async function handleWebhookEvent(event: Awaited<ReturnType<ReturnType<typeof ge
     return;
   }
 
-  const meta = parseParticipantMetadata(participant.metadata);
-  // Set on every token this API mints, so its absence means a participant of some
-  // other kind (an egress or an agent) rather than a member.
-  const membershipId = meta.membershipId;
-  if (!membershipId) {
-    return;
-  }
-
   if (event.event === "participant_joined") {
-    const displayName = meta.displayName ?? participant.name ?? "Member";
-    const record: RadioParticipant = {
-      membershipId,
-      channelId,
-      displayName,
-      name: meta.name ?? displayName,
-      callsign: meta.callsign ?? null,
-      avatarUrl: meta.avatarUrl ?? null,
-      departmentLabel: meta.departmentLabel ?? null,
-      canSpeak: meta.canSpeak ?? false,
-      priority: meta.priority ?? false,
-      mutedByStaff: meta.mutedByStaff ?? false,
-      joinedAt: new Date().toISOString()
-    };
-    upsertRadioParticipant(record);
+    await admitParticipant(channelId, participant);
     return;
   }
 
   if (event.event === "participant_left") {
-    removeRadioParticipant(membershipId, channelId);
+    removeRadioParticipant(participant.identity, channelId);
     await recordRadioMetadata({
-      membershipId,
+      membershipId: participant.identity,
       channelId,
       action: "channel_left",
       metadata: { reason: "disconnect" }
     });
-  }
-}
-
-function parseParticipantMetadata(raw: string | undefined): ParticipantMetadata {
-  if (!raw) return {};
-  try {
-    return JSON.parse(raw) as ParticipantMetadata;
-  } catch {
-    return {};
   }
 }
