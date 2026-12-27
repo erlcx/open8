@@ -93,8 +93,8 @@ export function AppTopBar({
   }
 
   return (
-    <TopNav className="shrink-0 px-0">
-      <div className="flex h-full w-full items-center gap-4 px-4 sm:px-6">
+    <TopNav className="shrink-0">
+      <div className="flex h-full w-full min-w-0 items-center gap-4">
         <TopNavBrand className="min-w-0">
           <button
             type="button"

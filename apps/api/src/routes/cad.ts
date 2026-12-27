@@ -254,7 +254,7 @@ export async function registerCadRoutes(app: FastifyInstance) {
           throw rateLimited("The game server is rate limiting commands. Try again shortly.");
         }
         if (result.status === 401 || result.status === 403) {
-          throw blocked(result.error || "The stored server key was rejected — reconnect the game server.");
+          throw blocked(result.error || "The stored server key was rejected. Reconnect the game server.");
         }
         throw blocked(result.error || "The command could not be run (the server may be offline).");
       }

@@ -252,7 +252,7 @@ export async function registerCadLayoutRoutes(app: FastifyInstance) {
 
       const existing = await requireOwnLayout(context.account.id, request.params.layoutId);
       // Seed layouts are the non-deletable starter set (reset instead).
-      if (existing.seedId) throw validationError("Seed layouts can't be deleted — reset it instead");
+      if (existing.seedId) throw validationError("Seed layouts can't be deleted. Reset it instead");
 
       await db.delete(schema.cadWorkspaceLayouts).where(eq(schema.cadWorkspaceLayouts.id, existing.id));
       return { ok: true };

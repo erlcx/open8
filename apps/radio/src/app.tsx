@@ -10,7 +10,7 @@ import { queryClient } from "./lib/query-client";
 import { RadioLayout } from "./features/workspace/radio-layout";
 
 const TAGLINE =
-  "Talk your ops in real time — voice channels wired to the same ranks, departments, and permissions you manage in the CMS, with callsign identity from the CAD.";
+  "Voice channels for your ER:LC community, by department and callsign.";
 
 /** Any URL that doesn't resolve — previously a blank white page. */
 function NotFoundPage() {

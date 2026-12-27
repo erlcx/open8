@@ -283,7 +283,7 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
 
       await publishDispatchSnapshot();
       notifyCadEvent(access.community, "calls", {
-        title: `Call #${call.callNumber} — ${call.type}`,
+        title: `Call #${call.callNumber}: ${call.type}`,
         description:
           `${call.description}` +
           (call.location ? `\nLocation: ${call.location}${call.postal ? ` (${call.postal})` : ""}` : "") +

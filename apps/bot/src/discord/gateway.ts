@@ -540,7 +540,7 @@ async function syncReply(interaction: CommandLike, guildId: string, target: User
     const resolved = await api.resolveSyncTarget(guildId, interaction.user.id, target.id);
     const results = await reconcileMember(resolved.membershipId);
     await interaction.editReply({
-      content: `**${resolved.memberName}** — ${summarizeSync(results)}`
+      content: `**${resolved.memberName}**: ${summarizeSync(results)}`
     });
     return;
   }
@@ -587,7 +587,7 @@ async function whoisReply(interaction: CommandLike, guildId: string, targetId: s
       name: "Departments",
       value: profile.departments
         .map((department) =>
-          department.rank ? `${department.name} — ${department.rank}` : department.name
+          department.rank ? `${department.name}: ${department.rank}` : department.name
         )
         .join("\n")
         .slice(0, 1024)
@@ -650,13 +650,13 @@ async function handleApply(interaction: ChatInputCommandInteraction) {
 
   const lines = result.forms.map((form) => {
     const scope = form.department ?? "Community";
-    return `**[${form.title}](${form.url})** — ${scope}`;
+    return `**[${form.title}](${form.url})**: ${scope}`;
   });
   await interaction.editReply({
     embeds: [
       new EmbedBuilder()
         .setColor(EMBED_COLOR)
-        .setTitle(`Open applications — ${result.communityName}`)
+        .setTitle(`Open applications: ${result.communityName}`)
         .setDescription(lines.join("\n").slice(0, 4000))
     ]
   });
@@ -786,7 +786,7 @@ async function handleDuty(interaction: ChatInputCommandInteraction) {
     const unitName = result.callsign ? `**${result.callsign}**` : "your unit";
     const where = result.departmentName ? ` with **${result.departmentName}**` : "";
     await interaction.editReply({
-      content: `You're on duty${where} as ${unitName} — status **${result.statusName}**.`
+      content: `You're on duty${where} as ${unitName}. Status: **${result.statusName}**.`
     });
     return;
   }
@@ -824,14 +824,14 @@ async function handleUnits(interaction: ChatInputCommandInteraction) {
     const name = unit.callsign ? `**${unit.callsign}** ${unit.memberName}` : `**${unit.memberName}**`;
     const dept = unit.departmentName ? ` · ${unit.departmentName}` : "";
     const call = unit.assignedCallNumber ? ` · call #${unit.assignedCallNumber}` : "";
-    return `${name}${dept} — ${unit.statusName}${call}`;
+    return `${name}${dept}: ${unit.statusName}${call}`;
   });
 
   await interaction.editReply({
     embeds: [
       new EmbedBuilder()
         .setColor(EMBED_COLOR)
-        .setTitle(`Active units — ${board.communityName}`)
+        .setTitle(`Active units: ${board.communityName}`)
         .setDescription(lines.join("\n").slice(0, 4000))
         .setFooter({ text: `${board.units.length} unit${board.units.length === 1 ? "" : "s"}` })
     ]
@@ -868,7 +868,7 @@ async function handleQuickCreateCommand(
   });
 
   const title = schema.characterName
-    ? `${QC_TITLES[kind]} — ${schema.characterName}`.slice(0, 45)
+    ? `${QC_TITLES[kind]}: ${schema.characterName}`.slice(0, 45)
     : QC_TITLES[kind];
   const modal = new ModalBuilder()
     // open8:qc:<kind>:<characterId|->:<omitted-field-count>
@@ -950,7 +950,7 @@ async function handleQuickCreateSubmit(interaction: ModalSubmitInteraction) {
       ? `\n${omitted} more field${omitted === 1 ? "" : "s"} can be filled in Open8.`
       : "";
   await interaction.editReply({
-    content: `Created **${result.label}** — ${result.url}${extra}`
+    content: `Created **${result.label}**: ${result.url}${extra}`
   });
 }
 

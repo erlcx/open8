@@ -91,7 +91,7 @@ export function ImageUpload({
       const blob = await response.blob();
       setCropping(new File([blob], "image", { type: blob.type || "image/png" }));
     } catch {
-      setError("Couldn't load the current image to crop — upload it again to re-crop.");
+      setError("Couldn't load the current image to crop. Upload it again.");
     } finally {
       setBusy(false);
     }

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Check, ImageIcon, ImagePlus, Sparkles, Upload, X } from "lucide-react";
+import { Check, ImageIcon, ImagePlus, Shield, Upload, X } from "lucide-react";
 
 import { cn, withImageSize } from "../lib/utils";
 import { Button } from "./button";
@@ -257,8 +257,8 @@ function PickerDialog({
             Your images
           </TabsTrigger>
           <TabsTrigger value="defaults">
-            <Sparkles aria-hidden className="size-4" />
-            Defaults
+            <Shield aria-hidden className="size-4" />
+            Badges and insignia
           </TabsTrigger>
         </TabsList>
 

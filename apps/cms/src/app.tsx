@@ -63,7 +63,7 @@ function NotFoundPage() {
 }
 
 const TAGLINE =
-  "Run your whole ER:LC community — members, departments, ranks, and records, with the Discord and CAD integrations that keep everything in sync.";
+  "Members, departments, ranks and records for your ER:LC community.";
 
 /** Names the browser tab. Pages about one thing name it themselves, once they've loaded it. */
 function Page({ title, children }: { title: string; children: ReactNode }) {

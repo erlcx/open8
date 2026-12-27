@@ -57,7 +57,7 @@ export function DepartmentPlate({
 
 const crestSizes = {
   sm: "size-5 rounded-sm text-[9px]",
-  md: "size-8 rounded text-[11px]",
+  md: "size-8 rounded text-[10px]",
   lg: "size-14 rounded-lg text-base"
 };
 

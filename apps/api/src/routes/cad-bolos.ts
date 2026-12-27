@@ -115,7 +115,7 @@ export async function registerCadBoloRoutes(app: FastifyInstance) {
 
       const [withSubject] = await selectBolos(eq(schema.cadBolos.id, created.id));
       notifyCadEvent(access.community, "bolos", {
-        title: `BOLO — ${created.title}`,
+        title: `BOLO: ${created.title}`,
         description:
           `${created.type === "person" ? "Person" : "Vehicle"} BOLO issued.` +
           (created.description ? `\n${created.description}` : "") +
@@ -189,7 +189,7 @@ export async function registerCadBoloRoutes(app: FastifyInstance) {
 
       const [updated] = await selectBolos(eq(schema.cadBolos.id, current.id));
       notifyCadEvent(access.community, "bolos", {
-        title: `BOLO cleared — ${current.title}`,
+        title: `BOLO cleared: ${current.title}`,
         description: `${current.type === "person" ? "Person" : "Vehicle"} BOLO deactivated.`,
         color: 0x57f287
       });
