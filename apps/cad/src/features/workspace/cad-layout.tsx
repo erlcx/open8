@@ -19,8 +19,8 @@ export function CadLayout() {
   const access = query.data?.cad;
 
   // Granted: the workspace shell renders its own (full) Top Bar and stays mounted
-  // through failed refetches, unless one says the CAD was turned off.
-  if (access?.canAccess && !isProductOff(query.error)) {
+  // through failed refetches, unless one says the member can't be here anymore.
+  if (access?.canAccess && !isRefusal(query.error)) {
     return <Workspace access={access} dispatch={query.data?.dispatch ?? null} />;
   }
 
@@ -49,6 +49,10 @@ export function CadLayout() {
       </main>
     </div>
   );
+}
+
+function isRefusal(error: unknown): boolean {
+  return error instanceof ApiError && ["unauthorized", "forbidden", "not_found"].includes(error.code);
 }
 
 /** Joining, applying and first-time setup all live in the CMS. */

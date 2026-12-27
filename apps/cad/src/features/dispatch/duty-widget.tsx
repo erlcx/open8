@@ -17,6 +17,7 @@ import { errorMessage } from "@open8/api-client";
 import { useUnitStatuses } from "../../lib/cad-options";
 import { invalidateDispatch, unitsQuery } from "../../lib/query";
 import { useWorkspace } from "../workspace/workspace-context";
+import { openCallDetail } from "./calls-surface";
 import { GoOnDutyDialog } from "./go-on-duty-dialog";
 import { UnitStatusBadge } from "./shared";
 
@@ -32,7 +33,7 @@ export function DutyWidget({ access }: { access: CadAccess }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { settable } = useUnitStatuses();
-  const { openSurface, canOpenSurface } = useWorkspace();
+  const ws = useWorkspace();
   const [onDutyOpen, setOnDutyOpen] = useState(false);
 
   // Mirrors the API's unit-manager gate: fire/EMS operators run units too.
@@ -63,8 +64,8 @@ export function DutyWidget({ access }: { access: CadAccess }) {
 
   if (!canManageUnits) return null;
 
-  // Jump to my call in the shared calls surface (it serves dispatch + fire/EMS).
-  const canOpenCalls = canOpenSurface("dispatch-calls");
+  // Whoever may see the board may open their own call from here.
+  const canOpenCalls = ws.canOpenSurface("dispatch-calls");
 
   if (!myUnit) {
     return (
@@ -97,7 +98,9 @@ export function DutyWidget({ access }: { access: CadAccess }) {
           {myUnit.memberName} · {myUnit.departmentName ?? "No department"}
         </DropdownMenuLabel>
         {myUnit.assignedCallId && myUnit.assignedCallNumber !== null && canOpenCalls ? (
-          <DropdownMenuItem onSelect={() => openSurface("dispatch-calls", myUnit.assignedCallId!)}>
+          <DropdownMenuItem
+            onSelect={() => openCallDetail(ws, access, myUnit.assignedCallId!, myUnit.assignedCallNumber)}
+          >
             <PhoneCall aria-hidden className="size-4" />
             Open call #{myUnit.assignedCallNumber}
           </DropdownMenuItem>

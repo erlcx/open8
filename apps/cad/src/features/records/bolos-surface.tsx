@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ban, Car, Contact, Pencil, Plus, Search, Siren } from "lucide-react";
 import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
   Badge,
   Button,
   DescriptionItem,
@@ -24,6 +27,7 @@ import type { BoloType } from "@open8/types";
 import { api, type Bolo, type CadAccess } from "../../lib/api";
 import type { SurfaceProps } from "../../lib/surfaces";
 import { errorMessage } from "@open8/api-client";
+import { invalidateBolos } from "../../lib/query";
 import { useDebounced } from "../../lib/use-debounced";
 import { ActivityFeed } from "../workspace/activity-feed";
 import { PanelHeaderSlot } from "../workspace/panel-header-slot";
@@ -86,6 +90,28 @@ export function openBolo(ws: Workspace, access: CadAccess, boloId: string, title
       />
     )
   });
+}
+
+/** The active BOLOs that touch a record, at the top of it: nobody should miss one. */
+export function BoloAlerts({ bolos }: { bolos: Bolo[] }) {
+  const ws = useWorkspace();
+  return bolos.map((bolo) => (
+    <Alert key={bolo.id} variant="destructive" icon={<Siren aria-hidden />}>
+      <AlertTitle>
+        <button
+          type="button"
+          onClick={() => openBolo(ws, ws.access, bolo.id, bolo.title)}
+          className="text-left text-destructive underline-offset-2 hover:underline"
+        >
+          Active BOLO · {subjectLabel(bolo)}
+        </button>
+      </AlertTitle>
+      <AlertDescription>
+        {[bolo.title, bolo.reason].filter(Boolean).join(" · ")}
+        {bolo.description ? <p className="whitespace-pre-wrap">{bolo.description}</p> : null}
+      </AlertDescription>
+    </Alert>
+  ));
 }
 
 export function BolosSurface({ access }: SurfaceProps) {
@@ -279,16 +305,10 @@ function BoloDetail({
     queryFn: () => api.getBolo(boloId)
   });
 
-  const invalidate = () => {
-    void queryClient.invalidateQueries({ queryKey: ["cad", "bolo", boloId] });
-    void queryClient.invalidateQueries({ queryKey: ["cad", "bolos"] });
-    void queryClient.invalidateQueries({ queryKey: ["cad", "activity"] });
-  };
-
   const deactivate = useMutation({
     mutationFn: () => api.deactivateBolo(boloId),
     onSuccess: () => {
-      invalidate();
+      invalidateBolos(queryClient);
       toast({ title: "BOLO deactivated", variant: "success" });
     },
     onError: (error) => toast({ title: errorMessage(error), variant: "destructive" })
@@ -314,10 +334,7 @@ function BoloDetail({
                   render: (ctl) => (
                     <BoloForm
                       bolo={bolo}
-                      onSaved={() => {
-                        ctl.close();
-                        invalidate();
-                      }}
+                      onSaved={ctl.close}
                       onCancel={ctl.close}
                     />
                   )

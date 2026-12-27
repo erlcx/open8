@@ -11,6 +11,7 @@ import { invalidateDispatch, unitsQuery } from "../../lib/query";
 import { useLiveState } from "../workspace/live-state";
 import { useWorkspace } from "../workspace/workspace-context";
 import { CallForm } from "./call-form-dialog";
+import { canOperateBoard, openCallDetail } from "./calls-surface";
 import { GoOnDutyDialog } from "./go-on-duty-dialog";
 import { Elapsed, UnitStatusBadge } from "./shared";
 
@@ -25,7 +26,8 @@ export function MyUnitSurface({ access }: SurfaceProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { settable } = useUnitStatuses();
-  const { openSurface, canOpenSurface, openFloat } = useWorkspace();
+  const ws = useWorkspace();
+  const { canOpenSurface, openFloat } = ws;
   const { state, status: liveStatus } = useLiveState();
   const [onDutyOpen, setOnDutyOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -43,9 +45,7 @@ export function MyUnitSurface({ access }: SurfaceProps) {
         <CallForm
           onSaved={(call) => {
             ctl.close();
-            // A self-dispatch-only responder can't see the calls board; opening
-            // it would write an invisible tile into their layout instead.
-            if (canOpenCalls) openSurface("dispatch-calls", call.id);
+            if (canOpenCalls) openCallDetail(ws, access, call.id, call.callNumber);
           }}
           onCancel={ctl.close}
         />
@@ -57,9 +57,7 @@ export function MyUnitSurface({ access }: SurfaceProps) {
   const myUnit = units.data?.find((unit) => unit.membershipId === access.membershipId) ?? null;
   const canGoOnDuty = access.capabilities.canManageUnits || access.capabilities.canManageFireEms;
   const canSelfDispatch =
-    access.capabilities.canSelfDispatch ||
-    access.capabilities.canManageCalls ||
-    access.capabilities.canDispatch;
+    access.capabilities.canSelfDispatch || canOperateBoard(access);
 
   const setStatus = useMutation({
     mutationFn: (next: string) => api.setUnitStatus(myUnit!.id, { status: next }),
@@ -179,7 +177,7 @@ export function MyUnitSurface({ access }: SurfaceProps) {
           canOpenCalls ? (
             <button
               type="button"
-              onClick={() => openSurface("dispatch-calls", myUnit.assignedCallId!)}
+              onClick={() => openCallDetail(ws, access, myUnit.assignedCallId!, myUnit.assignedCallNumber)}
               className="font-medium text-primary underline-offset-2 hover:underline"
             >
               On call #{myUnit.assignedCallNumber}

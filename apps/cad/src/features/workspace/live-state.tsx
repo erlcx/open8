@@ -12,7 +12,7 @@ import { api, liveStreamUrl, type LiveServerState } from "../../lib/api";
  * - `live` — receiving fresh updates with the game server online.
  * - `offline` — data is flowing but the game server reports itself offline.
  * - `stale` — we had game data and it stopped updating recently.
- * - `disconnected` — the SSE stream dropped (the browser is reconnecting).
+ * - `disconnected` — the SSE stream dropped (it is reconnecting).
  */
 export type LiveStatus = "connecting" | "no-data" | "live" | "offline" | "stale" | "disconnected";
 
@@ -32,6 +32,9 @@ const LiveStateContext = createContext<LiveState | null>(null);
 const STALE_AFTER_MS = 60_000;
 /** Re-evaluate staleness on this cadence (no event re-renders between updates). */
 const TICK_MS = 10_000;
+/** Wait before reopening a stream the browser gave up on, doubling up to the maximum. */
+const RETRY_MS = 2_000;
+const RETRY_MAX_MS = 60_000;
 
 /**
  * Subscribes the workspace **once** to the live transport
@@ -74,24 +77,44 @@ export function LiveStateProvider({ children }: { children: ReactNode }) {
     lastUpdatedAt.current = null;
     hadData.current = false;
 
-    const source = new EventSource(liveStreamUrl(), { withCredentials: true });
+    let source: EventSource;
+    let retry: number | undefined;
+    let retryMs = RETRY_MS;
 
-    source.onopen = () => setConnection("open");
-    source.onmessage = (event) => {
-      setConnection("open");
-      lastUpdatedAt.current = Date.now();
-      try {
-        const parsed = JSON.parse(event.data) as LiveServerState | null;
-        setState(parsed);
-        if (parsed) hadData.current = true;
-      } catch {
-        // Heartbeats are comment lines (": ping"), never onmessage; ignore any
-        // malformed payload rather than tearing down the stream.
-      }
+    const connect = () => {
+      source = new EventSource(liveStreamUrl(), { withCredentials: true });
+      source.onopen = () => {
+        retryMs = RETRY_MS;
+        setConnection("open");
+      };
+      source.onmessage = (event) => {
+        setConnection("open");
+        lastUpdatedAt.current = Date.now();
+        try {
+          const parsed = JSON.parse(event.data) as LiveServerState | null;
+          setState(parsed);
+          if (parsed) hadData.current = true;
+        } catch {
+          // Heartbeats are comment lines (": ping"), never onmessage; ignore any
+          // malformed payload rather than tearing down the stream.
+        }
+      };
+      source.onerror = () => {
+        setConnection("error");
+        // The browser reconnects after a dropped connection, but one error response
+        // (a restarting service, say) makes it stop for good.
+        if (source.readyState === EventSource.CLOSED) {
+          retry = window.setTimeout(connect, retryMs);
+          retryMs = Math.min(retryMs * 2, RETRY_MAX_MS);
+        }
+      };
     };
-    source.onerror = () => setConnection("error");
+    connect();
 
-    return () => source.close();
+    return () => {
+      window.clearTimeout(retry);
+      source.close();
+    };
   }, []);
 
   useEffect(() => {

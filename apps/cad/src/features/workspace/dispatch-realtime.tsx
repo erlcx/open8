@@ -17,7 +17,7 @@ interface DispatchRealtimeProviderProps {
  * Honest connection state for the authoritative CAD websocket:
  * - `connecting` — opening the socket (or reopening after a drop).
  * - `open` — receiving dispatch snapshots.
- * - `disconnected` — the socket dropped; we're retrying every {@link RECONNECT_MS}.
+ * - `disconnected` — the socket dropped; we're retrying, less and less often.
  *
  * The board queries are push-fed with `staleTime: Infinity`, so a dropped socket
  * freezes calls and units. That has to be visible rather than hidden behind the
@@ -33,6 +33,9 @@ export function useDispatchLink(): DispatchLinkStatus {
 }
 
 const RECONNECT_MS = 2_000;
+const RECONNECT_MAX_MS = 30_000;
+/** The server's close code for someone who may not (or no longer) use the CAD. */
+const ACCESS_REFUSED = 1008;
 
 export function DispatchRealtimeProvider({
   initial,
@@ -55,6 +58,7 @@ export function DispatchRealtimeProvider({
     let stopped = false;
     let socket: WebSocket | null = null;
     let reconnect: number | null = null;
+    let reconnectMs = RECONNECT_MS;
 
     hadConnection.current = false;
     setStatus("connecting");
@@ -80,11 +84,11 @@ export function DispatchRealtimeProvider({
         if (!message) {
           return;
         }
+        // Not on open: a refused socket opens before the server closes it.
+        reconnectMs = RECONNECT_MS;
 
         if (message.type === "access.changed") {
-          void queryClient.invalidateQueries({ queryKey: ["cad", "community"] });
-          void queryClient.invalidateQueries({ queryKey: ["cad", "access"] });
-          void queryClient.invalidateQueries({ queryKey: ["cad", "bootstrap"] });
+          recheckAccess(queryClient);
           return;
         }
 
@@ -92,12 +96,18 @@ export function DispatchRealtimeProvider({
         void queryClient.invalidateQueries({ queryKey: ["cad", "call"] });
       };
 
-      socket.onclose = () => {
+      socket.onclose = (event) => {
         if (stopped) {
           return;
         }
         setStatus("disconnected");
-        reconnect = window.setTimeout(connect, RECONNECT_MS);
+        if (event.code === ACCESS_REFUSED) {
+          recheckAccess(queryClient);
+          // Covers an expired session, which sends the member to the login page.
+          void queryClient.invalidateQueries({ queryKey: ["auth", "session"] });
+        }
+        reconnect = window.setTimeout(connect, reconnectMs);
+        reconnectMs = Math.min(reconnectMs * 2, RECONNECT_MAX_MS);
       };
     };
 
@@ -113,6 +123,13 @@ export function DispatchRealtimeProvider({
   }, [queryClient]);
 
   return <DispatchLinkContext.Provider value={status}>{children}</DispatchLinkContext.Provider>;
+}
+
+/** Ask again what this member may see; the layout swaps the workspace out if it's gone. */
+function recheckAccess(queryClient: QueryClient) {
+  for (const key of ["community", "access", "bootstrap"]) {
+    void queryClient.invalidateQueries({ queryKey: ["cad", key] });
+  }
 }
 
 function parseRealtimeEvent(value: unknown): CadRealtimeEvent | null {

@@ -14,20 +14,19 @@ import { useWorkspace, type FloatWindow } from "./workspace-context";
 /**
  * The floating-window layer — the CAD's popup model. Docked table widgets never
  * swap their own content; instead they open detail/create/edit content here as
- * draggable, minimizable windows (like a real MDT). Only the *open* floats render
- * here as absolute overlays; every float (open or minimized) is also listed in the
+ * draggable, minimizable windows (like a real MDT). Minimized floats stay mounted but
+ * hidden, so a half-filled form keeps its text; every float (open or minimized) is also listed in the
  * always-visible {@link FloatDock} taskbar at the bottom of the shell.
  */
 export function FloatLayer() {
   const { floats, closeFloat, minimizeFloat, focusFloat, moveFloat, resizeFloat } = useWorkspace();
-  const open = floats.filter((float) => !float.minimized);
   // The frontmost float (most recently focused) — only it needs to sit at the top
   // of the float band; the rest stay just under it. See FloatView for the band.
-  const topZ = open.reduce((max, float) => Math.max(max, float.z), -Infinity);
+  const topZ = floats.reduce((max, float) => (float.minimized ? max : Math.max(max, float.z)), -Infinity);
 
   return (
     <>
-      {open.map((float) => (
+      {floats.map((float) => (
         <FloatView
           key={float.id}
           float={float}
@@ -233,6 +232,7 @@ function FloatView({
     <div
       ref={ref}
       className="pointer-events-auto absolute"
+      hidden={float.minimized}
       // Floats live in a band BELOW the portaled overlay layer (dropdowns/selects/
       // menus render at z-50): otherwise a menu opened inside a float paints behind
       // it. The frontmost float gets the top of the band; the rest sit just under.

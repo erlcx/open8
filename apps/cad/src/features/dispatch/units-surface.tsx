@@ -38,6 +38,7 @@ import type { SurfaceProps } from "../../lib/surfaces";
 import { errorMessage } from "@open8/api-client";
 import { optionEdge, useUnitStatuses, type OptionList } from "../../lib/cad-options";
 import { invalidateDispatch, openCallsQuery, unitsQuery } from "../../lib/query";
+import { openCallDetail } from "./calls-surface";
 import { useDebounced } from "../../lib/use-debounced";
 import { useLiveState } from "../workspace/live-state";
 import { PanelHeaderSlot } from "../workspace/panel-header-slot";
@@ -286,7 +287,7 @@ export function UnitsSurface({ access }: SurfaceProps) {
                   access={access}
                   myMembershipId={access.membershipId}
                   openCalls={calls.data ?? []}
-                  onOpenCall={canOpenCalls ? (callId) => ws.openSurface("dispatch-calls", callId) : undefined}
+                  onOpenCall={canOpenCalls ? (callId) => openCallDetail(ws, access, callId) : undefined}
                   onOffDuty={requestOffDuty}
                   offDutyPendingId={offDuty.isPending ? (offDuty.variables as string) : null}
                   onHistory={setHistoryUnit}

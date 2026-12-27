@@ -20,6 +20,7 @@ import type { BoloType } from "@open8/types";
 
 import { api, type Bolo, type CivilianSummary, type VehicleSummary } from "../../lib/api";
 import { errorMessage } from "@open8/api-client";
+import { invalidateBolos } from "../../lib/query";
 import { CharacterPicker, VehiclePicker } from "./pickers";
 
 /** Format a date for a `datetime-local` input (local time, minute precision). */
@@ -74,11 +75,7 @@ export function BoloForm({
       });
     },
     onSuccess: (saved) => {
-      void queryClient.invalidateQueries({ queryKey: ["cad", "bolos"] });
-      void queryClient.invalidateQueries({ queryKey: ["cad", "activity"] });
-      if (isEdit) {
-        queryClient.invalidateQueries({ queryKey: ["cad", "bolo", saved.id] });
-      }
+      invalidateBolos(queryClient);
       toast({ title: isEdit ? "BOLO updated" : "BOLO created", variant: "success" });
       onSaved(saved);
     }

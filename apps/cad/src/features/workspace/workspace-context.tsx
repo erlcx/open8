@@ -134,7 +134,8 @@ function readActiveId(mode: CadLayoutMode): string | null {
   }
 }
 
-function readMode(): CadLayoutMode {
+function readMode(access: CadAccess): CadLayoutMode {
+  if (!canUseDispatch(access)) return "cad";
   try {
     return localStorage.getItem(MODE_STORAGE_KEY) === "dispatch" ? "dispatch" : "cad";
   } catch {
@@ -236,9 +237,9 @@ export function WorkspaceProvider({
   });
   const allLayouts = layoutsQuery.data ?? [];
 
-  const [mode, setModeState] = useState<CadLayoutMode>(() => readMode());
+  const [mode, setModeState] = useState<CadLayoutMode>(() => readMode(access));
   const [activeLayoutId, setActiveLayoutId] = useState<string | null>(() =>
-    readActiveId(readMode())
+    readActiveId(readMode(access))
   );
   const [editMode, setEditMode] = useState(false);
 
@@ -304,21 +305,6 @@ export function WorkspaceProvider({
 
   const resizeFloat = useCallback((id: string, w: number, h: number) => {
     setFloats((prev) => prev.map((float) => (float.id === id ? { ...float, w, h } : float)));
-  }, []);
-
-  // Re-scope transient state when the community changes (provider is keyed by it).
-  useEffect(() => {
-    const nextMode = readMode();
-    setModeState(nextMode);
-    setActiveLayoutId(readActiveId(nextMode));
-    setDensityState(readDensity());
-    setEditMode(false);
-    setMaximized(null);
-    setSearch("");
-    setTargets({});
-    // Floats hold ids from the community we're leaving — a record float left open
-    // across a switch would point at a record this community doesn't have.
-    setFloats([]);
   }, []);
 
   // Resolve the active layout, falling back to the first available.

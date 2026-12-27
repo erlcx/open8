@@ -11,6 +11,7 @@ import { PanelEmpty } from "../workspace/section";
 import { useWorkspace } from "../workspace/workspace-context";
 import { BoardCell, BoardHead, BoardHeader, BoardTable } from "./board-table";
 import { CallForm } from "./call-form-dialog";
+import { canOperateBoard } from "./calls-surface";
 import { Elapsed } from "./shared";
 
 type Workspace = ReturnType<typeof useWorkspace>;
@@ -102,7 +103,7 @@ function openConvert(
 export function IncomingCallsSurface({ access }: SurfaceProps) {
   const ws = useWorkspace();
   const { state, status } = useLiveState();
-  const canManage = access.capabilities.canManageCalls || access.capabilities.canDispatch;
+  const canManage = canOperateBoard(access);
 
   const calls = useQuery({ ...openCallsQuery(), enabled: canManage });
   const convertedRefs = new Set(

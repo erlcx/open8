@@ -37,6 +37,7 @@ import { api, type IncidentDetail } from "../../lib/api";
 import type { SurfaceProps } from "../../lib/surfaces";
 import { errorMessage } from "@open8/api-client";
 import { useIncidentTypes } from "../../lib/cad-options";
+import { openCallDetail } from "../dispatch/calls-surface";
 import { openCivilian } from "../records/civilians-surface";
 import { PanelHeaderSlot } from "../workspace/panel-header-slot";
 import { PanelEmpty, SectionEmpty, SectionHeading } from "../workspace/section";
@@ -270,7 +271,7 @@ function IncidentDetailView({
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const ws = useWorkspace();
-  const { openFloat, openSurface, canOpenSurface } = ws;
+  const { openFloat, canOpenSurface } = ws;
   const { confirm, confirmDialog } = useConfirm();
 
   const detail = useQuery({
@@ -408,7 +409,7 @@ function IncidentDetailView({
                   {canOpenCalls ? (
                     <button
                       type="button"
-                      onClick={() => openSurface("dispatch-calls", detail.data.call!.id)}
+                      onClick={() => openCallDetail(ws, ws.access, detail.data.call!.id, detail.data.call!.callNumber)}
                       className="font-medium text-primary underline-offset-2 hover:underline"
                     >
                       call #{detail.data.call.callNumber}

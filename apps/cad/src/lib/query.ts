@@ -60,6 +60,13 @@ export function invalidateActivity(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: cadKeys.activity() });
 }
 
+/** BOLO lists and details, and the records and search results that point at them. */
+export function invalidateBolos(queryClient: QueryClient): void {
+  for (const key of ["bolo", "bolos", "civilian", "vehicle", "search", "activity"]) {
+    void queryClient.invalidateQueries({ queryKey: ["cad", key] });
+  }
+}
+
 /**
  * Everything a unit or call mutation can move: the units board, the call lists,
  * and the audit trail those actions write. The websocket normally pushes the new

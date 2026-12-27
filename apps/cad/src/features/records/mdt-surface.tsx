@@ -27,6 +27,8 @@ interface ResultItem {
   onOpen?: () => void;
 }
 
+const BOLO_BADGE = { label: "BOLO", variant: "destructive" } as const;
+
 interface ResultGroup {
   title: string;
   icon: ReactNode;
@@ -84,14 +86,14 @@ export function MdtSurface({ access }: SurfaceProps) {
     () => groups.flatMap((group) => group.items.filter((item) => item.onOpen)),
     [groups]
   );
-  const [activeKey, setActiveKey] = useState<string | null>(null);
-  const activeIndex = openable.findIndex((item) => item.key === activeKey);
+  const [pickedKey, setPickedKey] = useState<string | null>(null);
+  // Defaults to the first result so Enter always does the obvious thing.
+  const activeIndex = Math.max(0, openable.findIndex((item) => item.key === pickedKey));
+  const activeKey = openable[activeIndex]?.key ?? null;
 
-  // A new query invalidates the highlight; default to the first result so Enter
-  // always does the obvious thing.
-  useEffect(() => {
-    setActiveKey(openable[0]?.key ?? null);
-  }, [openable]);
+  // New results start from the top. Live updates rebuild the rows too, but must not
+  // move the highlight under the operator.
+  useEffect(() => setPickedKey(null), [results.data]);
 
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -107,13 +109,12 @@ export function MdtSurface({ access }: SurfaceProps) {
       event.preventDefault();
       const step = event.key === "ArrowDown" ? 1 : -1;
       const next = (activeIndex + step + openable.length) % openable.length;
-      setActiveKey(openable[next].key);
+      setPickedKey(openable[next].key);
       return;
     }
     if (event.key === "Enter") {
       event.preventDefault();
-      const item = activeIndex >= 0 ? openable[activeIndex] : openable[0];
-      item?.onOpen?.();
+      openable[activeIndex].onOpen?.();
     }
   };
 
@@ -206,12 +207,28 @@ function buildGroups(
 
   const groups: ResultGroup[] = [
     {
+      title: "BOLOs",
+      icon: <Siren aria-hidden className="size-4" />,
+      items: data.bolos.map((row) => ({
+        key: `bolo:${row.id}`,
+        primary: row.title,
+        // Search only surfaces live BOLOs, so the useful second line is the subject
+        // plus how long this one has left before it lapses on its own.
+        secondary: [row.type === "person" ? row.characterName : row.vehiclePlate, boloExpiry(row.expiresAt)]
+          .filter(Boolean)
+          .join(" · "),
+        badge: BOLO_BADGE,
+        onOpen: () => open.openBolo(row.id, row.title)
+      }))
+    },
+    {
       title: "Civilians",
       icon: <Contact aria-hidden className="size-4" />,
       items: data.characters.map((row) => ({
         key: `civ:${row.id}`,
         primary: row.displayName,
         secondary: row.ownerName,
+        badge: row.hasBolo ? BOLO_BADGE : null,
         // The civilians panel shows this person's ID photo; the MDT dropped it.
         imageUrl: row.idPhotoUrl,
         onOpen: () => open.openCivilian(row.id, row.displayName)
@@ -225,6 +242,7 @@ function buildGroups(
         primary: row.plate,
         primaryMono: true,
         secondary: row.characterName,
+        badge: row.hasBolo ? BOLO_BADGE : null,
         onOpen: () => open.openVehicle(row.id, row.plate)
       }))
     },
@@ -258,20 +276,6 @@ function buildGroups(
         primary: row.characterName,
         secondary: new Date(row.occurredAt).toLocaleDateString(),
         onOpen: () => open.openRecord("arrest", row.id, row.characterName)
-      }))
-    },
-    {
-      title: "BOLOs",
-      icon: <Siren aria-hidden className="size-4" />,
-      items: data.bolos.map((row) => ({
-        key: `bolo:${row.id}`,
-        primary: row.title,
-        // Search only surfaces live BOLOs, so the useful second line is the subject
-        // plus how long this one has left before it lapses on its own.
-        secondary: [row.type === "person" ? row.characterName : row.vehiclePlate, boloExpiry(row.expiresAt)]
-          .filter(Boolean)
-          .join(" · "),
-        onOpen: () => open.openBolo(row.id, row.title)
       }))
     },
     {

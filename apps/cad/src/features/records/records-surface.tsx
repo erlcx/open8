@@ -368,6 +368,7 @@ function RecordDetail({
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ["cad", "record", config.recordType, recordId] });
     void queryClient.invalidateQueries({ queryKey: ["cad", "records", config.recordType] });
+    void queryClient.invalidateQueries({ queryKey: ["cad", "civilian"] });
     void queryClient.invalidateQueries({ queryKey: ["cad", "activity"] });
   };
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
@@ -61,7 +61,7 @@ import { useLiveState } from "../workspace/live-state";
 import { PanelHeaderSlot } from "../workspace/panel-header-slot";
 import { PanelEmpty, SectionEmpty, SectionHeading } from "../workspace/section";
 import { useConfirm } from "../workspace/use-confirm";
-import { useSurfaceTarget, useWorkspace } from "../workspace/workspace-context";
+import { useWorkspace } from "../workspace/workspace-context";
 import { BoardCell, BoardHead, BoardHeader, BoardTable } from "./board-table";
 import { CallForm } from "./call-form-dialog";
 import {
@@ -78,11 +78,15 @@ type Workspace = ReturnType<typeof useWorkspace>;
 /** The board's status scope: the live open board, or one archived status. */
 type StatusFilter = "open" | CallStatus;
 
+/** Whether the member runs the board: assigning, closing and cancelling calls. */
+export function canOperateBoard({ capabilities }: CadAccess): boolean {
+  return capabilities.canManageCalls || capabilities.canDispatch || capabilities.canManageFireEms;
+}
+
 /** Open a call's detail as a floating window (the popup model). */
 export function openCallDetail(
   ws: Workspace,
   access: CadAccess,
-  canManage: boolean,
   callId: string,
   callNumber?: number | null
 ) {
@@ -96,7 +100,7 @@ export function openCallDetail(
       <CallDetail
         access={access}
         callId={callId}
-        canManage={canManage}
+        canManage={canOperateBoard(access)}
         onClose={ctl.close}
       />
     )
@@ -130,28 +134,9 @@ export function openNewCall(ws: Workspace, canAssignUnits = false) {
  * content. Board operators (`cad.calls.manage`/`cad.dispatch`) manage calls; a
  * responder (`cad.units.manage`) reads the board and self-attaches.
  */
-export function CallsSurface({ access, surfaceKey }: SurfaceProps) {
-  const ws = useWorkspace();
-  const canManage =
-    access.capabilities.canManageCalls ||
-    access.capabilities.canDispatch ||
-    access.capabilities.canManageFireEms;
+export function CallsSurface({ access }: SurfaceProps) {
+  const canManage = canOperateBoard(access);
   const canCreate = canManage || access.capabilities.canSelfDispatch;
-
-  // The open board is always in cache (the websocket writes it), so a call
-  // launched from another panel can be titled with its number rather than "Call".
-  const open = useQuery(openCallsQuery());
-
-  // Launched from another panel (a unit row's call link, the duty widget):
-  // open the target call as a float.
-  const [target, clearTarget] = useSurfaceTarget(surfaceKey);
-  useEffect(() => {
-    if (target) {
-      const known = open.data?.find((call) => call.id === target) ?? null;
-      openCallDetail(ws, access, canManage, target, known?.callNumber);
-      clearTarget();
-    }
-  }, [target, clearTarget, ws, access, canManage, open.data]);
 
   return <CallsList access={access} canManage={canManage} canCreate={canCreate} />;
 }
@@ -298,7 +283,7 @@ function CallsList({
                   key={call.id}
                   call={call}
                   canManage={canManage}
-                  onSelect={() => openCallDetail(ws, access, canManage, call.id, call.callNumber)}
+                  onSelect={() => openCallDetail(ws, access, call.id, call.callNumber)}
                   onShowMap={
                     canShowMap && plottable.has(call.id)
                       ? () => ws.openSurface("dispatch-map", call.id)
@@ -437,6 +422,7 @@ function CallDetail({
   const { confirm, confirmDialog } = useConfirm();
   const [summary, setSummary] = useState("");
   const canSelfServe = access.capabilities.canManageUnits || access.capabilities.canManageFireEms;
+  const canEdit = access.capabilities.canManageCalls || access.capabilities.canManageFireEms;
 
   const detail = useQuery({
     queryKey: cadKeys.call(callId),
@@ -506,7 +492,7 @@ function CallDetail({
 
   return (
     <div className="flex h-full flex-col">
-      {canManage && call && isOpen ? (
+      {canManage && call && isOpen && (canEdit || call.status === "assigned") ? (
         <div className="flex items-center gap-2 border-b border-border p-2">
           {call.status === "assigned" ? (
             <Button variant="outline" size="xs" onClick={() => markActive.mutate()} loading={markActive.isPending}>
@@ -514,10 +500,12 @@ function CallDetail({
               Mark active
             </Button>
           ) : null}
-          <Button variant="outline" size="xs" className="ml-auto" onClick={openEdit}>
-            <Pencil aria-hidden />
-            Edit
-          </Button>
+          {canEdit ? (
+            <Button variant="outline" size="xs" className="ml-auto" onClick={openEdit}>
+              <Pencil aria-hidden />
+              Edit
+            </Button>
+          ) : null}
         </div>
       ) : null}
 

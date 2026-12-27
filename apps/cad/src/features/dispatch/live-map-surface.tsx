@@ -12,6 +12,7 @@ import { useLiveState, type LiveStatus } from "../workspace/live-state";
 import { PanelHeaderSlot } from "../workspace/panel-header-slot";
 import { useSurfaceTarget, useWorkspace } from "../workspace/workspace-context";
 import { optionFill, useUnitStatuses } from "../../lib/cad-options";
+import { openCallDetail } from "./calls-surface";
 import { CallPriorityBadge } from "./shared";
 
 interface Size {
@@ -57,9 +58,9 @@ function clampView(view: View, fit: Size): View {
  */
 export function LiveMapSurface({ access, surfaceKey }: SurfaceProps) {
   const { state, status } = useLiveState();
-  const { openSurface, canOpenSurface } = useWorkspace();
+  const ws = useWorkspace();
   const { source, imageUrl, calibration } = access.map;
-  const canOpenCalls = canOpenSurface("dispatch-calls");
+  const canOpenCalls = ws.canOpenSurface("dispatch-calls");
   // The rendered map image's box within the panel — markers are placed against
   // this, not the panel (see `fitRect`).
   const panelRef = useRef<HTMLDivElement>(null);
@@ -288,7 +289,7 @@ export function LiveMapSurface({ access, surfaceKey }: SurfaceProps) {
                     top={point.top}
                     scale={view.scale}
                     highlighted={highlightId === call.id}
-                    onOpen={canOpenCalls ? () => openSurface("dispatch-calls", call.id) : undefined}
+                    onOpen={canOpenCalls ? () => openCallDetail(ws, access, call.id, call.callNumber) : undefined}
                   />
                 );
               })
@@ -307,7 +308,7 @@ export function LiveMapSurface({ access, surfaceKey }: SurfaceProps) {
                     top={point.top}
                     scale={view.scale}
                     onOpenCall={
-                      canOpenCalls ? (callId) => openSurface("dispatch-calls", callId) : undefined
+                      canOpenCalls ? (callId) => openCallDetail(ws, access, callId) : undefined
                     }
                   />
                 ) : (

@@ -31,6 +31,7 @@ import { PanelEmpty, SectionEmpty, SectionHeading } from "../workspace/section";
 import { useConfirm } from "../workspace/use-confirm";
 import { useSurfaceTarget, useWorkspace } from "../workspace/workspace-context";
 import { VehicleForm } from "./vehicle-form-dialog";
+import { BoloAlerts } from "./bolos-surface";
 import { openCivilian } from "./civilians-surface";
 import { FieldGrid } from "./field-grid";
 import { VehiclePresenceBadge } from "./in-game-badge";
@@ -337,6 +338,8 @@ function VehicleDetail({
               </p>
             </header>
 
+            <BoloAlerts bolos={detail.data.bolos} />
+
             <FieldGrid fields={detail.data.fields} values={detail.data.vehicle.values} />
 
             <FlagsSection
@@ -380,6 +383,7 @@ function FlagsSection({
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ["cad", "vehicle", vehicleId] });
     void queryClient.invalidateQueries({ queryKey: ["cad", "vehicles"] });
+    void queryClient.invalidateQueries({ queryKey: ["cad", "civilian"] });
     void queryClient.invalidateQueries({ queryKey: ["cad", "activity"] });
   };
 

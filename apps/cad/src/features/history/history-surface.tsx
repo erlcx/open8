@@ -18,6 +18,7 @@ import type { SurfaceProps } from "../../lib/surfaces";
 import { errorMessage } from "@open8/api-client";
 import { PanelEmpty } from "../workspace/section";
 import { useWorkspace } from "../workspace/workspace-context";
+import { openCallDetail } from "../dispatch/calls-surface";
 import { openBolo } from "../records/bolos-surface";
 import { openCivilian } from "../records/civilians-surface";
 import { openRecordDetail } from "../records/records-surface";
@@ -70,7 +71,7 @@ export function HistorySurface({ access }: SurfaceProps) {
         // A call row is the call itself; a note row is a dispatch note written on
         // one — both land the operator on the same call.
         if (!entry.callId || !canOpenCalls) return undefined;
-        return () => ws.openSurface("dispatch-calls", entry.callId!);
+        return () => openCallDetail(ws, access, entry.callId!);
       default:
         return undefined;
     }

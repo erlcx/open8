@@ -45,6 +45,7 @@ import { useSurfaceTarget, useWorkspace } from "../workspace/workspace-context";
 import { CivilianForm } from "./civilian-form-dialog";
 import { VehicleForm } from "./vehicle-form-dialog";
 import { openVehicle } from "./vehicles-surface";
+import { BoloAlerts } from "./bolos-surface";
 import { openIssueRecord, openRecordDetail } from "./records-surface";
 import { FieldGrid } from "./field-grid";
 import { LicenseStatusBadge, MemberStatusBadge, RecordStatusBadge, recordTypeLabel } from "./shared";
@@ -389,6 +390,8 @@ function CivilianDetail({
                 </div>
               </div>
             </header>
+
+            <BoloAlerts bolos={profile.data.bolos} />
 
             <Tabs defaultValue="profile">
               <TabsList>

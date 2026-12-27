@@ -20,6 +20,7 @@ import {
   UserPlus
 } from "lucide-react";
 import {
+  Badge,
   CommandDialog,
   CommandEmpty,
   CommandGroup,
@@ -37,7 +38,7 @@ import { invalidateDispatch, openCallsQuery, unitsQuery } from "../../lib/query"
 import { useDebounced } from "../../lib/use-debounced";
 import { canSeeSurface, surfaceRegistry } from "../../lib/surfaces";
 import { GoOnDutyDialog } from "../dispatch/go-on-duty-dialog";
-import { openCallDetail, openNewCall } from "../dispatch/calls-surface";
+import { canOperateBoard, openCallDetail, openNewCall } from "../dispatch/calls-surface";
 import { openCivilian } from "../records/civilians-surface";
 import { openVehicle } from "../records/vehicles-surface";
 import { openBolo } from "../records/bolos-surface";
@@ -81,7 +82,7 @@ export function CommandPalette({
   const debounced = useDebounced(query.trim(), 200);
 
   const caps = access.capabilities;
-  const isDispatcher = caps.canManageCalls || caps.canDispatch || caps.canManageFireEms;
+  const isDispatcher = canOperateBoard(access);
 
   // Reset the query + page each time the palette opens.
   useEffect(() => {
@@ -138,7 +139,7 @@ export function CommandPalette({
   const search = useQuery({
     queryKey: ["cad", "search", debounced],
     queryFn: () => api.search(debounced),
-    enabled: open && debounced.length > 0 && page.kind === "root"
+    enabled: open && access.modules.mdt && debounced.length > 0 && page.kind === "root"
   });
 
   // Every duty mutation refreshes the board: the websocket normally pushes it,
@@ -214,7 +215,6 @@ export function CommandPalette({
   }, [page, units.data, activeUnit]);
 
   const results = search.data;
-  const canManageCalls = caps.canManageCalls || caps.canDispatch;
 
   return (
     <>
@@ -241,7 +241,9 @@ export function CommandPalette({
           capabilities — a list that sizes to its contents would resize the whole
           palette under the pointer every time one of those changes. */}
       <CommandList className="h-80">
-        <CommandEmpty>{debounced.length > 0 ? "No matches." : "Type to search or run a command."}</CommandEmpty>
+        {search.data?.bolos.length ? null : (
+          <CommandEmpty>{debounced.length > 0 ? "No matches." : "Type to search or run a command."}</CommandEmpty>
+        )}
 
         {/* ── UNIT actions (drill-in) ──────────────────────────────────────── */}
         {page.kind !== "root" && activeUnit ? (
@@ -264,14 +266,14 @@ export function CommandPalette({
                     <span className="truncate">Set status · {label}</span>
                   </CommandItem>
                 ))}
-                {canManageCalls ? (
+                {isDispatcher ? (
                   <CommandItem value="assign to call" onSelect={() => goTo({ kind: "assign", unitId: activeUnit.id })}>
                     <UserPlus aria-hidden />
                     Assign to call…
                     <ChevronRight aria-hidden className="ml-auto size-4 text-muted-foreground" />
                   </CommandItem>
                 ) : null}
-                {canManageCalls && activeUnit.assignedCallId && activeUnit.assignedCallNumber !== null ? (
+                {isDispatcher && activeUnit.assignedCallId && activeUnit.assignedCallNumber !== null ? (
                   <CommandItem
                     value="clear from call"
                     onSelect={() =>
@@ -322,7 +324,7 @@ export function CommandPalette({
                     value={`call ${call.callNumber} ${call.type} ${call.location ?? ""}`}
                     onSelect={() =>
                       run(() =>
-                        openCallDetail(ws, access, canManageCalls, call.id, call.callNumber)
+                        openCallDetail(ws, access, call.id, call.callNumber)
                       )
                     }
                   >
@@ -343,6 +345,26 @@ export function CommandPalette({
             {/* ── Search results (open as floating windows) ─────────────────── */}
             {results ? (
               <>
+                {/* forceMount keeps these first, and shown even when only the plate matched. */}
+                {results.bolos.length > 0 ? (
+                  <CommandGroup heading="BOLOs" forceMount>
+                    {results.bolos.map((row) => (
+                      <CommandItem
+                        key={`bolo-${row.id}`}
+                        value={`bolo ${row.title}`}
+                        onSelect={() => openResult("bolo", row.id)}
+                      >
+                        <Siren aria-hidden />
+                        <span className="truncate">{row.title}</span>
+                        <span className="truncate text-xs text-muted-foreground">
+                          · {row.type === "person" ? row.characterName : row.vehiclePlate}
+                        </span>
+                        <Badge variant="destructive" className="ml-auto">BOLO</Badge>
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                ) : null}
+
                 {results.characters.length > 0 ? (
                   <CommandGroup heading="Civilians">
                     {results.characters.map((row) => (
@@ -354,6 +376,7 @@ export function CommandPalette({
                         <Contact aria-hidden />
                         <span className="truncate">{row.displayName}</span>
                         {row.ownerName ? <span className="text-xs text-muted-foreground">· {row.ownerName}</span> : null}
+                        {row.hasBolo ? <Badge variant="destructive" className="ml-auto">BOLO</Badge> : null}
                       </CommandItem>
                     ))}
                   </CommandGroup>
@@ -372,6 +395,7 @@ export function CommandPalette({
                         {row.characterName ? (
                           <span className="text-xs text-muted-foreground">· {row.characterName}</span>
                         ) : null}
+                        {row.hasBolo ? <Badge variant="destructive" className="ml-auto">BOLO</Badge> : null}
                       </CommandItem>
                     ))}
                   </CommandGroup>
@@ -421,21 +445,6 @@ export function CommandPalette({
                     ))}
                   </CommandGroup>
                 ) : null}
-
-                {results.bolos.length > 0 ? (
-                  <CommandGroup heading="BOLOs">
-                    {results.bolos.map((row) => (
-                      <CommandItem
-                        key={`bolo-${row.id}`}
-                        value={`bolo ${row.title}`}
-                        onSelect={() => openResult("bolo", row.id)}
-                      >
-                        <Siren aria-hidden />
-                        <span className="truncate">{row.title}</span>
-                      </CommandItem>
-                    ))}
-                  </CommandGroup>
-                ) : null}
                 <CommandSeparator />
               </>
             ) : null}
@@ -466,7 +475,7 @@ export function CommandPalette({
             <CommandGroup heading="Actions">
               {debounced.length > 0 && ws.canOpenSurface("mdt") ? (
                 <CommandItem
-                  value="search mdt full results"
+                  value={`search mdt ${debounced}`}
                   onSelect={() =>
                     run(() => {
                       ws.setSearch(debounced);

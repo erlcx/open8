@@ -173,6 +173,8 @@ export interface CivilianProfile {
   vehicleFields: FieldDefinition[];
   licenses: License[];
   records: CivilianRecord[];
+  /** Active BOLOs on this person or any of their vehicles. */
+  bolos: Bolo[];
 }
 
 export interface VehicleFlag {
@@ -204,6 +206,8 @@ export interface VehicleDetail {
   owner: OwnerSummary;
   flags: VehicleFlag[];
   notes: VehicleNote[];
+  /** Active BOLOs on this vehicle or its owner. */
+  bolos: Bolo[];
 }
 
 export interface CharacterInput {
@@ -414,6 +418,7 @@ export interface SearchCharacter {
   idPhotoUrl: string | null;
   ownerName: string;
   ownerRobloxUserId: string | null;
+  hasBolo: boolean;
 }
 
 export interface SearchVehicle {
@@ -421,6 +426,7 @@ export interface SearchVehicle {
   plate: string;
   characterId: string;
   characterName: string;
+  hasBolo: boolean;
 }
 
 export interface SearchRecord {
