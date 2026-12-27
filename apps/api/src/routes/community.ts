@@ -1,0 +1,728 @@
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import { and, count, eq, inArray, isNull } from "drizzle-orm";
+import { db, schema } from "@openten8/db";
+import {
+  canAccessCommunity,
+  hasCommunityPermission,
+  holdsPermissionInAnyScope,
+  isCommunityOwner
+} from "@openten8/permissions";
+import type { CommunityAccessMode, CommunityBranding, MemberStatus } from "@openten8/types";
+
+import { findCommunity, getCommunityAccess, type CommunityAccess } from "../lib/access";
+import { requireRequestContext, type RequestContext } from "../lib/context";
+import { env } from "../lib/env";
+import {
+  communityTemplateSummaries,
+  findCommunityTemplate,
+  referencedTemplateKeys,
+  seedCommunityTemplateStructure,
+  type CommunityTemplate
+} from "../lib/community-templates";
+import { blocked, conflict, forbidden, notFound, validationError } from "../lib/errors";
+import { broadcastCadAccessChanged } from "../lib/cad-realtime";
+import { disconnectEveryone } from "../lib/radio-enforce";
+import { broadcastRadioAccessChanged } from "../lib/radio-realtime";
+import { slugify } from "../lib/slug";
+import { findTemplate } from "../lib/templates";
+import { applyTemplate } from "./templates";
+
+const communityAccessModes = new Set<CommunityAccessMode>(["private", "application", "public"]);
+const blockedTransferStatuses = new Set<MemberStatus>(["suspended", "removed", "banned"]);
+
+interface CommunityBody {
+  name?: unknown;
+  shortName?: unknown;
+  description?: unknown;
+  logoUrl?: unknown;
+  bannerUrl?: unknown;
+  accentColor?: unknown;
+  region?: unknown;
+  timezone?: unknown;
+  discordInviteUrl?: unknown;
+  erlcServerCode?: unknown;
+  accessMode?: unknown;
+  cadEnabled?: unknown;
+  radioEnabled?: unknown;
+  settings?: unknown;
+  cadAccessSettings?: unknown;
+  communityTemplateKey?: unknown;
+}
+
+interface TransferBody {
+  targetAccountId?: unknown;
+  reason?: unknown;
+}
+
+export async function registerCommunityRoutes(app: FastifyInstance) {
+  // Pre-creation catalog of whole-community starter templates for the create flow.
+  // Authenticated but not community-scoped (no community exists yet).
+  app.get("/v1/community-templates", async (request) => {
+    await requireRequestContext(request);
+    return { templates: communityTemplateSummaries() };
+  });
+
+  // First-time setup. The site holds one community, and only the Roblox account named
+  // in the server's environment can create it: otherwise whoever signs in first after
+  // an install would own the site.
+  app.post("/v1/community", async (request) => {
+    const context = await requireRequestContext(request);
+    if (!canSetUpCommunity(context)) {
+      throw forbidden("Only the Roblox account set as OWNER_ROBLOX_ID can set up this site");
+    }
+
+    const input = parseCreateCommunityBody(request.body);
+
+    // Optional "start from a template": seeds departments/ranks + record schemas,
+    // datasets, and license types. Unknown key ⇒ validation error (fail fast).
+    let communityTemplate: CommunityTemplate | null = null;
+    if (input.communityTemplateKey) {
+      communityTemplate = findCommunityTemplate(input.communityTemplateKey) ?? null;
+      if (!communityTemplate) {
+        throw validationError("Unknown community template");
+      }
+    }
+
+    const result = await db.transaction(async (tx) => {
+      const [community] = await tx
+        .insert(schema.community)
+        .values({
+          ownerAccountId: context.account.id,
+          name: input.name,
+          shortName: input.shortName ?? null,
+          description: input.description ?? null,
+          logoUrl: input.logoUrl ?? null,
+          bannerUrl: input.bannerUrl ?? null,
+          accentColor: input.accentColor ?? null,
+          region: input.region ?? null,
+          timezone: input.timezone,
+          discordInviteUrl: input.discordInviteUrl ?? null,
+          erlcServerCode: input.erlcServerCode ?? null,
+          accessMode: input.accessMode,
+          cadEnabled: input.cadEnabled,
+          radioEnabled: input.radioEnabled,
+          settings: mergeCadAccessSettings(input.settings, input.cadAccessSettings)
+        })
+        .onConflictDoNothing()
+        .returning();
+      if (!community) {
+        throw conflict("This site is already set up");
+      }
+
+      const [membership] = await tx
+        .insert(schema.communityMemberships)
+        .values({
+          accountId: context.account.id,
+          slug: slugify(context.account.displayName) || "owner",
+          status: "active",
+          displayName: context.account.displayName,
+          joinedAt: new Date()
+        })
+        .returning();
+
+      const { ownerRank } = await seedSystemRanks(
+        tx as unknown as DatabaseLike,
+        membership.id,
+        context.account.id
+      );
+
+      // Seed the chosen template's departments + ranks atomically with creation.
+      // Record schemas/datasets/licenses are applied after commit (below).
+      if (communityTemplate) {
+        await seedCommunityTemplateStructure(tx as unknown as DatabaseLike, communityTemplate);
+      }
+
+      await tx.insert(schema.auditLogs).values({
+        actorAccountId: context.account.id,
+        area: "community",
+        action: "community.created",
+        objectType: "community",
+        objectId: null,
+        metadata: {
+          ownerAccountId: context.account.id,
+          membershipId: membership.id,
+          ownerRankId: ownerRank.id,
+          communityTemplateKey: communityTemplate?.key ?? null
+        }
+      });
+
+      return { community, membership };
+    });
+
+    // Apply the template's referenced record templates (record schemas,
+    // datasets, license types) as additive follow-ups, reusing the exact same
+    // seeder the per-surface template picker uses. The owner holds every
+    // permission, so no gating is needed. Best-effort: the community + its
+    // departments/ranks are already committed, so a content-seed hiccup never
+    // fails creation — it's logged and the owner can apply templates later.
+    if (communityTemplate) {
+      try {
+        for (const key of referencedTemplateKeys(communityTemplate)) {
+          const template = findTemplate(key);
+          if (template) {
+            await applyTemplate(context.account.id, template);
+          }
+        }
+      } catch (err) {
+        request.log.error({ err, template: communityTemplate.key }, "failed to seed community template content");
+      }
+    }
+
+    return result;
+  });
+
+  app.get("/v1/community", async (request) => {
+    const context = await requireRequestContext(request);
+    const access = await getCommunityAccess(context);
+
+    if (!canAccessCommunity(access.subject)) {
+      throw forbidden();
+    }
+
+    return {
+      community: access.community,
+      membership: access.membership,
+      counts: await loadCommunityCounts(),
+      viewer: buildViewerCapabilities(access),
+      // "View as role": whether this caller may preview, and the rank (if any)
+      // currently being previewed as — drives the picker and the preview banner.
+      preview: { canUse: access.canPreview, activeRankId: access.preview.rankId }
+    };
+  });
+
+  // The sign-in page needs this before there's a session, so it's open to anyone.
+  app.get("/v1/branding", async (): Promise<{ branding: CommunityBranding | null }> => {
+    const community = await findCommunity();
+    return {
+      branding: community
+        ? {
+            name: community.name,
+            logoUrl: community.logoUrl || null,
+            accentColor: community.accentColor
+          }
+        : null
+    };
+  });
+
+  // What any signed-in account may know before joining, member or not. It backs the
+  // landing a non-member gets (the detail route above 404s for them): set the site up,
+  // join, apply, or find out it's invite-only.
+  app.get("/v1/community/public", async (request) => {
+    const context = await requireRequestContext(request);
+
+    const community = await findCommunity();
+    if (!community) {
+      return {
+        community: null,
+        canSetUp: canSetUpCommunity(context),
+        // The caller's own ID, so an installer on the wrong account knows what to set.
+        robloxUserId: context.account.robloxUserId
+      };
+    }
+
+    const membership = await db.query.communityMemberships.findFirst({
+      where: eq(schema.communityMemberships.accountId, context.account.id)
+    });
+
+    // Only relevant to `application` communities: whether this account already
+    // has a submission in the review pipeline (so the CTA reads "view status").
+    let hasPendingApplication = false;
+    if (community.accessMode === "application") {
+      const pending = await db
+        .select({ id: schema.applicationResponses.id })
+        .from(schema.applicationResponses)
+        .where(
+          and(
+            eq(schema.applicationResponses.applicantAccountId, context.account.id),
+            inArray(schema.applicationResponses.status, ["submitted", "under_review", "interview"])
+          )
+        )
+        .limit(1);
+      hasPendingApplication = pending.length > 0;
+    }
+
+    return {
+      community: {
+        name: community.name,
+        shortName: community.shortName,
+        description: community.description,
+        logoUrl: community.logoUrl,
+        bannerUrl: community.bannerUrl,
+        region: community.region,
+        accessMode: community.accessMode
+      },
+      viewer: {
+        isMember: membership?.status === "active",
+        membershipStatus: membership?.status ?? null,
+        hasPendingApplication
+      }
+    };
+  });
+
+  app.patch("/v1/community", async (request) => {
+    const context = await requireRequestContext(request);
+    const access = await getCommunityAccess(context);
+
+    if (!hasCommunityPermission(access.subject, "cms.community.update")) {
+      throw forbidden();
+    }
+
+    const input = parseUpdateCommunityBody(request.body);
+    if (Object.keys(input.values).length === 0) {
+      throw validationError("At least one community field must be provided");
+    }
+
+    const [community] = await db
+      .update(schema.community)
+      .set({
+        ...input.values,
+        updatedAt: new Date()
+      })
+      .where(eq(schema.community.id, access.community.id))
+      .returning();
+
+    await db.insert(schema.auditLogs).values({
+      actorAccountId: context.account.id,
+      area: "community",
+      action: "community.updated",
+      objectType: "community",
+      objectId: null,
+      metadata: {
+        changedFields: input.changedFields,
+        previous: pickCommunityFields(access.community, input.changedFields),
+        next: pickCommunityFields(community, input.changedFields)
+      }
+    });
+
+    broadcastCadAccessChanged("community.updated");
+    if (community.radioEnabled !== access.community.radioEnabled) {
+      broadcastRadioAccessChanged("community.updated");
+      // Not awaited: a voice server that's down shouldn't hold up saving the settings.
+      if (!community.radioEnabled) void disconnectEveryone(request.log);
+    }
+    return { community };
+  });
+
+  app.post(
+    "/v1/community/transfer-ownership",
+    async (request: FastifyRequest) => {
+      const context = await requireRequestContext(request);
+      const input = parseTransferBody(request.body);
+      const access = await getCommunityAccess(context);
+
+      if (access.community.ownerAccountId !== context.account.id) {
+        throw forbidden("Only the current community owner can transfer ownership");
+      }
+
+      if (input.targetAccountId === context.account.id) {
+        throw conflict("The target member already owns this community");
+      }
+
+      const result = await db.transaction(async (tx) => {
+        const targetMembership = await tx.query.communityMemberships.findFirst({
+          where: eq(schema.communityMemberships.accountId, input.targetAccountId)
+        });
+
+        if (!targetMembership) {
+          throw notFound("Target member was not found in this community");
+        }
+
+        if (blockedTransferStatuses.has(targetMembership.status)) {
+          throw blocked("Ownership can only be transferred to an active member");
+        }
+
+        const [community] = await tx
+          .update(schema.community)
+          .set({
+            ownerAccountId: input.targetAccountId,
+            updatedAt: new Date()
+          })
+          .where(eq(schema.community.id, access.community.id))
+          .returning();
+
+        // Move the Owner system rank from the old owner to the new one.
+        const ownerRank = await findOwnerRank(tx as unknown as DatabaseLike);
+        if (ownerRank) {
+          await tx
+            .update(schema.memberRankAssignments)
+            .set({ removedAt: new Date(), removedByAccountId: context.account.id })
+            .where(
+              and(
+                eq(schema.memberRankAssignments.rankId, ownerRank.id),
+                isNull(schema.memberRankAssignments.removedAt)
+              )
+            );
+
+          await tx.insert(schema.memberRankAssignments).values({
+            rankId: ownerRank.id,
+            membershipId: targetMembership.id,
+            assignedByAccountId: context.account.id
+          });
+        }
+
+        await tx.insert(schema.auditLogs).values({
+          actorAccountId: context.account.id,
+          area: "community",
+          action: "community.ownership_transferred",
+          objectType: "community",
+          objectId: null,
+          reason: input.reason,
+          metadata: {
+            previousOwnerAccountId: access.community.ownerAccountId,
+            newOwnerAccountId: input.targetAccountId,
+            previousOwnerMembershipId: access.membership.id,
+            newOwnerMembershipId: targetMembership.id,
+            ownerRankId: ownerRank?.id ?? null
+          }
+        });
+
+        return { community, previousOwnerMembership: access.membership, newOwnerMembership: targetMembership };
+      });
+
+      broadcastCadAccessChanged("community.ownership_transferred");
+      return result;
+    }
+  );
+}
+
+function canSetUpCommunity({ account }: RequestContext) {
+  return env.ownerRobloxId !== "" && account.robloxUserId === env.ownerRobloxId;
+}
+
+function parseCreateCommunityBody(body: unknown) {
+  const value = parseObject(body) as CommunityBody;
+  const name = requiredString(value.name, "name", 2, 120);
+
+  return {
+    name,
+    shortName: optionalNullableString(value.shortName, "shortName", 24),
+    description: optionalNullableString(value.description, "description", 1000),
+    logoUrl: optionalImage(value.logoUrl, "logoUrl"),
+    bannerUrl: optionalImage(value.bannerUrl, "bannerUrl"),
+    accentColor: optionalAccentColor(value.accentColor),
+    region: optionalNullableString(value.region, "region", 80),
+    timezone: optionalString(value.timezone, "timezone", 80) ?? "UTC",
+    discordInviteUrl: optionalUrl(value.discordInviteUrl, "discordInviteUrl"),
+    erlcServerCode: optionalNullableString(value.erlcServerCode, "erlcServerCode", 80),
+    accessMode: optionalAccessMode(value.accessMode) ?? "private",
+    cadEnabled: optionalBoolean(value.cadEnabled, "cadEnabled") ?? true,
+    radioEnabled: optionalBoolean(value.radioEnabled, "radioEnabled") ?? true,
+    settings: optionalRecord(value.settings, "settings") ?? {},
+    cadAccessSettings: optionalRecord(value.cadAccessSettings, "cadAccessSettings"),
+    communityTemplateKey: optionalNullableString(value.communityTemplateKey, "communityTemplateKey", 80)
+  };
+}
+
+function parseUpdateCommunityBody(body: unknown) {
+  const value = parseObject(body) as CommunityBody;
+  const values: Partial<typeof schema.community.$inferInsert> = {};
+  const changedFields: string[] = [];
+
+  assignOptional(values, changedFields, "name", optionalString(value.name, "name", 120, 2));
+  assignOptional(values, changedFields, "shortName", optionalNullableString(value.shortName, "shortName", 24));
+  assignOptional(values, changedFields, "description", optionalNullableString(value.description, "description", 1000));
+  assignOptional(values, changedFields, "logoUrl", optionalImage(value.logoUrl, "logoUrl"));
+  assignOptional(values, changedFields, "bannerUrl", optionalImage(value.bannerUrl, "bannerUrl"));
+  assignOptional(values, changedFields, "accentColor", optionalAccentColor(value.accentColor));
+  assignOptional(values, changedFields, "region", optionalNullableString(value.region, "region", 80));
+  assignOptional(values, changedFields, "timezone", optionalString(value.timezone, "timezone", 80));
+  assignOptional(values, changedFields, "discordInviteUrl", optionalUrl(value.discordInviteUrl, "discordInviteUrl"));
+  assignOptional(values, changedFields, "erlcServerCode", optionalNullableString(value.erlcServerCode, "erlcServerCode", 80));
+  assignOptional(values, changedFields, "accessMode", optionalAccessMode(value.accessMode));
+  assignOptional(values, changedFields, "cadEnabled", optionalBoolean(value.cadEnabled, "cadEnabled"));
+  assignOptional(values, changedFields, "radioEnabled", optionalBoolean(value.radioEnabled, "radioEnabled"));
+
+  const settings = optionalRecord(value.settings, "settings");
+  const cadAccessSettings = optionalRecord(value.cadAccessSettings, "cadAccessSettings");
+  if (settings !== undefined || cadAccessSettings !== undefined) {
+    values.settings = mergeCadAccessSettings(settings ?? {}, cadAccessSettings);
+    changedFields.push("settings");
+  }
+
+  return { values, changedFields };
+}
+
+function parseTransferBody(body: unknown) {
+  const value = parseObject(body) as TransferBody;
+
+  return {
+    targetAccountId: requiredString(value.targetAccountId, "targetAccountId", 36, 36),
+    reason: optionalString(value.reason, "reason", 500)
+  };
+}
+
+/** Active members and departments, for the community overview. */
+async function loadCommunityCounts() {
+  const [[members], [departments]] = await Promise.all([
+    db
+      .select({ value: count() })
+      .from(schema.communityMemberships)
+      .where(eq(schema.communityMemberships.status, "active")),
+    db
+      .select({ value: count() })
+      .from(schema.departments)
+      .where(isNull(schema.departments.archivedAt))
+  ]);
+  return { members: members?.value ?? 0, departments: departments?.value ?? 0 };
+}
+
+function buildViewerCapabilities({ community, subject }: CommunityAccess) {
+  return {
+    accountId: subject.accountId,
+    isOwner: isCommunityOwner(subject),
+    canUpdate: hasCommunityPermission(subject, "cms.community.update"),
+    canReadMembers:
+      hasCommunityPermission(subject, "cms.members.read") ||
+      hasCommunityPermission(subject, "cms.members.manage"),
+    canManageMembers: hasCommunityPermission(subject, "cms.members.manage"),
+    canReadDepartments: hasCommunityPermission(subject, "cms.departments.read"),
+    canManageDepartments: hasCommunityPermission(subject, "cms.departments.manage"),
+    canManageRanks: hasCommunityPermission(subject, "cms.ranks.manage"),
+    canManageDiscord: hasCommunityPermission(subject, "cms.discord.manage"),
+    // Whether this member can connect the game server and manage its server key.
+    canManageIntegrations: hasCommunityPermission(subject, "cms.integrations.manage"),
+    canReadAudit: hasCommunityPermission(subject, "cms.audit.read"),
+    // Whether this member can open the owner/admin media library (which surfaces
+    // sensitive character/record images). Field pickers reuse each field's own edit
+    // permission and do not require this.
+    canManageMedia: hasCommunityPermission(subject, "cms.media.manage"),
+    // Whether this member can open the CAD at all (it's on, and they hold cad.access in
+    // any scope); the CAD resolves the full capability picture at GET .../cad/access.
+    canAccessCad: community.cadEnabled && holdsPermissionInAnyScope(subject, "cad.access"),
+    // Whether this member can configure which CAD modules the community runs.
+    canManageCadSettings: hasCommunityPermission(subject, "cad.settings.manage"),
+    // Whether this member can open Radio at all (it's on, and they hold any radio
+    // permission in any scope, matching the Radio routes' gate); Radio resolves
+    // per-channel capability server-side at GET .../radio/channels.
+    canAccessRadio:
+      community.radioEnabled &&
+      (holdsPermissionInAnyScope(subject, "radio.access") ||
+        holdsPermissionInAnyScope(subject, "radio.channels.manage") ||
+        holdsPermissionInAnyScope(subject, "radio.members.moderate")),
+    canReadSchemas: hasCommunityPermission(subject, "cms.records.schema.read"),
+    canManageSchemas: hasCommunityPermission(subject, "cms.records.schema.manage"),
+    canReadDatasets: hasCommunityPermission(subject, "cms.records.datasets.read"),
+    canManageDatasets: hasCommunityPermission(subject, "cms.records.datasets.manage"),
+    canReadRecords: hasCommunityPermission(subject, "cms.records.read"),
+    canManageRecords: hasCommunityPermission(subject, "cms.records.manage"),
+    // Any active member can read documents (per-document visibility is resolved
+    // server-side); these flags drive staff-only affordances.
+    canReadAllDocuments:
+      hasCommunityPermission(subject, "cms.documents.read") ||
+      hasCommunityPermission(subject, "cms.documents.manage"),
+    canManageDocuments: hasCommunityPermission(subject, "cms.documents.manage"),
+    // Any active member can read announcements (per-announcement visibility is
+    // resolved server-side); these flags drive staff-only affordances.
+    canReadAllAnnouncements:
+      hasCommunityPermission(subject, "cms.announcements.read") ||
+      hasCommunityPermission(subject, "cms.announcements.manage"),
+    canManageAnnouncements: hasCommunityPermission(subject, "cms.announcements.manage"),
+    // Reachable by staff readers/managers or any department rank that can review or edit.
+    canReadApplications:
+      hasCommunityPermission(subject, "cms.applications.read") ||
+      hasCommunityPermission(subject, "cms.applications.manage") ||
+      holdsPermissionInAnyScope(subject, "cms.applications.review") ||
+      holdsPermissionInAnyScope(subject, "cms.applications.edit"),
+    // Community-wide form authority (any form, incl. community/join). Per-form
+    // department authority is resolved server-side and surfaced as `canEdit`.
+    canManageApplications: hasCommunityPermission(subject, "cms.applications.manage"),
+    // Departments whose ranks let this viewer build forms (drives the create dialog).
+    applicationEditDepartmentIds: (subject.permissions ?? [])
+      .filter(
+        (permission) =>
+          permission.key === "cms.applications.edit" &&
+          permission.scope === "department" &&
+          permission.departmentId
+      )
+      .map((permission) => permission.departmentId as string)
+  };
+}
+
+type DatabaseLike = typeof db;
+
+/**
+ * Seed a new community's two non-deletable system ranks — "Owner" (admin, held
+ * by the community owner) and "Everyone" (the implicit baseline for every member)
+ * — and assign Owner to the owner's membership.
+ */
+async function seedSystemRanks(
+  tx: DatabaseLike,
+  ownerMembershipId: string,
+  actorAccountId: string
+) {
+  const [everyoneRank] = await tx
+    .insert(schema.ranks)
+    .values({ name: "Everyone", systemKey: "everyone", position: 1000 })
+    .returning();
+
+  const [ownerRank] = await tx
+    .insert(schema.ranks)
+    .values({ name: "Owner", systemKey: "owner", position: 0, isAdmin: true })
+    .returning();
+
+  await tx.insert(schema.memberRankAssignments).values({
+    rankId: ownerRank.id,
+    membershipId: ownerMembershipId,
+    assignedByAccountId: actorAccountId
+  });
+
+  return { ownerRank, everyoneRank };
+}
+
+async function findOwnerRank(tx: DatabaseLike) {
+  return tx.query.ranks.findFirst({
+    where: and(eq(schema.ranks.systemKey, "owner"), isNull(schema.ranks.archivedAt))
+  });
+}
+
+function parseObject(body: unknown): Record<string, unknown> {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    throw validationError("Request body must be a JSON object");
+  }
+
+  return body as Record<string, unknown>;
+}
+
+function requiredString(value: unknown, field: string, minLength: number, maxLength: number) {
+  const parsed = optionalString(value, field, maxLength, minLength);
+  if (parsed === undefined || parsed === null) {
+    throw validationError(`${field} is required`);
+  }
+
+  return parsed;
+}
+
+function optionalString(value: unknown, field: string, maxLength: number, minLength = 0) {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (value === null) {
+    throw validationError(`${field} must be a string`);
+  }
+
+  if (typeof value !== "string") {
+    throw validationError(`${field} must be a string`);
+  }
+
+  const trimmed = value.trim();
+  if (trimmed.length < minLength) {
+    throw validationError(`${field} must be at least ${minLength} characters`);
+  }
+
+  if (trimmed.length > maxLength) {
+    throw validationError(`${field} must be at most ${maxLength} characters`);
+  }
+
+  return trimmed;
+}
+
+function optionalNullableString(value: unknown, field: string, maxLength: number, minLength = 0) {
+  if (value === null) {
+    return null;
+  }
+
+  return optionalString(value, field, maxLength, minLength);
+}
+
+/** One of our own uploads, stored without the site's address, or an image elsewhere. */
+function optionalImage(value: unknown, field: string) {
+  return typeof value === "string" && /^\/images\/[\w./-]+$/.test(value.trim())
+    ? optionalString(value, field, 500)
+    : optionalUrl(value, field);
+}
+
+function optionalUrl(value: unknown, field: string) {
+  const parsed = optionalString(value, field, 500);
+  if (!parsed) {
+    return parsed;
+  }
+
+  try {
+    const url = new URL(parsed);
+    if (url.protocol !== "https:" && url.protocol !== "http:") {
+      throw new Error("Unsupported protocol");
+    }
+  } catch {
+    throw validationError(`${field} must be a valid HTTP URL`);
+  }
+
+  return parsed;
+}
+
+function optionalAccentColor(value: unknown) {
+  if (value === undefined || value === null) {
+    return value;
+  }
+
+  if (typeof value !== "string" || !/^#[0-9a-f]{6}$/i.test(value)) {
+    throw validationError("accentColor must be a hex color like #2563eb");
+  }
+
+  return value;
+}
+
+function optionalAccessMode(value: unknown) {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (typeof value !== "string" || !communityAccessModes.has(value as CommunityAccessMode)) {
+    throw validationError("accessMode must be private, application, or public");
+  }
+
+  return value as CommunityAccessMode;
+}
+
+function optionalBoolean(value: unknown, field: string) {
+  if (value !== undefined && typeof value !== "boolean") {
+    throw validationError(`${field} must be true or false`);
+  }
+
+  return value;
+}
+
+function optionalRecord(value: unknown, field: string) {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw validationError(`${field} must be an object`);
+  }
+
+  return value as Record<string, unknown>;
+}
+
+function mergeCadAccessSettings(
+  settings: Record<string, unknown>,
+  cadAccessSettings?: Record<string, unknown>
+) {
+  if (cadAccessSettings === undefined) {
+    return settings;
+  }
+
+  return {
+    ...settings,
+    cadAccess: cadAccessSettings
+  };
+}
+
+function assignOptional(
+  values: Record<string, unknown>,
+  changedFields: string[],
+  field: string,
+  value: unknown
+) {
+  if (value !== undefined) {
+    values[field] = value;
+    changedFields.push(field);
+  }
+}
+
+function pickCommunityFields(
+  community: typeof schema.community.$inferSelect,
+  fields: readonly string[]
+) {
+  return Object.fromEntries(fields.map((field) => [field, community[field as keyof typeof community]]));
+}

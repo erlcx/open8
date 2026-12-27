@@ -1,0 +1,32 @@
+name: Desktop app
+
+# Pushing a tag like v1.2.0 builds the installer into a draft release. Installed apps
+# update once the release is published. Release server-only changes with a tag too: apps
+# check the newest release, and fail if it has no installer.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter "@openten8/desktop..."
+      - name: Take the version from the tag
+        shell: bash
+        run: npm pkg set version="${GITHUB_REF_NAME#v}"
+      - run: pnpm release:win
+        env:
+          GH_TOKEN: ${{ github.token }}

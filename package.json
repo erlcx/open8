@@ -1,0 +1,29 @@
+{
+  "name": "openten8",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "packageManager": "pnpm@11.1.2",
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "desktop": "pnpm --filter @openten8/desktop dev:electron",
+    "typecheck": "turbo run typecheck",
+    "doctor": "react-doctor --yes --verbose",
+    "db:create": "node scripts/create-db.mjs",
+    "db:drop": "node scripts/drop-db.mjs",
+    "db:generate": "drizzle-kit generate",
+    "db:push": "pnpm db:create && drizzle-kit push",
+    "db:reset": "pnpm db:drop && pnpm db:create && drizzle-kit push",
+    "db:setup": "pnpm db:push",
+    "db:seed": "pnpm --filter @openten8/api seed"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.10",
+    "dotenv": "^16.6.1",
+    "drizzle-kit": "^0.31.4",
+    "pg": "^8.16.3",
+    "react-doctor": "^0.5.6",
+    "turbo": "^2.5.5",
+    "typescript": "^5.9.2"
+  }
+}

@@ -1,0 +1,43 @@
+{
+	admin off
+	# Only matters for https://localhost, whose certificate Caddy makes itself.
+	skip_install_trust
+	servers {
+		trusted_proxies static {$TRUSTED_PROXIES}
+		trusted_proxies_strict
+	}
+}
+
+# The services trust X-Forwarded-For from this machine and count requests by it.
+(service) {
+	reverse_proxy 127.0.0.1:{args[0]} {
+		header_up X-Forwarded-For {client_ip}
+	}
+}
+
+{$SITE_ADDRESS} {
+	# Only the services call these, and they do it directly.
+	@internal path /api/internal/* /auth/internal/* /live/internal/* /images/v1/internal/*
+	handle @internal {
+		respond 404
+	}
+
+	handle_path /api/* {
+		import service 4000
+	}
+	handle_path /auth/* {
+		import service 4001
+	}
+	handle_path /images/* {
+		import service 4002
+	}
+	handle_path /live/* {
+		import service 4004
+	}
+	handle_path /voice/* {
+		reverse_proxy {$VOICE_SERVER}
+	}
+	handle {
+		reverse_proxy 127.0.0.1:4173
+	}
+}

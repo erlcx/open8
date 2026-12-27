@@ -1,0 +1,172 @@
+{
+  "version": 1,
+  "generatedNote": "OpenTen8 platform system assets. Raster insignia/glyphs are generated from the sibling .svg sources (standard geometric symbols). The ER:LC map is the official PRC map from api.erlc.gg. Regenerate with apps/cdn/assets/system/generate.mjs.",
+  "assets": [
+    {
+      "id": "rank-chevron-1",
+      "label": "Chevron (1)",
+      "file": "rank-chevron-1.png",
+      "contentType": "image/png",
+      "width": 256,
+      "height": 256,
+      "purposes": [
+        "rank_icon"
+      ],
+      "version": "1",
+      "hash": "b910a064b27b2b4f"
+    },
+    {
+      "id": "rank-chevron-2",
+      "label": "Chevron (2)",
+      "file": "rank-chevron-2.png",
+      "contentType": "image/png",
+      "width": 256,
+      "height": 256,
+      "purposes": [
+        "rank_icon"
+      ],
+      "version": "1",
+      "hash": "a0f6700cedd6fbcf"
+    },
+    {
+      "id": "rank-chevron-3",
+      "label": "Chevron (3)",
+      "file": "rank-chevron-3.png",
+      "contentType": "image/png",
+      "width": 256,
+      "height": 256,
+      "purposes": [
+        "rank_icon"
+      ],
+      "version": "1",
+      "hash": "b38d72afd199306e"
+    },
+    {
+      "id": "rank-bar-1",
+      "label": "Bar",
+      "file": "rank-bar-1.png",
+      "contentType": "image/png",
+      "width": 256,
+      "height": 256,
+      "purposes": [
+        "rank_icon"
+      ],
+      "version": "1",
+      "hash": "c19bd682ff67a531"
+    },
+    {
+      "id": "rank-bar-2",
+      "label": "Double bar",
+      "file": "rank-bar-2.png",
+      "contentType": "image/png",
+      "width": 256,
+      "height": 256,
+      "purposes": [
+        "rank_icon"
+      ],
+      "version": "1",
+      "hash": "18c9f972f6f70d2d"
+    },
+    {
+      "id": "rank-star",
+      "label": "Command star",
+      "file": "rank-star.png",
+      "contentType": "image/png",
+      "width": 256,
+      "height": 256,
+      "purposes": [
+        "rank_icon"
+      ],
+      "version": "1",
+      "hash": "e9d0b30a4c7c1baa"
+    },
+    {
+      "id": "dept-police",
+      "label": "Police",
+      "file": "dept-police.png",
+      "contentType": "image/png",
+      "width": 256,
+      "height": 256,
+      "purposes": [
+        "department_icon"
+      ],
+      "version": "1",
+      "hash": "7bc2d576fd567c16"
+    },
+    {
+      "id": "dept-fire",
+      "label": "Fire",
+      "file": "dept-fire.png",
+      "contentType": "image/png",
+      "width": 256,
+      "height": 256,
+      "purposes": [
+        "department_icon"
+      ],
+      "version": "1",
+      "hash": "8b1965b7275adc14"
+    },
+    {
+      "id": "dept-ems",
+      "label": "EMS",
+      "file": "dept-ems.png",
+      "contentType": "image/png",
+      "width": 256,
+      "height": 256,
+      "purposes": [
+        "department_icon"
+      ],
+      "version": "1",
+      "hash": "3ebe3e158410f7c9"
+    },
+    {
+      "id": "dept-dispatch",
+      "label": "Dispatch",
+      "file": "dept-dispatch.png",
+      "contentType": "image/png",
+      "width": 256,
+      "height": 256,
+      "purposes": [
+        "department_icon"
+      ],
+      "version": "1",
+      "hash": "b523ee53ef5cfb5e"
+    },
+    {
+      "id": "dept-civilian",
+      "label": "Civilian",
+      "file": "dept-civilian.png",
+      "contentType": "image/png",
+      "width": 256,
+      "height": 256,
+      "purposes": [
+        "department_icon"
+      ],
+      "version": "1",
+      "hash": "154ed1e38a16897b"
+    },
+    {
+      "id": "erlc-map-fall",
+      "label": "ER:LC — Liberty County (Fall)",
+      "file": "erlc-map-fall.webp",
+      "contentType": "image/webp",
+      "width": 3121,
+      "height": 3121,
+      "purposes": [
+        "cad_map"
+      ],
+      "version": "1",
+      "hash": "7923661153c20b96",
+      "metadata": {
+        "provider": "erlc",
+        "source": "https://api.erlc.gg/maps/fall_blank.png",
+        "mapCalibration": {
+          "worldMinX": 0,
+          "worldMaxX": 3121,
+          "worldMinZ": 0,
+          "worldMaxZ": 3121
+        }
+      }
+    }
+  ]
+}

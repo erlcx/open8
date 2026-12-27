@@ -1,0 +1,67 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { api, type CreateAnnouncementInput, type UpdateAnnouncementInput } from "./api";
+import { invalidateCommunity } from "./query-keys";
+
+/** Query keys for announcements, all nested under the community scope. */
+export const announcementKeys = {
+  all: () => ["community", "announcements"] as const,
+  list: () => [...announcementKeys.all(), "list"] as const,
+  detail: (announcementRef: string) =>
+    [...announcementKeys.all(), "detail", announcementRef] as const
+};
+
+export function useAnnouncements() {
+  return useQuery({
+    queryKey: announcementKeys.list(),
+    queryFn: () => api.listAnnouncements()
+  });
+}
+
+export function useAnnouncement(announcementRef: string) {
+  return useQuery({
+    queryKey: announcementKeys.detail(announcementRef),
+    queryFn: () => api.getAnnouncement(announcementRef),
+    enabled: Boolean(announcementRef)
+  });
+}
+
+/** Targeting options (departments + ranks) for the editor; managers only. */
+export function useAnnouncementAudienceOptions(options: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: [...announcementKeys.all(), "audience-options"] as const,
+    queryFn: () => api.getAnnouncementAudienceOptions(),
+    enabled: options.enabled ?? true
+  });
+}
+
+export function useCreateAnnouncement() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateAnnouncementInput) => api.createAnnouncement(input),
+    onSuccess: () => {
+      invalidateCommunity(queryClient);
+    }
+  });
+}
+
+export function useUpdateAnnouncement(announcementRef: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: UpdateAnnouncementInput) =>
+      api.updateAnnouncement(announcementRef, input),
+    onSuccess: () => {
+      invalidateCommunity(queryClient);
+    }
+  });
+}
+
+export function useDeleteAnnouncement(announcementRef: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.deleteAnnouncement(announcementRef),
+    onSuccess: () => {
+      invalidateCommunity(queryClient);
+    }
+  });
+}

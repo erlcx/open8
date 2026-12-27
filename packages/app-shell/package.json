@@ -1,0 +1,31 @@
+{
+  "name": "@openten8/app-shell",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --dts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@openten8/api-client": "workspace:*",
+    "@openten8/types": "workspace:*",
+    "@openten8/ui": "workspace:*",
+    "lucide-react": "^1.18.0"
+  },
+  "peerDependencies": {
+    "@tanstack/react-query": "^5.81.5",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-router-dom": "^7.18.8"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.6",
+    "tsup": "^8.4.0",
+    "typescript": "^5.9.2"
+  }
+}

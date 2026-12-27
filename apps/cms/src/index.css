@@ -1,0 +1,8 @@
+@import "@openten8/ui/styles.css";
+
+/* OpenTen8 CMS brand accent — the CMS product color (#A4FC02) drives `--info`. */
+:root,
+.dark {
+  --info: 81 98% 50%;
+  --info-foreground: 219 19% 14%;
+}

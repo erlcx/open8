@@ -1,0 +1,160 @@
+import { useState } from "react";
+import { Check } from "lucide-react";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  Field,
+  FieldControl,
+  FieldDescription,
+  FieldLabel,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Stack,
+  Textarea,
+  useToast
+} from "@openten8/ui";
+
+import type { ApplicationFormDetail } from "../../lib/api";
+import { useAcceptApplication } from "../../lib/applications";
+import { useRanks } from "../../lib/ranks";
+import { errorMessage } from "@openten8/api-client";
+
+interface AcceptDialogProps {
+  responseId: string;
+  form: ApplicationFormDetail;
+  applicantName: string;
+  /** Where to go once the decision lands (the next application, or the list). */
+  onDecided?: () => void;
+}
+
+const NO_RANK = "__none__";
+
+/**
+ * Accept an application. For department forms this also assigns the target
+ * department and (optionally) a starting rank; community forms just admit the
+ * applicant to the community.
+ */
+export function AcceptDialog({
+  responseId,
+  form,
+  applicantName,
+  onDecided
+}: AcceptDialogProps) {
+  const { toast } = useToast();
+  const accept = useAcceptApplication(responseId);
+  const isDepartment = form.kind === "department";
+  const ranks = useRanks(form.targetDepartmentId ?? undefined);
+
+  const [open, setOpen] = useState(false);
+  const [rankId, setRankId] = useState<string>(NO_RANK);
+  const [reason, setReason] = useState("");
+
+  function handleOpenChange(next: boolean) {
+    setOpen(next);
+    if (!next) {
+      setRankId(NO_RANK);
+      setReason("");
+      accept.reset();
+    }
+  }
+
+  function handleAccept() {
+    accept.mutate(
+      {
+        rankId: isDepartment && rankId !== NO_RANK ? rankId : undefined,
+        reason: reason.trim() || null
+      },
+      {
+        onSuccess: () => {
+          toast({ title: `Accepted ${applicantName}`, variant: "success" });
+          handleOpenChange(false);
+          onDecided?.();
+        }
+      }
+    );
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogTrigger asChild>
+        <Button>
+          <Check aria-hidden />
+          Accept
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <Stack gap="md">
+          <DialogHeader>
+            <DialogTitle>Accept {applicantName}?</DialogTitle>
+            <DialogDescription>
+              {isDepartment
+                ? "They'll be assigned to this form's department with the rank you choose."
+                : "They'll be added to your community as an active member."}
+            </DialogDescription>
+          </DialogHeader>
+
+          {accept.isError ? (
+            <Alert variant="destructive">
+              <AlertTitle>Couldn't accept application</AlertTitle>
+              <AlertDescription>{errorMessage(accept.error)}</AlertDescription>
+            </Alert>
+          ) : null}
+
+          {isDepartment ? (
+            <Field>
+              <FieldLabel>Starting rank</FieldLabel>
+              <Select value={rankId} onValueChange={setRankId}>
+                <SelectTrigger>
+                  <SelectValue placeholder={ranks.isPending ? "Loading…" : "No rank"} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NO_RANK}>No rank</SelectItem>
+                  {(ranks.data ?? []).map((rank) => (
+                    <SelectItem key={rank.id} value={rank.id}>
+                      {rank.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <FieldDescription>You can change their rank later from the department.</FieldDescription>
+            </Field>
+          ) : null}
+
+          <Field>
+            <FieldLabel>Note</FieldLabel>
+            <FieldControl>
+              <Textarea
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                rows={2}
+                maxLength={1000}
+                placeholder="Welcome aboard — see you out there."
+              />
+            </FieldControl>
+          </Field>
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => handleOpenChange(false)} disabled={accept.isPending}>
+              Cancel
+            </Button>
+            <Button type="button" onClick={handleAccept} loading={accept.isPending}>
+              Accept application
+            </Button>
+          </DialogFooter>
+        </Stack>
+      </DialogContent>
+    </Dialog>
+  );
+}

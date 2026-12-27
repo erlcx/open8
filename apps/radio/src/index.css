@@ -1,0 +1,39 @@
+@import "@openten8/ui/styles.css";
+
+/* OpenTen8 Radio brand accent — the Radio product color (#01B7D4) drives `--info`. */
+:root,
+.dark {
+  --info: 188 99% 42%;
+  --info-foreground: 0 0% 100%;
+}
+
+@layer components {
+  /*
+   * The one slider style in Radio (master volume, per-user volume). A native range
+   * input keeps the keyboard/AT behaviour; these rules only give it the design
+   * system's tokens instead of the browser's default chrome.
+   */
+  .radio-slider {
+    @apply h-1.5 w-full cursor-pointer appearance-none rounded-full bg-muted outline-none;
+  }
+
+  .radio-slider:focus-visible {
+    @apply ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+
+  .radio-slider:disabled {
+    @apply cursor-not-allowed opacity-50;
+  }
+
+  .radio-slider::-webkit-slider-thumb {
+    @apply size-3.5 appearance-none rounded-full border-2 border-background bg-info shadow transition-transform;
+  }
+
+  .radio-slider:not(:disabled)::-webkit-slider-thumb:hover {
+    @apply scale-110;
+  }
+
+  .radio-slider::-moz-range-thumb {
+    @apply size-3.5 rounded-full border-2 border-background bg-info shadow;
+  }
+}

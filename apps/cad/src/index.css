@@ -1,0 +1,8 @@
+@import "@openten8/ui/styles.css";
+
+/* OpenTen8 CAD brand accent — the CAD product color (#FC0202) drives `--info`. */
+:root,
+.dark {
+  --info: 0 98% 50%;
+  --info-foreground: 0 0% 100%;
+}

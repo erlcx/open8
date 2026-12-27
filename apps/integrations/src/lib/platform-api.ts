@@ -1,0 +1,54 @@
+import type { EncryptedSecret } from "@openten8/types";
+
+import { env } from "./env";
+
+export interface GameConnectionTarget {
+  id: string;
+  provider: "erlc" | "custom";
+  status: "disconnected" | "connected" | "error";
+  credentials: EncryptedSecret | null;
+  settings: Record<string, unknown>;
+}
+
+function call(path: string, init?: RequestInit) {
+  return fetch(`${env.apiServiceUrl}${path}`, {
+    ...init,
+    headers: {
+      ...(init?.body ? { "content-type": "application/json" } : {}),
+      "x-internal-secret": env.internalSecret,
+      ...(init?.headers ?? {})
+    }
+  });
+}
+
+async function json<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await call(path, init);
+  if (!response.ok) throw new Error(`platform API ${path} failed with status ${response.status}`);
+  return (await response.json()) as T;
+}
+
+export async function pollTargets(): Promise<GameConnectionTarget[]> {
+  const result = await json<{ connections: GameConnectionTarget[] }>(
+    "/internal/integrations/poll-targets"
+  );
+  return result.connections;
+}
+
+export async function reportConnectionHealth(
+  connectionId: string,
+  status: "connected" | "error",
+  error?: string
+) {
+  await json(`/internal/integrations/connections/${connectionId}/health`, {
+    method: "POST",
+    body: JSON.stringify({ status, error })
+  });
+}
+
+/** The connected game server, if there is one. */
+export async function gameConnection(): Promise<GameConnectionTarget | null> {
+  const result = await json<{ connection: GameConnectionTarget | null }>(
+    "/internal/integrations/connection"
+  );
+  return result.connection;
+}

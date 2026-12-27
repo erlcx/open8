@@ -1,0 +1,55 @@
+@import "@openten8/ui/styles.css";
+
+/*
+ * OpenTen8 desktop chrome — styled entirely by the shared design system (the OpenTen8 dark
+ * theme via `.dark` on <html>).
+ *
+ * The shell hosts all three products, so it can't pin one product's accent: the
+ * preset's contract is that `--info` carries the *current* product's colour, and a
+ * cyan titlebar sitting directly on top of the lime CMS view read as a mistake. The
+ * chrome retints itself from the active product via `data-product` on <html>, so the
+ * accent always matches the view underneath it. A community's own accent replaces all
+ * three, here as in the views.
+ */
+:root,
+.dark {
+  /* Radio cyan is the default: the status strip is the chrome's own accent surface. */
+  --info: 188 99% 42%;
+  --info-foreground: 0 0% 100%;
+}
+
+[data-product="cms"] {
+  --info: 81 98% 50%;
+  --info-foreground: 219 19% 14%;
+}
+
+[data-product="cad"] {
+  --info: 0 98% 50%;
+  --info-foreground: 0 0% 100%;
+}
+
+[data-product="radio"] {
+  --info: 188 99% 42%;
+  --info-foreground: 0 0% 100%;
+}
+
+/* The chrome fills the frameless window; the hosted product views paint below it. */
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  /* The chrome view overlays the products while an overlay is open — only the
+     bar/strip paint a background; everything else stays see-through. */
+  background: transparent;
+}
+
+/* Frameless-window plumbing Tailwind can't express: the titlebar is the drag
+   region; interactive children opt back out. */
+.app-region-drag {
+  -webkit-app-region: drag;
+}
+.app-region-none {
+  -webkit-app-region: no-drag;
+}

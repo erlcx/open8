@@ -1,0 +1,210 @@
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import { and, asc, count, desc, eq, gte, lt } from "drizzle-orm";
+import { db, schema } from "@openten8/db";
+import { hasCommunityPermission } from "@openten8/permissions";
+import {
+  auditActionTypes,
+  auditAreas,
+  type AuditActionType,
+  type AuditArea
+} from "@openten8/types";
+
+import { getCommunityAccess, type CommunityAccess } from "../lib/access";
+import { communityActivity } from "../lib/audit";
+import { requireRequestContext } from "../lib/context";
+import { forbidden, validationError } from "../lib/errors";
+import { optionalQueryString, requireUuid } from "../lib/parse";
+
+interface AuditListQuery {
+  actorId?: string;
+  area?: string;
+  action?: string;
+  objectType?: string;
+  objectId?: string;
+  from?: string;
+  to?: string;
+  limit?: string;
+  offset?: string;
+}
+
+const DEFAULT_LIMIT = 50;
+const MAX_LIMIT = 100;
+
+interface ActorRef {
+  id: string;
+  displayName: string;
+  robloxUserId: string | null;
+  robloxUsername: string | null;
+  imageUrl: string | null;
+}
+
+export async function registerAuditRoutes(app: FastifyInstance) {
+  app.get("/v1/audit-logs", async (request: FastifyRequest<{ Querystring: AuditListQuery }>) => {
+    const context = await requireRequestContext(request);
+    const access = await getCommunityAccess(context);
+    requireAuditRead(access);
+
+    const actorId = optionalQueryString(request.query.actorId, "actorId", 36);
+    const area = parseAreaQuery(request.query.area);
+    const action = parseActionQuery(request.query.action);
+    const objectType = optionalQueryString(request.query.objectType, "objectType", 120);
+    const objectId = optionalQueryString(request.query.objectId, "objectId", 120);
+    const from = parseDateQuery(request.query.from, "from");
+    const to = parseDateQuery(request.query.to, "to");
+    const limit = parseIntQuery(request.query.limit, "limit", 1, MAX_LIMIT, DEFAULT_LIMIT);
+    const offset = parseIntQuery(request.query.offset, "offset", 0, Number.MAX_SAFE_INTEGER, 0);
+
+    const where = and(
+      communityActivity,
+      actorId ? eq(schema.auditLogs.actorAccountId, requireUuid(actorId, "actorId")) : undefined,
+      area ? eq(schema.auditLogs.area, area) : undefined,
+      action ? eq(schema.auditLogs.action, action) : undefined,
+      objectType ? eq(schema.auditLogs.objectType, objectType) : undefined,
+      objectId ? eq(schema.auditLogs.objectId, objectId) : undefined,
+      from ? gte(schema.auditLogs.createdAt, from) : undefined,
+      // `to` is an inclusive day boundary: match everything before the next day.
+      to ? lt(schema.auditLogs.createdAt, endExclusive(to)) : undefined
+    );
+
+    const [rows, totals] = await Promise.all([
+      db
+        .select({
+          log: schema.auditLogs,
+          account: schema.platformAccounts,
+          imageUrl: schema.user.image
+        })
+        .from(schema.auditLogs)
+        .leftJoin(
+          schema.platformAccounts,
+          eq(schema.auditLogs.actorAccountId, schema.platformAccounts.id)
+        )
+        .leftJoin(schema.user, eq(schema.platformAccounts.userId, schema.user.id))
+        .where(where)
+        .orderBy(desc(schema.auditLogs.createdAt))
+        .limit(limit)
+        .offset(offset),
+      db.select({ value: count() }).from(schema.auditLogs).where(where)
+    ]);
+
+    return {
+      entries: rows.map((row) => ({
+        ...row.log,
+        actor: row.account ? serializeActor(row.account, row.imageUrl) : null
+      })),
+      total: totals[0]?.value ?? 0,
+      limit,
+      offset
+    };
+  });
+
+  // Data-driven filter options: the actors and object types that actually appear
+  // in this community's audit log. Area and action filters come from the static
+  // catalog (@openten8/types) on the client, so they aren't returned here.
+  app.get("/v1/audit-logs/filters", async (request: FastifyRequest) => {
+    const context = await requireRequestContext(request);
+    const access = await getCommunityAccess(context);
+    requireAuditRead(access);
+
+    const [actorRows, objectTypeRows] = await Promise.all([
+      db
+        .selectDistinct({
+          account: schema.platformAccounts,
+          imageUrl: schema.user.image
+        })
+        .from(schema.auditLogs)
+        .innerJoin(
+          schema.platformAccounts,
+          eq(schema.auditLogs.actorAccountId, schema.platformAccounts.id)
+        )
+        .leftJoin(schema.user, eq(schema.platformAccounts.userId, schema.user.id))
+        .where(communityActivity)
+        .orderBy(asc(schema.platformAccounts.displayName)),
+      db
+        .selectDistinct({ objectType: schema.auditLogs.objectType })
+        .from(schema.auditLogs)
+        .where(communityActivity)
+        .orderBy(asc(schema.auditLogs.objectType))
+    ]);
+
+    return {
+      actors: actorRows.map((row) => serializeActor(row.account, row.imageUrl)),
+      objectTypes: objectTypeRows.map((row) => row.objectType)
+    };
+  });
+}
+
+// === access ================================================================
+
+function requireAuditRead(access: CommunityAccess) {
+  if (!hasCommunityPermission(access.subject, "cms.audit.read")) {
+    throw forbidden();
+  }
+}
+
+// === serialization =========================================================
+
+function serializeActor(
+  account: typeof schema.platformAccounts.$inferSelect,
+  imageUrl: string | null
+): ActorRef {
+  return {
+    id: account.id,
+    displayName: account.displayName,
+    robloxUserId: account.robloxUserId,
+    robloxUsername: account.robloxUsername,
+    imageUrl: imageUrl ?? null
+  };
+}
+
+// === query parsing =========================================================
+
+function parseAreaQuery(value: unknown): AuditArea | undefined {
+  const raw = optionalQueryString(value, "area", 40);
+  if (raw === undefined) return undefined;
+  if (!(auditAreas as readonly string[]).includes(raw)) {
+    throw validationError(`area must be one of: ${auditAreas.join(", ")}`);
+  }
+  return raw as AuditArea;
+}
+
+function parseActionQuery(value: unknown): AuditActionType | undefined {
+  const raw = optionalQueryString(value, "action", 80);
+  if (raw === undefined) return undefined;
+  if (!(auditActionTypes as readonly string[]).includes(raw)) {
+    throw validationError("action must be a known audit action type");
+  }
+  return raw as AuditActionType;
+}
+
+function parseDateQuery(value: unknown, field: string): Date | undefined {
+  const raw = optionalQueryString(value, field, 40);
+  if (raw === undefined) return undefined;
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) {
+    throw validationError(`${field} must be a valid date`);
+  }
+  return date;
+}
+
+function parseIntQuery(
+  value: unknown,
+  field: string,
+  min: number,
+  max: number,
+  fallback: number
+): number {
+  const raw = optionalQueryString(value, field, 20);
+  if (raw === undefined) return fallback;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
+    throw validationError(`${field} must be an integer between ${min} and ${max}`);
+  }
+  return parsed;
+}
+
+/** The exclusive upper bound for an inclusive `to` day filter (the next day). */
+function endExclusive(date: Date): Date {
+  const next = new Date(date);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return next;
+}

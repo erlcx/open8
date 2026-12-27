@@ -1,0 +1,14 @@
+# LiveKit settings for `pnpm dev` only. Hosted servers get theirs from docker/start.mjs.
+port: 7880
+rtc:
+  tcp_port: 7881
+  # One fixed UDP port, so Docker can map it.
+  udp_port: 7882
+  use_external_ip: false
+keys:
+  devkey: devsecret_livekit_local_only_32chars
+# Tells the API who joined and left. LiveKit runs in Docker, the API on the host.
+webhook:
+  api_key: devkey
+  urls:
+    - http://host.docker.internal:4000/v1/radio/webhook

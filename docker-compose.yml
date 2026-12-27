@@ -1,0 +1,35 @@
+# What `pnpm dev` needs besides PostgreSQL: image storage and the Radio voice server.
+# To host OpenTen8, use hosting/docker-compose.yml.
+#
+#   S3:      http://localhost:9000 (openten8 / openten8secret, bucket openten8-cdn)
+#   LiveKit: ws://localhost:7880
+services:
+  storage:
+    image: versity/versitygw:v1.12.0
+    entrypoint: ["sh", "-c", "mkdir -p /data/files/openten8-cdn /data/metadata && exec docker-entrypoint.sh"]
+    ports:
+      - "9000:7070"
+    environment:
+      ROOT_ACCESS_KEY_ID: openten8
+      ROOT_SECRET_ACCESS_KEY: openten8secret
+      VGW_BACKEND: posix
+      VGW_BACKEND_ARG: /data/files
+      # Image types in files of their own, so a plain copy of /data is a complete backup.
+      VGW_META_SIDECAR: /data/metadata
+    volumes:
+      - images:/data
+
+  # Voice needs an address the browser can reach. 127.0.0.1 works in Chrome and Edge.
+  # Firefox and other devices need VOICE_IP=<this computer's LAN address> in .env.
+  livekit:
+    image: livekit/livekit-server:v1.14.1
+    command: --config /etc/livekit.yaml --node-ip ${VOICE_IP:-127.0.0.1}
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "7882:7882/udp"
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml:ro
+
+volumes:
+  images:

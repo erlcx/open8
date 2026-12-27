@@ -1,0 +1,152 @@
+import { createPublicKey, verify as cryptoVerify } from "node:crypto";
+import type { IncomingCall, LivePlayer, LiveServerState } from "@openten8/types";
+
+import { asArray, asNumber, asRecord, asString, splitNameId } from "./normalize";
+
+/**
+ * PRC's published Ed25519 public key (SPKI, base64) used to sign Event Webhooks.
+ * Every delivery is signed by PRC's global key — it says nothing about which server sent it.
+ */
+const PRC_PUBLIC_KEY_SPKI_B64 = "MCowBQYDK2VwAyEAjSICb9pp0kHizGQtdG8ySWsDChfGqi+gyFCttigBNOA=";
+
+const prcPublicKey = createPublicKey({
+  key: Buffer.from(PRC_PUBLIC_KEY_SPKI_B64, "base64"),
+  format: "der",
+  type: "spki"
+});
+
+/** Reject deliveries whose signed timestamp is more than this far from now. */
+const MAX_SKEW_MS = 5 * 60 * 1000;
+
+/**
+ * Verify a PRC Event Webhook signature. The signed message is
+ * `timestamp + rawBody` over the **raw bytes** (do not re-serialize the JSON).
+ * Returns false on a bad signature or a stale/future timestamp.
+ */
+export function verifyErlcSignature(
+  timestamp: string,
+  rawBody: Buffer,
+  signatureHex: string
+): boolean {
+  if (!timestamp || !signatureHex) {
+    return false;
+  }
+  const ts = Number(timestamp);
+  if (!Number.isFinite(ts)) {
+    return false;
+  }
+  // PRC timestamps are Unix seconds.
+  if (Math.abs(Date.now() - ts * 1000) > MAX_SKEW_MS) {
+    return false;
+  }
+
+  let signature: Buffer;
+  try {
+    signature = Buffer.from(signatureHex, "hex");
+  } catch {
+    return false;
+  }
+  if (signature.length === 0) {
+    return false;
+  }
+
+  const message = Buffer.concat([Buffer.from(timestamp, "utf8"), rawBody]);
+  try {
+    return cryptoVerify(null, message, prcPublicKey, signature);
+  } catch {
+    return false;
+  }
+}
+
+function parseIncomingCall(event: Record<string, unknown>): IncomingCall | null {
+  const callNumberRaw = event.CallNumber ?? event.callNumber ?? event.Number;
+  if (callNumberRaw === undefined || callNumberRaw === null) {
+    return null;
+  }
+  const callNumber = asNumber(callNumberRaw);
+  const caller = event.Caller ?? event.caller;
+  const position = asArray(event.Position ?? event.position);
+  const startedRaw = event.StartedAt ?? event.startedAt;
+  return {
+    externalId: String(callNumber),
+    callNumber,
+    callerRobloxId: caller === null || caller === undefined ? null : String(caller),
+    description: asString(event.Description ?? event.description),
+    startedAt: startedRaw ? new Date(asNumber(startedRaw) * 1000).toISOString() : new Date().toISOString(),
+    position: position.length >= 2 ? { x: asNumber(position[0]), z: asNumber(position[1]) } : null,
+    positionDescriptor:
+      asString(event.PositionDescriptor ?? event.positionDescriptor) || null,
+    clearedAt: null
+  };
+}
+
+function parseJoiningPlayer(event: Record<string, unknown>): LivePlayer | null {
+  const { name, id } = splitNameId(event.Player ?? event.player ?? event.Joiner ?? event.joiner);
+  if (!id) {
+    return null;
+  }
+  // Webhooks don't carry coordinates — location stays null until the next poll.
+  return {
+    robloxId: id,
+    name,
+    team: asString(event.Team ?? event.team),
+    callsign: null,
+    permission: asString(event.Permission ?? event.permission) || "Normal",
+    wantedLevel: 0,
+    location: null
+  };
+}
+
+/**
+ * Best-effort interpretation of a verified PRC webhook event into a live-state
+ * delta. CAD-relevant only: emergency-call created (incoming-911 tray), player
+ * join/leave (roster freshness). Non-CAD events (kills, mod calls, command logs,
+ * bans) are out of scope for the CAD and return null — they are not surfaced here
+ * (a future moderation panel owns that data shape).
+ *
+ * NOTE: the precise PRC event field names are interpreted defensively and should
+ * be confirmed against real deliveries; anything we can't confidently map returns
+ * null (the delivery is still acknowledged once its signature verifies).
+ */
+export function applyErlcEvent(
+  current: LiveServerState,
+  rawEvent: unknown
+): Partial<LiveServerState> | null {
+  const event = asRecord(rawEvent);
+  const type = asString(event.event ?? event.type ?? event.Event ?? event.Type).toLowerCase();
+  // Some providers nest the payload under `data`.
+  const payload = asRecord(event.data ?? event.Data);
+  const body = Object.keys(payload).length > 0 ? { ...payload, ...event } : event;
+
+  if (type.includes("call") || type.includes("emergency") || type.includes("911")) {
+    const call = parseIncomingCall(body);
+    if (!call) {
+      return null;
+    }
+    if (current.incomingCalls.some((existing) => existing.externalId === call.externalId)) {
+      return null; // already in the tray (dedupe by call number)
+    }
+    return { incomingCalls: [...current.incomingCalls, call] };
+  }
+
+  if (type.includes("join")) {
+    const player = parseJoiningPlayer(body);
+    if (!player) {
+      return null;
+    }
+    if (current.players.some((existing) => existing.robloxId === player.robloxId)) {
+      return null;
+    }
+    return { players: [...current.players, player], online: true };
+  }
+
+  if (type.includes("leave") || type.includes("quit") || type.includes("disconnect")) {
+    const { id } = splitNameId(body.Player ?? body.player ?? body.Joiner ?? body.joiner);
+    if (!id) {
+      return null;
+    }
+    return { players: current.players.filter((existing) => existing.robloxId !== id) };
+  }
+
+  return null;
+}
