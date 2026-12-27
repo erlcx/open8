@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 
 import { findCommunity, getCommunityAccess } from "../lib/access";
-import { requireRequestContext } from "../lib/context";
+import { renewRequestContext } from "../lib/context";
 import { livekitConfigured } from "../lib/env";
 import { channelIdFromRoom, getWebhookReceiver } from "../lib/livekit";
 import { radioStaffFlags } from "../lib/radio-access";
@@ -28,7 +28,7 @@ export async function registerRadioRealtimeRoutes(app: FastifyInstance) {
     { websocket: true },
     async (socket, request: FastifyRequest) => {
       const subscribed = await subscribeRadioRealtime(socket, async () => {
-        const access = await getCommunityAccess(await requireRequestContext(request));
+        const access = await getCommunityAccess(await renewRequestContext(request));
         const staff = radioStaffFlags(access.subject);
         return staff.hasAccess || staff.isManager || staff.isModerator;
       });

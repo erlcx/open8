@@ -11,6 +11,7 @@ import type { AuditActionType } from "@open8/types";
 import { getCommunityAccess, memberIdentity } from "../lib/access";
 import { accessChanged } from "../lib/access-changed";
 import { loadAuthority, lockMembership } from "../lib/authority";
+import { optionalUploadedImage } from "../lib/uploaded-image";
 import { endDepartmentDuty } from "../lib/cad-duty";
 import { uniqueSlug } from "../lib/slug";
 import { requireRequestContext } from "../lib/context";
@@ -251,6 +252,7 @@ export async function registerDepartmentRoutes(app: FastifyInstance) {
           ),
           input.reason
         );
+        const ended = await endDepartmentDuty(tx, current.id, context.account.id);
         await tx
           .update(schema.memberDepartmentAssignments)
           .set({ removedAt: now, removedByAccountId: context.account.id })
@@ -260,7 +262,6 @@ export async function registerDepartmentRoutes(app: FastifyInstance) {
               isNull(schema.memberDepartmentAssignments.removedAt)
             )
           );
-        const ended = await endDepartmentDuty(tx, current.id, context.account.id);
 
         await recordDepartmentAudit(tx, {
           actorAccountId: context.account.id,
@@ -671,7 +672,7 @@ function parseCreateDepartmentBody(body: unknown) {
     name: requiredString(value.name, "name", 2, 120),
     shortName: requiredString(value.shortName, "shortName", 1, 24),
     callsignFormat: parseCallsignFormat(value.callsignFormat),
-    iconUrl: optionalNullableString(value.iconUrl, "iconUrl", 512),
+    iconUrl: optionalUploadedImage(value.iconUrl, "iconUrl"),
     description: optionalNullableString(value.description, "description", 1000),
     settings: stripDeprecatedDepartmentSettings(settings)
   };
@@ -688,7 +689,7 @@ function parseUpdateDepartmentBody(body: unknown) {
     values.callsignFormat = parseCallsignFormat(value.callsignFormat);
     changedFields.push("callsignFormat");
   }
-  assignOptional(values, changedFields, "iconUrl", optionalNullableString(value.iconUrl, "iconUrl", 512));
+  assignOptional(values, changedFields, "iconUrl", optionalUploadedImage(value.iconUrl, "iconUrl"));
   assignOptional(values, changedFields, "description", optionalNullableString(value.description, "description", 1000));
 
   const settings = optionalRecord(value.settings, "settings");

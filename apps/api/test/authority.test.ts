@@ -537,6 +537,9 @@ describe("input", () => {
     expect(await register("/images/uploads/2026/a.png")).toBe(200);
     const character = { displayName: "Jo", idPhotoUrl: "https://evil.example/a.png" };
     expect(await status("member", "POST", "/characters", character)).toBe(400);
+    const iconUrl = "https://evil.example/a.png";
+    expect(await status("owner", "PATCH", `/departments/${world.patrol.id}`, { iconUrl })).toBe(400);
+    expect(await status("owner", "PATCH", `/ranks/${world.rankIds.officer}`, { iconUrl })).toBe(400);
   });
 
   it("answers 404 for ids that can't exist", async () => {

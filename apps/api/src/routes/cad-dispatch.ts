@@ -10,6 +10,7 @@ import {
 
 import { getCommunityAccess, type CommunityAccess } from "../lib/access";
 import { writeAudit } from "../lib/audit";
+import { lockMembership } from "../lib/authority";
 import {
   boardModules,
   requireBoardRead,
@@ -719,36 +720,40 @@ export async function applyDutyOn(
   await requireCadModule(...boardModules);
   const actorAccountId = access.membership.accountId;
 
-  // One active unit per member.
-  const existing = await findOwnActiveUnit(access.membership.id);
-  if (existing) {
-    throw conflict("You're already on duty in this community.");
-  }
-
-  // A provided department must be one of the member's active assignments; the
-  // callsign defaults to that assignment's callsign when not given.
-  let resolvedCallsign = input.callsign ?? null;
-  if (input.departmentId) {
-    const assignment = await db.query.memberDepartmentAssignments.findFirst({
-      where: and(
-        eq(schema.memberDepartmentAssignments.membershipId, access.membership.id),
-        eq(schema.memberDepartmentAssignments.departmentId, input.departmentId),
-        isNull(schema.memberDepartmentAssignments.removedAt)
-      )
-    });
-    if (!assignment) {
-      throw blocked("You're not assigned to that department.");
-    }
-    if (resolvedCallsign === null) resolvedCallsign = assignment.callsign;
-  }
-
   const unit = await db.transaction(async (tx) => {
+    // Checked under the same locks as a suspension or a removal from the department, which
+    // take units off duty: whichever comes second sees what the other one did.
+    const membership = await lockMembership(tx, access.membership.id);
+    if (membership?.status !== "active") throw forbidden();
+    await lockBoard(tx);
+
+    if (await findOwnActiveUnit(membership.id, tx)) {
+      throw conflict("You're already on duty in this community.");
+    }
+
+    // A provided department must be one of the member's active assignments; the
+    // callsign defaults to that assignment's callsign when not given.
+    let callsign = input.callsign ?? null;
+    if (input.departmentId) {
+      const assignment = await tx.query.memberDepartmentAssignments.findFirst({
+        where: and(
+          eq(schema.memberDepartmentAssignments.membershipId, membership.id),
+          eq(schema.memberDepartmentAssignments.departmentId, input.departmentId),
+          isNull(schema.memberDepartmentAssignments.removedAt)
+        )
+      });
+      if (!assignment) {
+        throw blocked("You're not assigned to that department.");
+      }
+      callsign ??= assignment.callsign;
+    }
+
     const [created] = await tx
       .insert(schema.cadUnits)
       .values({
         membershipId: access.membership.id,
         departmentId: input.departmentId ?? null,
-        callsign: resolvedCallsign,
+        callsign,
         status: "available",
         createdByAccountId: actorAccountId
       })
@@ -766,7 +771,7 @@ export async function applyDutyOn(
       action: "unit.on_duty",
       objectType: "cad_unit",
       objectId: created.id,
-      metadata: { departmentId: input.departmentId ?? null, callsign: resolvedCallsign }
+      metadata: { departmentId: input.departmentId ?? null, callsign }
     });
 
     return created;

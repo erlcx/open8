@@ -3,11 +3,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db, schema } from "@open8/db";
 import type { PermissionKey } from "@open8/permissions";
 import { internalSecret } from "@open8/service-config";
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 
 import { startApi, type TestApi } from "./harness";
 
 const { cadBolos, cadCalls, cadUnits, gameConnections } = schema;
+
+const memberIds: Record<string, string> = {};
 
 /** What each member may do, through a community rank of their own. */
 const members: Record<string, PermissionKey[]> = {
@@ -31,6 +33,7 @@ beforeAll(async () => {
   for (const [name, permissions] of Object.entries(members)) {
     await api.signUp(name);
     const { member } = await api.must(name, "POST", "/v1/join");
+    memberIds[name] = member.id;
     const { rank } = await api.must("owner", "POST", "/v1/ranks", { name, permissions });
     await api.must("owner", "POST", `/v1/ranks/${rank.id}/members/${member.id}`);
   }
@@ -112,6 +115,47 @@ describe("at the same time", () => {
   });
 });
 
+describe("duty", () => {
+  const onDuty = () => db.query.cadUnits.findMany({ where: isNull(cadUnits.offDutyAt) });
+
+  it("ends with a suspension, even one that lands while going on duty", async () => {
+    for (const _ of times(15)) {
+      await Promise.all([
+        api.call("adam", "POST", "/v1/cad/units", {}),
+        api.must("owner", "POST", `/v1/members/${memberIds.adam}/suspend`)
+      ]);
+      expect(await onDuty()).toEqual([]);
+      await api.must("owner", "POST", `/v1/members/${memberIds.adam}/restore`);
+    }
+  });
+
+  it("starts once", async () => {
+    const results = await Promise.all(
+      times(4).map(() => api.call("adam", "POST", "/v1/cad/units", {}))
+    );
+    expect(results.map((result) => result.status).sort()).toEqual([200, 409, 409, 409]);
+  });
+
+  it("ends with the department, whose name can then be used again", async () => {
+    for (const _ of times(10)) {
+      const { department } = await api.must("owner", "POST", "/v1/departments", {
+        name: "Marine",
+        shortName: "MAR"
+      });
+      const seat = `/v1/departments/${department.id}/members/${memberIds.adam}`;
+      await api.must("owner", "POST", seat);
+      const [archived, , removed] = await Promise.all([
+        api.call("owner", "POST", `/v1/departments/${department.id}/archive`),
+        api.call("adam", "POST", "/v1/cad/units", { departmentId: department.id }),
+        api.call("owner", "DELETE", seat)
+      ]);
+      expect(archived.status).toBe(200);
+      expect(removed.status).toBeLessThan(500);
+      expect(await onDuty()).toEqual([]);
+    }
+  });
+});
+
 describe("a call left without units", () => {
   it("reopens when the last unit moves away or goes off duty", async () => {
     const [adam, boy] = [await goOnDuty("adam"), await goOnDuty("boy")];
@@ -179,6 +223,17 @@ describe("permissions", () => {
   });
 });
 
+it("closes the live feed of someone who signed out", async () => {
+  const socket = await openSocket("boy");
+  await socket.next("dispatch.snapshot");
+  api.signedOut.add("boy");
+  // Anything that changes access asks every open socket again, as does a timer.
+  await api.must("owner", "POST", `/v1/members/${memberIds.visitor}/suspend`);
+  api.signedOut.delete("boy");
+  await api.must("owner", "POST", `/v1/members/${memberIds.visitor}/restore`);
+  await expect.poll(socket.closed).toBe(true);
+});
+
 /** Collects what the CAD socket sends to `user`. */
 async function openSocket(user: string) {
   const socket = await api.app.injectWS("/v1/cad/realtime", {
@@ -198,6 +253,7 @@ async function openSocket(user: string) {
       await next(type);
       return messages.map((message) => message.type);
     },
+    closed: () => socket.readyState === socket.CLOSED,
     close: () => socket.terminate()
   };
 }

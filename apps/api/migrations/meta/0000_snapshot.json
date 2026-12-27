@@ -1,5 +1,5 @@
 {
-  "id": "4f4a2223-db82-4f76-a267-c86ca8647ad3",
+  "id": "e8d747d2-d8e0-4e7c-ae8b-6679bd950688",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -3275,6 +3275,7 @@
             }
           ],
           "isUnique": true,
+          "where": "\"departments\".\"archived_at\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}

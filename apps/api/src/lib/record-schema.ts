@@ -11,6 +11,7 @@ import {
 } from "@open8/types";
 
 import { validationError } from "./errors";
+import { uploadedImage } from "./uploaded-image";
 
 /**
  * The custom-field schema engine. Validates per-type field config and normalizes
@@ -151,6 +152,7 @@ function coerceValue(definition: FieldDefinition, value: unknown): unknown {
     case "text":
       return requireBoundedString(definition, requireString(value, field));
     case "image":
+      return uploadedImage(requireString(value, field), definition.label);
     case "lookup":
       return requireString(value, field);
     case "number":

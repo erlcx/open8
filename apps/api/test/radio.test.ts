@@ -22,6 +22,8 @@ let livekit: Server;
 let channelId: string;
 /** Who is connected to the channel's room, by membership id. */
 const room = new Map<string, Connected>();
+/** LiveKit takes the request and never answers. */
+let hanging = false;
 
 /** Stands in for LiveKit's room API, with everyone in the one channel's room. */
 async function startLivekitStub() {
@@ -36,6 +38,7 @@ async function startLivekitStub() {
     const participant = room.get(body.identity);
     switch (request.url?.split("/").at(-1)) {
       case "ListRooms":
+        if (hanging) return;
         return reply({ rooms: room.size ? [{ name: `radio:${channelId}` }] : [] });
       case "ListParticipants":
         return reply({ participants: body.room === `radio:${channelId}` ? [...room.values()] : [] });
@@ -160,7 +163,7 @@ describe("losing access while connected", () => {
     expect(officer()).toBeDefined();
 
     await api.must("owner", "POST", `${officerUrl()}/${action}`);
-    expect(officer()).toBeUndefined();
+    await expect.poll(officer).toBeUndefined();
     await connect(token);
     expect(officer()).toBeUndefined();
 
@@ -173,8 +176,17 @@ describe("losing access while connected", () => {
     await joinAndConnect("officer");
     const rankUrl = `/v1/ranks/${world.rankIds.officer}`;
     await api.must("owner", "PATCH", rankUrl, { permissions: ["cad.access"] });
-    expect(officer()).toBeUndefined();
+    await expect.poll(officer).toBeUndefined();
     await api.must("owner", "PATCH", rankUrl, { permissions: ["cad.access", "radio.access"] });
+  });
+
+  it("doesn't keep staff waiting for a voice server that hangs", async () => {
+    hanging = true;
+    const started = Date.now();
+    await api.must("owner", "POST", `${officerUrl()}/suspend`);
+    await api.must("owner", "POST", `${officerUrl()}/restore`);
+    hanging = false;
+    expect(Date.now() - started).toBeLessThan(2000);
   });
 
   it("removes everyone but staff when the channel is locked", async () => {

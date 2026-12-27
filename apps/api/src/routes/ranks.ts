@@ -17,6 +17,7 @@ import type { AuditActionType } from "@open8/types";
 import { getCommunityAccess, memberIdentity, type CommunityAccess } from "../lib/access";
 import { accessChanged } from "../lib/access-changed";
 import { loadAuthority, lockMembership } from "../lib/authority";
+import { optionalUploadedImage } from "../lib/uploaded-image";
 import { requireRequestContext } from "../lib/context";
 import { blocked, conflict, forbidden, notFound, validationError } from "../lib/errors";
 import { triggerCommunitySync, triggerMemberSync } from "../lib/discord-sync";
@@ -909,7 +910,7 @@ function parseCreateRankBody(body: unknown) {
     name: requiredString(value.name, "name", 2, 120),
     departmentId: optionalNullableString(value.departmentId, "departmentId", 36),
     position: optionalInteger(value.position, "position", 0, 10000),
-    iconUrl: optionalNullableString(value.iconUrl, "iconUrl", 512),
+    iconUrl: optionalUploadedImage(value.iconUrl, "iconUrl"),
     permissions: parseRankPermissions(value.permissions) ?? [],
     isAdmin: parseRankIsAdmin(value.isAdmin) ?? false,
     reason: optionalString(value.reason, "reason", 500)
@@ -924,7 +925,7 @@ function parseUpdateRankBody(body: unknown) {
   assignOptional(values, changedFields, "name", optionalString(value.name, "name", 120, 2));
   assignOptional(values, changedFields, "departmentId", optionalNullableString(value.departmentId, "departmentId", 36));
   assignOptional(values, changedFields, "position", optionalInteger(value.position, "position", 0, 10000));
-  assignOptional(values, changedFields, "iconUrl", optionalNullableString(value.iconUrl, "iconUrl", 512));
+  assignOptional(values, changedFields, "iconUrl", optionalUploadedImage(value.iconUrl, "iconUrl"));
 
   const permissions = parseRankPermissions(value.permissions);
   if (permissions !== undefined) {

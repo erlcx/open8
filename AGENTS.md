@@ -88,6 +88,12 @@ touching Radio's floor control (`apps/radio/src/lib/voice/floor.ts`).
   `pnpm db:generate` and commit the migration it writes to `apps/api/migrations`. Hosted servers
   apply those when they start. A test fails if the schema and the migrations differ. Nothing has
   been released yet, so **no backwards-compat/fallback shims**.
+- **Transactions.** Helpers take `tx: DbExecutor` first and use only that. Outside production,
+  using the global `db` inside a transaction throws. Take locks in this order: membership
+  (`lockMembership`), dispatch board (`lockBoard`), then the rows being changed.
+- **When access changes, say so.** After committing anything that affects what someone may do
+  (status, ranks, departments, permissions), call `accessChanged`. It refreshes open apps and
+  takes people who lost access off the CAD feed and the radio.
 - **Shared code lives in packages — extract on the second consumer, not before.** The product
   apps (CMS/CAD/Radio) stay thin around the shared packages, each at its own altitude:
   presentational components in `@open8/ui`, transport in `@open8/api-client`, React app glue

@@ -15,7 +15,8 @@ export async function accessChanged(reason: string, log: FastifyBaseLogger) {
   try {
     await Promise.all([recheckCadSubscribers(), recheckRadioSubscribers()]);
     const community = await findCommunity();
-    if (community) await enforceRadioAccess(community, reason, log);
+    // Not awaited: a voice server that doesn't answer mustn't hold up a ban. Handles its own errors.
+    if (community) void enforceRadioAccess(community, reason, log);
   } catch (err) {
     // The change is saved, and the regular re-check will catch up.
     log.error({ err, reason }, "couldn't apply an access change to open connections");

@@ -73,6 +73,12 @@ export async function requireRequestContext(request: FastifyRequest) {
   return request.context;
 }
 
+/** Ask who the caller is again, for a socket that may have outlived their sign-in. */
+export function renewRequestContext(request: FastifyRequest) {
+  request.context = undefined;
+  return requireRequestContext(request);
+}
+
 async function resolveSession(request: FastifyRequest) {
   const response = await fetch(`${env.authServiceUrl}/session`, {
     headers: {

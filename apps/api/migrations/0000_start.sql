@@ -815,7 +815,7 @@ CREATE INDEX "community_memberships_status_idx" ON "community_memberships" USING
 CREATE INDEX "dataset_entries_dataset_created_idx" ON "dataset_entries" USING btree ("dataset_id","created_at");--> statement-breakpoint
 CREATE UNIQUE INDEX "datasets_slug_idx" ON "datasets" USING btree ("slug");--> statement-breakpoint
 CREATE UNIQUE INDEX "datasets_kind_idx" ON "datasets" USING btree ("kind") WHERE "datasets"."kind" <> 'custom';--> statement-breakpoint
-CREATE UNIQUE INDEX "departments_name_idx" ON "departments" USING btree ("name");--> statement-breakpoint
+CREATE UNIQUE INDEX "departments_name_idx" ON "departments" USING btree ("name") WHERE "departments"."archived_at" is null;--> statement-breakpoint
 CREATE UNIQUE INDEX "departments_slug_idx" ON "departments" USING btree ("slug");--> statement-breakpoint
 CREATE UNIQUE INDEX "discord_connections_guild_idx" ON "discord_connections" USING btree ("guild_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "discord_member_state_membership_connection_idx" ON "discord_member_state" USING btree ("membership_id","connection_id");--> statement-breakpoint

@@ -27,7 +27,6 @@ interface TemplateParams {
 }
 
 /** Transaction-or-db handle the seeding helpers read and write through. */
-type Exec = Pick<typeof db, "select" | "insert">;
 
 export async function registerTemplateRoutes(app: FastifyInstance) {
   // The catalog is static, curated content — list it to anyone who can read
@@ -178,7 +177,7 @@ async function applyLicenseTypeTemplate(accountId: string, template: LicenseType
 
 async function applyDatasetTemplate(accountId: string, template: DatasetTemplate) {
   await ensureBuiltInDatasets();
-  const dataset = await getDatasetByKind(template.datasetKind);
+  const dataset = await getDatasetByKind(db, template.datasetKind);
   if (!dataset) {
     throw notFound("Dataset was not found");
   }
@@ -242,7 +241,7 @@ async function applyDatasetTemplate(accountId: string, template: DatasetTemplate
  * (a bound-dataset field) and target (a field in this scope) exist and have
  * compatible types — leaving editable starting values, never broken bindings.
  */
-async function seedFields(exec: Exec, scope: FieldScope, fields: TemplateField[]) {
+async function seedFields(exec: DbExecutor, scope: FieldScope, fields: TemplateField[]) {
   const existing = await exec
     .select({ key: schema.recordFieldDefinitions.key })
     .from(schema.recordFieldDefinitions)
@@ -284,7 +283,7 @@ async function seedFields(exec: Exec, scope: FieldScope, fields: TemplateField[]
 
     for (const field of lookups) {
       const binding = field.lookup;
-      const dataset = binding ? await getDatasetByKind(binding.datasetKind) : undefined;
+      const dataset = binding ? await getDatasetByKind(exec, binding.datasetKind) : undefined;
       if (!binding || !dataset) {
         continue;
       }

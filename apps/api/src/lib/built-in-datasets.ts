@@ -53,8 +53,8 @@ export async function datasetSlugTaken(tx: DbExecutor, slug: string, excludeId?:
 }
 
 /** Fetch the dataset of a built-in kind (there is at most one of each). */
-export async function getDatasetByKind(kind: DatasetKind) {
-  return db.query.datasets.findFirst({
+export async function getDatasetByKind(tx: DbExecutor, kind: DatasetKind) {
+  return tx.query.datasets.findFirst({
     where: eq(schema.datasets.kind, kind)
   });
 }

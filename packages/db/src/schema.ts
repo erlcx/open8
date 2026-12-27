@@ -613,7 +613,9 @@ export const departments = pgTable(
     ...archiveFields
   },
   (table) => ({
-    nameIdx: uniqueIndex("departments_name_idx").on(table.name),
+    nameIdx: uniqueIndex("departments_name_idx")
+      .on(table.name)
+      .where(sql`${table.archivedAt} is null`),
     slugIdx: uniqueIndex("departments_slug_idx").on(table.slug)
   })
 );

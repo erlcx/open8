@@ -834,6 +834,11 @@ export async function applyApplicationAccept(
           .returning();
         await recordMembershipApproval(tx, actorAccountId, membership.id);
       } else {
+        if (!hasCommunityPermission(access.subject, "cms.members.manage")) {
+          throw forbidden(
+            "The applicant was a member before. Only someone who can manage members can bring them back."
+          );
+        }
         ({ membership } = await changeMemberStatus(
           tx,
           access,
