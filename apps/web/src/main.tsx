@@ -17,7 +17,7 @@ const router = createBrowserRouter([
     path: "/login",
     element: (
       <LoginPage
-        tagline="One account for your community, live operations, and team communications."
+        tagline="Use the Roblox account you play on."
         logoUrl={brandAssetUrl(env.cdnUrl, "open8-wordmark", 390)}
         devLoginEnabled={env.devLoginEnabled}
       />
