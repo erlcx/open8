@@ -1,5 +1,4 @@
 import { useId } from "react";
-import type { CommunityAccessMode } from "@open8/types";
 import {
   cn,
   Field,
@@ -10,14 +9,6 @@ import {
   Switch,
   visibleFill
 } from "@open8/ui";
-
-export const accessModeDescription: Record<CommunityAccessMode, string> = {
-  private: "Invite only. Staff add members directly.",
-  application: "People apply to join and staff review them.",
-  public: "Anyone can join instantly."
-};
-
-export const accessModeOptions: CommunityAccessMode[] = ["private", "application", "public"];
 
 /** A pragmatic list of common timezones for the picker. */
 export const timezoneOptions = [
@@ -49,7 +40,7 @@ export const timezoneOptions = [
 export const timezoneLabel = (zone: string) =>
   (zone.split("/").pop() ?? zone).replaceAll("_", " ");
 
-/** Editable community fields shared by the setup and settings forms. */
+/** What can be typed about the community. Empty text means there is none. */
 export interface CommunityFieldValues {
   name: string;
   shortName: string;
@@ -57,39 +48,16 @@ export interface CommunityFieldValues {
   logoUrl: string;
   bannerUrl: string;
   accentColor: string;
-  region: string;
   timezone: string;
-  discordInviteUrl: string;
   erlcServerCode: string;
-  accessMode: CommunityAccessMode;
-  cadEnabled: boolean;
-  radioEnabled: boolean;
+  discordInviteUrl: string;
   website: string;
+  youtube: string;
   /** X (formerly Twitter) profile URL. */
   twitter: string;
-  youtube: string;
 }
 
 export type CommunityFieldErrors = Partial<Record<keyof CommunityFieldValues, string>>;
-
-export const emptyCommunityValues: CommunityFieldValues = {
-  name: "",
-  shortName: "",
-  description: "",
-  logoUrl: "",
-  bannerUrl: "",
-  accentColor: "",
-  region: "",
-  timezone: "UTC",
-  discordInviteUrl: "",
-  erlcServerCode: "",
-  accessMode: "private",
-  cadEnabled: true,
-  radioEnabled: true,
-  website: "",
-  twitter: "",
-  youtube: ""
-};
 
 function isHttpUrl(value: string) {
   try {
@@ -107,55 +75,22 @@ function isImageUrl(value: string) {
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
-/**
- * Client-side validation that mirrors the platform API's rules so users get
- * immediate feedback. The server remains the source of truth.
- */
-export function validateCommunityFields(
-  edited: Partial<CommunityFieldValues>
-): CommunityFieldErrors {
-  const values = { ...emptyCommunityValues, ...edited };
+/** The API's rules, checked before sending. Expects trimmed values. */
+export function validateCommunityFields(values: CommunityFieldValues): CommunityFieldErrors {
   const errors: CommunityFieldErrors = {};
-  const name = values.name.trim();
 
-  if (name.length < 2) {
-    errors.name = "Name must be at least 2 characters.";
-  } else if (name.length > 120) {
-    errors.name = "Name must be at most 120 characters.";
+  if (values.name.length < 2) errors.name = "Use at least 2 characters.";
+  if (values.erlcServerCode.length > 80) errors.erlcServerCode = "Use at most 80 characters.";
+  for (const key of ["logoUrl", "bannerUrl"] as const) {
+    if (values[key] && !isImageUrl(values[key])) errors[key] = "Choose the image again.";
   }
-
-  if (values.shortName.trim().length > 24) {
-    errors.shortName = "Short name must be at most 24 characters.";
+  for (const key of ["discordInviteUrl", "website", "youtube", "twitter"] as const) {
+    if (values[key] && !isHttpUrl(values[key])) {
+      errors[key] = "Use a full address, starting with https://.";
+    }
   }
-  if (values.description.trim().length > 1000) {
-    errors.description = "Description must be at most 1000 characters.";
-  }
-  if (values.logoUrl.trim() && !isImageUrl(values.logoUrl.trim())) {
-    errors.logoUrl = "Enter a valid http(s) URL.";
-  }
-  if (values.bannerUrl.trim() && !isImageUrl(values.bannerUrl.trim())) {
-    errors.bannerUrl = "Enter a valid http(s) URL.";
-  }
-  if (values.discordInviteUrl.trim() && !isHttpUrl(values.discordInviteUrl.trim())) {
-    errors.discordInviteUrl = "Enter a valid http(s) URL.";
-  }
-  if (values.website.trim() && !isHttpUrl(values.website.trim())) {
-    errors.website = "Enter a valid http(s) URL.";
-  }
-  if (values.twitter.trim() && !isHttpUrl(values.twitter.trim())) {
-    errors.twitter = "Enter a valid http(s) URL.";
-  }
-  if (values.youtube.trim() && !isHttpUrl(values.youtube.trim())) {
-    errors.youtube = "Enter a valid http(s) URL.";
-  }
-  if (values.region.trim().length > 80) {
-    errors.region = "Region must be at most 80 characters.";
-  }
-  if (values.erlcServerCode.trim().length > 80) {
-    errors.erlcServerCode = "Server code must be at most 80 characters.";
-  }
-  if (values.accentColor.trim() && !HEX_COLOR.test(values.accentColor.trim())) {
-    errors.accentColor = "Use a hex color like #2563eb.";
+  if (values.accentColor && !HEX_COLOR.test(values.accentColor)) {
+    errors.accentColor = "Use a color code like #2563eb.";
   }
 
   return errors;

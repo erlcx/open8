@@ -94,7 +94,7 @@ async function checkGameServer(community: Community): Promise<Result> {
     )
   });
   if (!connection || connection.status === "disconnected") {
-    return { status: "not_set_up", missing: [], message: "No game server is connected." };
+    return { status: "not_set_up", missing: [], message: null };
   }
   return connection.status === "error"
     ? failed(connection.lastError ?? "The last sync failed.")

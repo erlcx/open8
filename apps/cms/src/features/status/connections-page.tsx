@@ -14,7 +14,7 @@ import {
 import { errorMessage } from "@open8/api-client";
 
 import { useCommunityContext } from "../communities/community-layout";
-import { Restart, SetupGuide } from "./setup-guide";
+import { Restart, Settings, SetupGuide } from "./setup-guide";
 import { useStatus } from "./use-status";
 
 const services: Record<StatusCheck["key"], { name: string; does: string; page?: string }> = {
@@ -141,5 +141,12 @@ function Fix({ check }: { check: StatusCheck }) {
     );
   }
 
-  return check.missing.length > 0 && !services[check.key].page ? <SetupGuide check={check} /> : null;
+  if (check.missing.length === 0) return null;
+  return services[check.key].page ? (
+    <p className="break-words text-sm">
+      Still missing: <Settings names={check.missing} />.
+    </p>
+  ) : (
+    <SetupGuide check={check} />
+  );
 }

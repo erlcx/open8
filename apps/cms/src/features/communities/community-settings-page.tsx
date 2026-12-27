@@ -36,24 +36,35 @@ import {
   AccentColorField,
   AppSwitch,
   type CommunityFieldErrors,
+  type CommunityFieldValues,
   hasErrors,
   timezoneLabel,
   timezoneOptions,
   validateCommunityFields
 } from "./community-form";
 
-const valuesOf = (community: CommunityRecord) => ({
+const valuesOf = (community: CommunityRecord): CommunityFieldValues => ({
   name: community.name,
   shortName: community.shortName ?? "",
   description: community.description ?? "",
   logoUrl: community.logoUrl ?? "",
   bannerUrl: community.bannerUrl ?? "",
   accentColor: community.accentColor ?? "",
+  timezone: community.timezone,
+  erlcServerCode: community.erlcServerCode ?? "",
   discordInviteUrl: community.discordInviteUrl ?? "",
-  timezone: community.timezone
+  website: community.settings.socials?.website ?? "",
+  youtube: community.settings.socials?.youtube ?? "",
+  twitter: community.settings.socials?.twitter ?? ""
 });
 
-type Values = ReturnType<typeof valuesOf>;
+const links: { key: keyof CommunityFieldValues; label: string; placeholder: string; isUrl?: boolean }[] = [
+  { key: "discordInviteUrl", label: "Discord invite", placeholder: "https://discord.gg/libertycounty" },
+  { key: "erlcServerCode", label: "ER:LC server code", placeholder: "LCRP1", isUrl: false },
+  { key: "website", label: "Website", placeholder: "https://libertycountyrp.com" },
+  { key: "youtube", label: "YouTube", placeholder: "https://youtube.com/@libertycountyrp" },
+  { key: "twitter", label: "X (Twitter)", placeholder: "https://x.com/libertycountyrp" }
+];
 
 export function CommunitySettingsPage() {
   const { community, viewer } = useCommunityContext();
@@ -67,27 +78,39 @@ export function CommunitySettingsPage() {
     return <Forbidden description="You don't have permission to change the community's settings." />;
   }
 
-  function setField(key: keyof Values, value: string) {
+  function setField(key: keyof CommunityFieldValues, value: string) {
     edit({ [key]: value });
     setErrors(({ [key]: _, ...rest }) => rest);
   }
 
-  function handleSubmit(event: FormEvent) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const next = Object.fromEntries(
       Object.entries(values).map(([key, value]) => [key, value.trim()])
-    ) as Values;
+    ) as unknown as CommunityFieldValues;
     const problems = validateCommunityFields(next);
     setErrors(problems);
-    if (hasErrors(problems)) return;
+    if (hasErrors(problems)) {
+      const form = event.currentTarget;
+      requestAnimationFrame(() =>
+        form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+      );
+      return;
+    }
 
     edit(next);
+    const { website, youtube, twitter, ...fields } = next;
+    const socials = Object.fromEntries(
+      Object.entries({ website, youtube, twitter }).filter(([, url]) => url)
+    );
     update.mutate(
       {
-        ...next,
+        ...fields,
         shortName: next.shortName || null,
         description: next.description || null,
-        accentColor: next.accentColor || null
+        accentColor: next.accentColor || null,
+        erlcServerCode: next.erlcServerCode || null,
+        settings: { ...community.settings, socials }
       },
       {
         onSuccess: () => toast({ title: "Changes saved", variant: "success" }),
@@ -147,34 +170,21 @@ export function CommunitySettingsPage() {
                   </FieldControl>
                   <FieldDescription>People see this before they join.</FieldDescription>
                 </Field>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field error={errors.discordInviteUrl}>
-                    <FieldLabel>Discord invite</FieldLabel>
-                    <FieldControl>
-                      <Input
-                        value={values.discordInviteUrl}
-                        onChange={(event) => setField("discordInviteUrl", event.target.value)}
-                        placeholder="https://discord.gg/libertycounty"
-                        inputMode="url"
-                      />
-                    </FieldControl>
-                  </Field>
-                  <Field>
-                    <FieldLabel>Time zone</FieldLabel>
-                    <Select value={values.timezone} onValueChange={(zone) => setField("timezone", zone)}>
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {zones.map((zone) => (
-                          <SelectItem key={zone} value={zone}>
-                            {timezoneLabel(zone)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                </div>
+                <Field>
+                  <FieldLabel>Time zone</FieldLabel>
+                  <Select value={values.timezone} onValueChange={(zone) => setField("timezone", zone)}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {zones.map((zone) => (
+                        <SelectItem key={zone} value={zone}>
+                          {timezoneLabel(zone)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
               </Stack>
             </CardContent>
           </Card>
@@ -216,12 +226,34 @@ export function CommunitySettingsPage() {
             </CardContent>
           </Card>
 
+          <Card>
+            <CardHeader>
+              <CardTitle>Links</CardTitle>
+              <CardDescription>Members see these on Home.</CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-4 sm:grid-cols-2">
+              {links.map(({ key, label, placeholder, isUrl = true }) => (
+                <Field key={key} error={errors[key]}>
+                  <FieldLabel>{label}</FieldLabel>
+                  <FieldControl>
+                    <Input
+                      value={values[key]}
+                      onChange={(event) => setField(key, event.target.value)}
+                      placeholder={placeholder}
+                      inputMode={isUrl ? "url" : undefined}
+                    />
+                  </FieldControl>
+                </Field>
+              ))}
+            </CardContent>
+          </Card>
+
           <Apps />
 
           <SaveBar
             dirty={dirty}
             saving={update.isPending}
-            problem={hasErrors(errors) ? Object.values(errors)[0] : null}
+            problem={hasErrors(errors) ? "Fix the fields marked in red" : null}
             onDiscard={() => {
               discard();
               setErrors({});

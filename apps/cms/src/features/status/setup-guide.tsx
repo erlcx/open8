@@ -67,20 +67,23 @@ export function SetupGuide({ check }: { check: StatusCheck }) {
         </>
       ) : null}
       <li>
-        Fill in{" "}
-        {check.missing.map((name, index) => (
-          <span key={name}>
-            {index === 0 ? "" : index === check.missing.length - 1 ? " and " : ", "}
-            <Code>{name}</Code>
-          </span>
-        ))}{" "}
-        in the <Code>.env</Code> file on your server.
+        Fill in <Settings names={check.missing} /> in the <Code>.env</Code> file on your server.
       </li>
       <li>
         <Restart />
       </li>
     </ol>
   );
+}
+
+/** "A, B and C", for names in the `.env` file. */
+export function Settings({ names }: { names: string[] }) {
+  return names.map((name, index) => (
+    <span key={name}>
+      {index === 0 ? "" : index === names.length - 1 ? " and " : ", "}
+      <Code>{name}</Code>
+    </span>
+  ));
 }
 
 /** Settings are only read when the server starts. */
