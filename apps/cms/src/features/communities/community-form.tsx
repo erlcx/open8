@@ -45,6 +45,10 @@ export const timezoneOptions = [
   "Pacific/Auckland"
 ];
 
+/** "Europe/London" as "London". */
+export const timezoneLabel = (zone: string) =>
+  (zone.split("/").pop() ?? zone).replaceAll("_", " ");
+
 /** Editable community fields shared by the setup and settings forms. */
 export interface CommunityFieldValues {
   name: string;
@@ -107,7 +111,10 @@ const HEX_COLOR = /^#[0-9a-f]{6}$/i;
  * Client-side validation that mirrors the platform API's rules so users get
  * immediate feedback. The server remains the source of truth.
  */
-export function validateCommunityFields(values: CommunityFieldValues): CommunityFieldErrors {
+export function validateCommunityFields(
+  edited: Partial<CommunityFieldValues>
+): CommunityFieldErrors {
+  const values = { ...emptyCommunityValues, ...edited };
   const errors: CommunityFieldErrors = {};
   const name = values.name.trim();
 
@@ -209,11 +216,13 @@ export function AppSwitch({
   label,
   description,
   checked,
+  disabled,
   onChange
 }: {
   label: string;
   description: string;
   checked: boolean;
+  disabled?: boolean;
   onChange: (checked: boolean) => void;
 }) {
   const id = useId();
@@ -223,7 +232,7 @@ export function AppSwitch({
         <span className="text-sm font-medium">{label}</span>
         <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>
       </label>
-      <Switch id={id} checked={checked} onCheckedChange={onChange} aria-label={label} />
+      <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} aria-label={label} />
     </div>
   );
 }

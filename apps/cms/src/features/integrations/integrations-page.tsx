@@ -1,10 +1,16 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import {
   Alert,
   AlertDescription,
   AlertTitle,
   Button,
   Card,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   ErrorState,
   Field,
   FieldControl,
@@ -20,6 +26,7 @@ import {
 } from "@open8/ui";
 
 import { errorMessage } from "@open8/api-client";
+import { BackLink } from "../../components/back-link";
 import { CopyInput } from "../../components/copy-input";
 import type { GameConnection, GameServerSummary } from "../../lib/api";
 import {
@@ -35,37 +42,31 @@ import { useConfirm } from "../../lib/use-confirm";
 import { useCommunityContext } from "../communities/community-layout";
 
 /**
- * Game integration settings (`cms.integrations.manage`): connect the community's
- * ER:LC private server by its server key so the CAD gets live data (players,
- * positions, incoming 911 calls) and can run in-game commands. The raw key is
- * verified against ER:LC and stored encrypted by the integrations service — the
- * CMS only ever sees a recognition hint.
+ * Connects the community's ER:LC private server by its key. The integrations service checks
+ * the key with ER:LC and keeps it encrypted; the CMS only ever sees how it ends.
  */
 export function IntegrationsPage() {
   const { viewer } = useCommunityContext();
-
   const query = useGameConnections({ enabled: viewer.canManageIntegrations });
 
   if (!viewer.canManageIntegrations) {
-    return (
-      <Stack gap="lg">
-        <PageHeader title="Game integration" />
-        <Forbidden description="You don't have permission to manage the game integration." />
-      </Stack>
-    );
+    return <Forbidden description="You don't have permission to manage the game server." />;
   }
 
-  const connection = query.data?.find((row) => row.provider === "erlc") ?? null;
+  const connection = query.data?.find((row) => row.provider === "erlc");
 
   return (
-    <Stack gap="lg" className="max-w-3xl">
-      <PageHeader title="Game integration" />
+    <Stack gap="lg" className="max-w-2xl">
+      <PageHeader
+        breadcrumb={<BackLink to="/settings/connections">Connections</BackLink>}
+        title="Game server"
+      />
 
       {query.isPending ? (
-        <LoadingState label="Loading the game connection…" />
+        <LoadingState label="Loading the game server…" />
       ) : query.isError ? (
         <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
-      ) : connection && connection.configured ? (
+      ) : connection?.configured ? (
         <ConnectedCard connection={connection} />
       ) : (
         <ConnectCard />
@@ -104,12 +105,10 @@ function ConnectCard() {
         }}
       >
         <Stack gap="md">
-          <div>
-            <h2 className="text-[17px] font-semibold leading-6">Connect your server</h2>
-            <p className="text-sm text-muted-foreground">
-              Shows the CAD who's in the game, where they are on the map, and new 911 calls.
-            </p>
-          </div>
+          <p className="text-sm">
+            Connect your private server and the CAD shows who's in the game, where they are on the map,
+            and new 911 calls.
+          </p>
           <Field required>
             <FieldLabel>ER:LC server key</FieldLabel>
             <FieldControl>
@@ -122,7 +121,7 @@ function ConnectCard() {
               />
             </FieldControl>
             <FieldDescription>
-              It's in the settings of your private server in ER:LC, under API. It's stored encrypted.
+              In ER:LC, open your private server's settings and look under API.
             </FieldDescription>
           </Field>
           <div>
@@ -136,18 +135,13 @@ function ConnectCard() {
   );
 }
 
-/** A key is stored: status, test, rotate, disconnect. */
-function ConnectedCard({
-  connection
-}: {
-  connection: GameConnection;
-}) {
+/** A key is stored: test it, change it or disconnect. */
+function ConnectedCard({ connection }: { connection: GameConnection }) {
   const { toast } = useToast();
   const { confirm, dialog } = useConfirm();
   const test = useTestGameConnection();
-  const rotate = useRotateGameServerKey();
   const disconnect = useDisconnectGameServer();
-  const [newKey, setNewKey] = useState("");
+  const [changingKey, setChangingKey] = useState(false);
 
   function runTest() {
     test.mutate(connection.id, {
@@ -166,19 +160,6 @@ function ConnectedCard({
   async function handleDisconnect() {
     await disconnect.mutateAsync(connection.id);
     toast({ title: "Server disconnected", variant: "success" });
-  }
-
-  function rotateKey() {
-    rotate.mutate(
-      { connectionId: connection.id, serverKey: newKey.trim() },
-      {
-        onSuccess: ({ server }) => {
-          setNewKey("");
-          toast({ title: "Server key changed", description: serverLine(server), variant: "success" });
-        },
-        onError: (error) => toast({ title: errorMessage(error), variant: "destructive" })
-      }
-    );
   }
 
   return (
@@ -212,6 +193,9 @@ function ConnectedCard({
           <Button variant="outline" onClick={runTest} loading={test.isPending}>
             Test connection
           </Button>
+          <Button variant="outline" onClick={() => setChangingKey(true)}>
+            Change key
+          </Button>
           {connection.authorizationUrl ? (
             <Button asChild variant="outline">
               <a href={connection.authorizationUrl} target="_blank" rel="noreferrer">
@@ -240,22 +224,58 @@ function ConnectedCard({
 
       <WebhookCard connectionId={connection.id} />
 
-      <Card className="p-5">
-        <form
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (newKey.trim()) rotateKey();
-          }}
-        >
+      <ChangeKeyDialog connection={connection} open={changingKey} onOpenChange={setChangingKey} />
+      {dialog}
+    </Stack>
+  );
+}
+
+function ChangeKeyDialog({
+  connection,
+  open,
+  onOpenChange
+}: {
+  connection: GameConnection;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const { toast } = useToast();
+  const rotate = useRotateGameServerKey();
+  const [newKey, setNewKey] = useState("");
+
+  function change(next: boolean) {
+    onOpenChange(next);
+    if (next) return;
+    setNewKey("");
+    rotate.reset();
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!newKey.trim()) return;
+    rotate.mutate(
+      { connectionId: connection.id, serverKey: newKey.trim() },
+      {
+        onSuccess: ({ server }) => {
+          change(false);
+          toast({ title: "Key changed", description: serverLine(server), variant: "success" });
+        }
+      }
+    );
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={change}>
+      <DialogContent>
+        <form noValidate onSubmit={submit}>
           <Stack gap="md">
-            <div>
-              <h2 className="text-[17px] font-semibold leading-6">Change the server key</h2>
-              <p className="text-sm text-muted-foreground">
-                If ER:LC gave you a new key, the old one has stopped working.
-              </p>
-            </div>
-            <Field required>
+            <DialogHeader>
+              <DialogTitle>Change key</DialogTitle>
+              <DialogDescription>
+                For when ER:LC gives you a new key, because the old one stops working then.
+              </DialogDescription>
+            </DialogHeader>
+            <Field required error={rotate.isError ? errorMessage(rotate.error) : undefined}>
               <FieldLabel>New server key</FieldLabel>
               <FieldControl>
                 <Input
@@ -267,17 +287,18 @@ function ConnectedCard({
                 />
               </FieldControl>
             </Field>
-            <div>
-              <Button type="submit" variant="outline" disabled={!newKey.trim()} loading={rotate.isPending}>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => change(false)} disabled={rotate.isPending}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={!newKey.trim()} loading={rotate.isPending}>
                 Change key
               </Button>
-            </div>
+            </DialogFooter>
           </Stack>
         </form>
-      </Card>
-
-      {dialog}
-    </Stack>
+      </DialogContent>
+    </Dialog>
   );
 }
 

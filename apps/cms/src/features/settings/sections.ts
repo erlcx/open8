@@ -11,6 +11,7 @@ const SECTIONS: { label?: string; items: SettingsSection[] }[] = [
   {
     items: [
       { label: "Community", to: "/settings/community", show: (v) => v.canUpdate },
+      { label: "Joining", to: "/settings/joining", show: (v) => v.canUpdate },
       {
         label: "Connections",
         to: "/settings/connections",

@@ -38,7 +38,8 @@ import { MediaLibraryPage } from "./features/media/media-library-page";
 import { DiscordPage } from "./features/discord/discord-page";
 import { CadSettingsPage } from "./features/cad/cad-settings-page";
 import { IntegrationsPage } from "./features/integrations/integrations-page";
-import { StatusPage } from "./features/status/status-page";
+import { ConnectionsPage } from "./features/status/connections-page";
+import { JoiningPage } from "./features/settings/joining-page";
 import { SettingsIndex, SettingsLayout } from "./features/settings/settings-layout";
 import { ApplyLayout } from "./features/apply/apply-layout";
 import { ApplyPage } from "./features/apply/apply-page";
@@ -130,9 +131,10 @@ const router = createBrowserRouter([
             path: "settings",
             element: <SettingsLayout />,
             children: [
-              { index: true, element: <SettingsIndex /> },
-              { path: "community", element: page("Settings", <CommunitySettingsPage />) },
-              { path: "connections", element: page("Connections", <StatusPage />) },
+              { index: true, element: page("Settings", <SettingsIndex />) },
+              { path: "community", element: page("Community", <CommunitySettingsPage />) },
+              { path: "joining", element: page("Joining", <JoiningPage />) },
+              { path: "connections", element: page("Connections", <ConnectionsPage />) },
               { path: "connections/discord", element: page("Discord", <DiscordPage />) },
               { path: "connections/game-server", element: page("Game server", <IntegrationsPage />) },
               { path: "cad", element: page("CAD", <CadSettingsPage />) },
