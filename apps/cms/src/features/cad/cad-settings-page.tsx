@@ -47,7 +47,7 @@ export function CadSettingsPage() {
   if (!viewer.canManageCadSettings) {
     return (
       <Stack gap="lg">
-        <PageHeader eyebrow={community.name} title="CAD modules" />
+        <PageHeader title="CAD modules" />
         <Forbidden description="You don't have permission to configure the CAD." />
       </Stack>
     );
@@ -66,7 +66,6 @@ export function CadSettingsPage() {
   return (
     <Stack gap="lg">
       <PageHeader
-        eyebrow={community.name}
         title="CAD modules"
         description="Choose which CAD tools your community runs. Enabling a module will allow your community to use it, while disabling it will hide it from the CAD."
       />

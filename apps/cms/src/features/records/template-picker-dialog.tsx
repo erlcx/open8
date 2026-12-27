@@ -121,7 +121,6 @@ export function TemplatePickerDialog({
             )
           ) : templates.length === 0 ? (
             <EmptyState
-              icon={<Sparkles aria-hidden />}
               title="No templates available"
               description="There are no starter templates for this yet."
             />

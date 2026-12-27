@@ -244,13 +244,20 @@ export interface MemberSummary {
 
 /** A members-list row enriched with department chips. */
 export interface MemberListItem extends MemberSummary {
-  departments: { id: string; name: string; shortName: string | null; iconUrl: string | null }[];
+  departments: { id: string; name: string; shortName: string | null; iconUrl: string | null; color: string }[];
 }
 
 export interface MemberDetail extends MemberSummary {
   departments: {
     assignment: { id: string };
-    department: { id: string; name: string; slug: string; iconUrl: string | null };
+    department: {
+      id: string;
+      name: string;
+      shortName: string | null;
+      slug: string;
+      iconUrl: string | null;
+      color: string;
+    };
   }[];
   ranks: {
     assignment: { id: string };
@@ -291,6 +298,8 @@ export interface Department {
   id: string;
   name: string;
   shortName: string | null;
+  /** `#rrggbb`: the plate its short name is shown on. */
+  color: string;
   /** URL slug, unique within the community. */
   slug: string;
   /** Callsign template, e.g. "5L-NNN" where each N is an assignable digit. */
@@ -356,6 +365,7 @@ export interface DepartmentDetail extends Department {
 export interface CreateDepartmentInput {
   name: string;
   shortName: string;
+  color?: string;
   callsignFormat?: string | null;
   iconUrl?: string | null;
   description?: string | null;

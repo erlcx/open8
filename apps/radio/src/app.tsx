@@ -17,7 +17,6 @@ function NotFoundPage() {
   return (
     <Container className="py-16">
       <EmptyState
-        icon={<Radio aria-hidden />}
         title="Page not found"
         description="That link doesn't point anywhere in the Radio."
         action={

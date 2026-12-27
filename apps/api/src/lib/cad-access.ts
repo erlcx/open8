@@ -17,6 +17,8 @@ import { blocked, forbidden } from "./errors";
 export interface CadDepartmentMembership {
   id: string;
   name: string;
+  shortName: string | null;
+  color: string;
   slug: string;
   /** The department's uploaded icon (CDN URL), for visual identification in pickers. */
   iconUrl: string | null;
@@ -109,6 +111,8 @@ async function loadMemberDepartments(membershipId: string): Promise<CadDepartmen
     .select({
       id: schema.departments.id,
       name: schema.departments.name,
+      shortName: schema.departments.shortName,
+      color: schema.departments.color,
       slug: schema.departments.slug,
       iconUrl: schema.departments.iconUrl,
       callsign: schema.memberDepartmentAssignments.callsign

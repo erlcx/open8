@@ -132,8 +132,14 @@ touching Radio's floor control (`apps/radio/src/lib/voice/floor.ts`).
   and Vite forwards them to the services in development. Image links are stored as `/images/…`,
   without the domain. Every service secret is worked out from `OPEN8_SECRET`.
 - **Images** go through the CDN service (`api.uploadImage`); use the `ImageUpload` and
-  `EntityIcon` components. `EntityIcon` shows one universal placeholder when there's no image —
-  do not invent intent-based fallback icons.
+  identity components in `@open8/ui`. Without a picture, people show their initials
+  (`PersonAvatar`), departments their short name on their colour (`DepartmentPlate`,
+  `DepartmentCrest`), the community its initial (`CommunityCrest`), and ranks nothing
+  (`RankInsignia`). Never show a missing-image icon.
+- **The look.** Tokens and what they mean are at the top of `packages/ui/src/styles.css`.
+  `primary` is the community's colour, for the main action only. Status colours never change
+  meaning. Surfaces differ by lightness; lines only separate rows. Show a status when it's
+  unusual, not on every row.
 - **Permission checks are enforced on the backend**, not just hidden in the UI. Audit important
   staff/member/CAD actions.
 - **UI copy:** placeholders are example values (ER:LC-themed), not instructions; optionality is

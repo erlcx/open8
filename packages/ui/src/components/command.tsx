@@ -97,7 +97,7 @@ export const CommandItem = React.forwardRef<
       // Rows are single-line: a wrapping label would change the row's height and
       // shove every item below it, which reads as the list jumping around as its
       // contents change.
-      "relative flex cursor-pointer select-none items-center gap-2 overflow-hidden whitespace-nowrap px-2 py-1.5 text-sm outline-none data-[disabled=true]:pointer-events-none data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground data-[disabled=true]:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
+      "relative flex cursor-pointer select-none items-center rounded gap-2 overflow-hidden whitespace-nowrap px-2 py-1.5 text-sm outline-none data-[disabled=true]:pointer-events-none data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground data-[disabled=true]:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
       className,
     )}
     {...props}
@@ -106,5 +106,5 @@ export const CommandItem = React.forwardRef<
 CommandItem.displayName = "CommandItem";
 
 export function CommandShortcut({ className, ...props }: React.ComponentPropsWithoutRef<"span">) {
-  return <span className={cn("ml-auto text-xs tracking-widest text-muted-foreground", className)} {...props} />;
+  return <span className={cn("ml-auto text-xs text-muted-foreground", className)} {...props} />;
 }

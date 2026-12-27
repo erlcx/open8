@@ -662,11 +662,23 @@ export interface Community {
   updatedAt: Date;
 }
 
+/** What new departments are coloured with, in turn, unless one is chosen. */
+export const departmentColors = [
+  "#2b4ea8",
+  "#7c5b1b",
+  "#a92b22",
+  "#5a4a94",
+  "#2f6b3c",
+  "#9a4a14",
+  "#8a2f6b",
+  "#4a5868"
+] as const;
+
 /** What the sign-in page shows. It loads without a session, so all of this is public. */
 export interface CommunityBranding {
   name: string;
   logoUrl: string | null;
-  /** `#rrggbb`, or null for each product's own colour. */
+  /** `#rrggbb`, or null for Open8's own colour. */
   accentColor: string | null;
 }
 

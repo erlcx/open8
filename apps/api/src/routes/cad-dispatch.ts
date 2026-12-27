@@ -896,6 +896,8 @@ export interface UnitSummary {
   departmentId: string | null;
   departmentName: string | null;
   departmentIconUrl: string | null;
+  departmentShortName: string | null;
+  departmentColor: string | null;
   callsign: string | null;
   status: string;
   assignedCallId: string | null;
@@ -921,6 +923,8 @@ async function loadUnitSummaries(callIds?: string[]): Promise<UnitSummary[]> {
       robloxUserId: schema.platformAccounts.robloxUserId,
       departmentName: schema.departments.name,
       departmentIconUrl: schema.departments.iconUrl,
+      departmentShortName: schema.departments.shortName,
+      departmentColor: schema.departments.color,
       assignedCallNumber: schema.cadCalls.callNumber
     })
     .from(schema.cadUnits)
@@ -950,6 +954,8 @@ async function loadUnitSummaries(callIds?: string[]): Promise<UnitSummary[]> {
     departmentId: row.unit.departmentId,
     departmentName: row.departmentName,
     departmentIconUrl: row.departmentIconUrl,
+    departmentShortName: row.departmentShortName,
+    departmentColor: row.departmentColor,
     callsign: row.unit.callsign,
     status: row.unit.status,
     assignedCallId: row.unit.assignedCallId,

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Search, Users } from "lucide-react";
+import { Search } from "lucide-react";
 import {
   Badge,
   Card,
@@ -67,7 +67,6 @@ export function MembersPage() {
   return (
     <Stack gap="lg">
       <PageHeader
-        eyebrow={community.name}
         title="Members"
         description="Invite, review, and manage your community roster."
         actions={viewer.canManageMembers ? <InviteMemberDialog /> : null}
@@ -112,7 +111,6 @@ export function MembersPage() {
         )
       ) : query.data.length === 0 ? (
         <EmptyState
-          icon={<Users aria-hidden />}
           title={search || statusFilter !== "all" ? "No members match your filters" : "No members yet"}
           description={
             search || statusFilter !== "all"

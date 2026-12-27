@@ -1,8 +1,7 @@
 export * from "./lib/utils";
 export * from "./lib/branding";
-export { accentChannels, applyAccentColor } from "./lib/accent";
+export { applyAccentColor, textOn } from "./lib/accent";
 
-export * from "./components/display";
 export * from "./components/button";
 export * from "./components/icon-button";
 export * from "./components/badge";
@@ -25,7 +24,8 @@ export * from "./components/image-cropper";
 export * from "./components/image-upload";
 export * from "./components/scoped-image-picker";
 export * from "./components/community-image-picker";
-export * from "./components/entity-icon";
+export * from "./components/identity";
+export * from "./components/save-bar";
 
 export * from "./components/tabs";
 export * from "./components/table";

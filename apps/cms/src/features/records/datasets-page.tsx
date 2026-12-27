@@ -1,5 +1,4 @@
 import { Link } from "react-router-dom";
-import { Database } from "lucide-react";
 import {
   Badge,
   Card,
@@ -40,7 +39,6 @@ export function DatasetsPage() {
   return (
     <Stack gap="lg">
       <PageHeader
-        eyebrow={community.name}
         title="Datasets"
         description="Penal code, 10-codes, and custom reference tables."
         actions={viewer.canManageDatasets ? <DatasetFormDialog /> : null}
@@ -56,7 +54,6 @@ export function DatasetsPage() {
         )
       ) : query.data.length === 0 ? (
         <EmptyState
-          icon={<Database aria-hidden />}
           title="No datasets yet"
           description={
             viewer.canManageDatasets

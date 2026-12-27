@@ -196,7 +196,6 @@ export function ChannelTree({
         {nothingAtAll ? (
           <EmptyState
             className="border-none"
-            icon={<Radio aria-hidden />}
             title="No channels yet"
             description={
               canManage

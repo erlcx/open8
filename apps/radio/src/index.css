@@ -1,11 +1,5 @@
 @import "@open8/ui/styles.css";
 
-/* Open8 Radio brand accent — the Radio product color (#01B7D4) drives `--info`. */
-:root,
-.dark {
-  --info: 188 99% 42%;
-  --info-foreground: 0 0% 100%;
-}
 
 @layer components {
   /*
@@ -26,7 +20,7 @@
   }
 
   .radio-slider::-webkit-slider-thumb {
-    @apply size-3.5 appearance-none rounded-full border-2 border-background bg-info shadow transition-transform;
+    @apply size-3.5 appearance-none rounded-full border-2 border-background bg-foreground shadow transition-transform;
   }
 
   .radio-slider:not(:disabled)::-webkit-slider-thumb:hover {
@@ -34,6 +28,6 @@
   }
 
   .radio-slider::-moz-range-thumb {
-    @apply size-3.5 rounded-full border-2 border-background bg-info shadow;
+    @apply size-3.5 rounded-full border-2 border-background bg-foreground shadow;
   }
 }

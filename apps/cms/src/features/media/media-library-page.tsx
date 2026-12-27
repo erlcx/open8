@@ -137,7 +137,6 @@ export function MediaLibraryPage() {
   return (
     <Stack gap="lg">
       <PageHeader
-        eyebrow={community.name}
         title="Media library"
         description="Every image uploaded to this community. Character and record photos are shown by context and are never offered in reusable field pickers."
       />
@@ -197,7 +196,6 @@ export function MediaLibraryPage() {
               />
             ) : !data || data.images.length === 0 ? (
               <EmptyState
-                icon={<Images aria-hidden />}
                 title={filtering ? "No images match your filters" : "No images yet"}
                 description={
                   filtering
@@ -328,7 +326,6 @@ function DefaultsGrid({ defaults, loading }: { defaults: ScopedDefault[]; loadin
   if (defaults.length === 0) {
     return (
       <EmptyState
-        icon={<Images aria-hidden />}
         title="No built-in images"
         description="Rank insignia, department icons, and maps that come with Open8 appear here."
       />

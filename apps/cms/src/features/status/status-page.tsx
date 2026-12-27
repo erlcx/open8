@@ -46,7 +46,6 @@ export function StatusPage() {
   return (
     <Stack gap="lg">
       <PageHeader
-        eyebrow={community.name}
         title="Status"
         actions={
           viewer.canUpdate ? (

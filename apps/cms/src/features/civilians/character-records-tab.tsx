@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Pencil, ScrollText } from "lucide-react";
+import { Pencil } from "lucide-react";
 import {
   Badge,
   Card,
@@ -96,7 +96,6 @@ function RecordsList({ characterId, recordTypeMeta, canManage }: RecordsListProp
 
       {records.length === 0 ? (
         <EmptyState
-          icon={<ScrollText aria-hidden />}
           title={`No ${recordTypeMeta.plural.toLowerCase()}`}
           description={
             canManage

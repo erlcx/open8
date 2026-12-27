@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { IdCard, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import {
   Card,
   EmptyState,
@@ -50,7 +50,6 @@ export function CharactersPage() {
   return (
     <Stack gap="lg">
       <PageHeader
-        eyebrow={community.name}
         title={canSeeAll ? "Civilians" : "My characters"}
         description={
           canSeeAll
@@ -92,7 +91,6 @@ export function CharactersPage() {
         )
       ) : query.data.characters.length === 0 ? (
         <EmptyState
-          icon={<IdCard aria-hidden />}
           title={search ? "No characters match your search" : "No characters yet"}
           description={
             search

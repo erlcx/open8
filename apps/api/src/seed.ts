@@ -107,6 +107,7 @@ const memberStatusPool: MemberStatus[] = [
 interface DeptBlueprint {
   name: string;
   shortName: string;
+  color: string;
   callsignFormat: string;
   description: string;
   ranks: string[];
@@ -116,6 +117,7 @@ const DEPARTMENTS: DeptBlueprint[] = [
   {
     name: "Liberty Police Department",
     shortName: "LCPD",
+    color: "#2b4ea8",
     callsignFormat: "1A-NN",
     description: "Primary municipal law enforcement for Liberty City and surrounding precincts.",
     ranks: ["Chief of Police", "Deputy Chief", "Captain", "Lieutenant", "Sergeant", "Senior Officer", "Police Officer", "Cadet"]
@@ -123,6 +125,7 @@ const DEPARTMENTS: DeptBlueprint[] = [
   {
     name: "Sheriff's Office",
     shortName: "LCSO",
+    color: "#7c5b1b",
     callsignFormat: "S-NNN",
     description: "County-wide patrol, court security, and corrections for unincorporated Liberty County.",
     ranks: ["Sheriff", "Undersheriff", "Captain", "Lieutenant", "Deputy Sergeant", "Senior Deputy", "Deputy", "Reserve Deputy"]
@@ -130,6 +133,7 @@ const DEPARTMENTS: DeptBlueprint[] = [
   {
     name: "Fire & EMS",
     shortName: "LCFD",
+    color: "#a92b22",
     callsignFormat: "M-NN",
     description: "Fire suppression, rescue, and emergency medical services across the county.",
     ranks: ["Fire Chief", "Assistant Chief", "Battalion Captain", "Lieutenant", "Engineer", "Firefighter / EMT", "Probationary"]
@@ -137,6 +141,7 @@ const DEPARTMENTS: DeptBlueprint[] = [
   {
     name: "Communications",
     shortName: "DISP",
+    color: "#5a4a94",
     callsignFormat: "D-NN",
     description: "Centralized dispatch coordinating units, calls, and radio traffic for all departments.",
     ranks: ["Comms Director", "Lead Dispatcher", "Dispatcher", "Trainee Dispatcher"]
@@ -617,6 +622,7 @@ async function main() {
         .values({
           name: blueprint.name,
           shortName: blueprint.shortName,
+          color: blueprint.color,
           slug: deptSlugger(blueprint.shortName),
           callsignFormat: blueprint.callsignFormat,
           description: blueprint.description

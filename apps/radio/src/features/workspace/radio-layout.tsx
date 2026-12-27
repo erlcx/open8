@@ -1,4 +1,3 @@
-import { PowerOff, ShieldX } from "lucide-react";
 import { Button, Container, EmptyState, ErrorState, Forbidden, LoadingState } from "@open8/ui";
 
 import { RadioTopBar } from "../../components/radio-top-bar";
@@ -62,7 +61,6 @@ export function RadioLayout() {
 function NotAMember() {
   return (
     <EmptyState
-      icon={<ShieldX aria-hidden />}
       title="You're not a member yet"
       description="Join the community in the CMS, then come back."
       action={<OpenCmsButton />}
@@ -81,7 +79,6 @@ function OpenCmsButton() {
 function RadioIsOff() {
   return (
     <EmptyState
-      icon={<PowerOff aria-hidden />}
       title="Radio is turned off"
       description="A community admin can turn it back on in the CMS settings."
       action={<OpenCmsButton />}
@@ -93,7 +90,6 @@ function RadioIsOff() {
 function NoRadioAccess() {
   return (
     <EmptyState
-      icon={<ShieldX aria-hidden />}
       title="No Radio access"
       description="Your ranks in this community don't include Radio access yet. Ask a community admin to grant the Radio permissions for your role."
       action={<OpenCmsButton />}

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { CircleAlert, Inbox, RefreshCw } from "lucide-react";
+import { CircleAlert, RefreshCw } from "lucide-react";
 
 import { cn } from "../lib/utils";
 import { Button } from "./button";
@@ -13,23 +13,18 @@ interface StateShellProps extends Omit<React.ComponentPropsWithoutRef<"div">, "t
   action?: React.ReactNode;
 }
 
-/**
- * The shared frame for empty/error states. A solid hairline rather than a
- * dashed one: dashes read as an unfinished placeholder, and these states are
- * real answers — "there is nothing here" is information, not a gap.
- */
 function StateShell({ className, icon, title, description, action, children, ...props }: StateShellProps) {
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center gap-4 border border-border px-6 py-16 text-center",
+        "flex flex-col items-center justify-center gap-4 px-6 py-10 text-center",
         className,
       )}
       {...props}
     >
-      {icon ? <div className="text-muted-foreground [&_svg]:size-7 [&_svg]:stroke-[1.25]">{icon}</div> : null}
-      <div className="space-y-1.5">
-        <p className="text-base font-semibold tracking-heading">{title}</p>
+      {icon ? <div className="text-muted-foreground [&_svg]:size-6">{icon}</div> : null}
+      <div className="space-y-1">
+        <p className="font-semibold">{title}</p>
         {description ? (
           <p className="mx-auto max-w-sm text-sm leading-relaxed text-muted-foreground">{description}</p>
         ) : null}
@@ -40,13 +35,11 @@ function StateShell({ className, icon, title, description, action, children, ...
   );
 }
 
-export interface EmptyStateProps extends Omit<StateShellProps, "icon"> {
-  icon?: React.ReactNode;
-}
+export type EmptyStateProps = Omit<StateShellProps, "icon">;
 
-/** Shown when a real API response returns no items. */
-export function EmptyState({ icon, ...props }: EmptyStateProps) {
-  return <StateShell icon={icon ?? <Inbox aria-hidden />} {...props} />;
+/** Nothing here yet: say so in a line, and give the next step when there is one. */
+export function EmptyState(props: EmptyStateProps) {
+  return <StateShell {...props} />;
 }
 
 export interface LoadingStateProps extends React.ComponentPropsWithoutRef<"div"> {
@@ -57,7 +50,7 @@ export interface LoadingStateProps extends React.ComponentPropsWithoutRef<"div">
 export function LoadingState({ className, label = "Loading…", ...props }: LoadingStateProps) {
   return (
     <div
-      className={cn("flex flex-col items-center justify-center gap-3 px-6 py-16 text-center", className)}
+      className={cn("flex flex-col items-center justify-center gap-3 px-6 py-10 text-center", className)}
       {...props}
     >
       <Spinner size="lg" label={label} />
@@ -89,7 +82,7 @@ export function ErrorState({
       icon={icon ?? <CircleAlert className="text-destructive" aria-hidden />}
       title={title}
       description={description}
-      className={cn("border-destructive/40", className)}
+      className={className}
       action={
         onRetry ? (
           <Button variant="outline" size="sm" onClick={onRetry}>

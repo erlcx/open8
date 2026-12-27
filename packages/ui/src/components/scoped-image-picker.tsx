@@ -116,7 +116,7 @@ export function ScopedImagePicker({
   const preview = (
     <div
       className={cn(
-        "flex size-16 shrink-0 items-center justify-center overflow-hidden border border-border bg-muted",
+        "flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted",
         previewClassName
       )}
     >
@@ -338,7 +338,6 @@ function PickerLibraryTabs({
           <ErrorState title="Couldn't load your images" description="Please try again." />
         ) : state.images.length === 0 ? (
           <EmptyState
-            icon={<ImageIcon aria-hidden />}
             title="Nothing here yet"
             description="Images you upload for this field show up here to reuse."
           />
@@ -354,7 +353,6 @@ function PickerLibraryTabs({
           <ErrorState title="Couldn't load the defaults" description="Please try again." />
         ) : state.defaults.length === 0 ? (
           <EmptyState
-            icon={<Sparkles aria-hidden />}
             title="No defaults"
             description="There are no built-in images for this field."
           />

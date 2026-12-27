@@ -1,5 +1,4 @@
 import { Link } from "react-router-dom";
-import { FileText, Inbox } from "lucide-react";
 import {
   Badge,
   Card,
@@ -55,7 +54,6 @@ export function ApplicationsPage() {
   return (
     <Stack gap="lg">
       <PageHeader
-        eyebrow={community.name}
         title="Applications"
         description="Build the forms people use to join your community or its departments, and review who applies."
         actions={
@@ -86,7 +84,6 @@ export function ApplicationsPage() {
             )
           ) : query.data.length === 0 ? (
             <EmptyState
-              icon={<FileText aria-hidden />}
               title="No application forms yet"
               description={
                 viewer.canManageApplications
@@ -137,7 +134,6 @@ function PendingTab() {
   if (undecided.length === 0) {
     return (
       <EmptyState
-        icon={<Inbox aria-hidden />}
         title="Nothing waiting"
         description="New submissions across all of your forms show up here."
       />

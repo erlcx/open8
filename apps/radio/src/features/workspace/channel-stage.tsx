@@ -160,7 +160,6 @@ export function ChannelStage({
 
         {participants.length === 0 ? (
           <EmptyState
-            icon={<Radio aria-hidden />}
             title="Nobody on this channel"
             description={
               cap.canJoin

@@ -38,7 +38,6 @@ export function RecordSchemasPage() {
   return (
     <Stack gap="lg">
       <PageHeader
-        eyebrow={community.name}
         title="Record schemas"
         description="Configure the custom fields on each record type."
       />

@@ -640,7 +640,7 @@ async function recordMemberAction(
 async function getMemberDepartmentChips(membershipIds: string[]) {
   const departments = new Map<
     string,
-    { id: string; name: string; shortName: string | null; iconUrl: string | null }[]
+    { id: string; name: string; shortName: string | null; iconUrl: string | null; color: string }[]
   >();
 
   if (membershipIds.length === 0) {
@@ -653,6 +653,7 @@ async function getMemberDepartmentChips(membershipIds: string[]) {
       id: schema.departments.id,
       name: schema.departments.name,
       shortName: schema.departments.shortName,
+      color: schema.departments.color,
       iconUrl: schema.departments.iconUrl
     })
     .from(schema.memberDepartmentAssignments)
@@ -670,8 +671,9 @@ async function getMemberDepartmentChips(membershipIds: string[]) {
 
   for (const row of departmentRows) {
     const list = departments.get(row.membershipId) ?? [];
-    list.push({ id: row.id, name: row.name, shortName: row.shortName, iconUrl: row.iconUrl });
-    departments.set(row.membershipId, list);
+    const { membershipId, ...department } = row;
+    list.push(department);
+    departments.set(membershipId, list);
   }
 
   return departments;

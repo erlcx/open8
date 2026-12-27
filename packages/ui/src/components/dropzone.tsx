@@ -46,8 +46,8 @@ export const Dropzone = React.forwardRef<HTMLButtonElement, DropzoneProps>(
             emit(e.dataTransfer.files);
           }}
           className={cn(
-            "flex cursor-pointer flex-col items-center justify-center gap-2 border border-dashed px-6 py-8 text-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-            dragOver ? "border-primary bg-primary/5" : "border-border hover:border-primary/50 hover:bg-muted/40",
+            "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-6 py-8 text-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+            dragOver ? "border-primary bg-muted" : "border-input hover:bg-muted/40",
             disabled && "pointer-events-none opacity-50",
             className,
           )}

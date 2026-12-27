@@ -127,7 +127,6 @@ export function CommunitySettingsPage() {
   return (
     <Stack gap="lg">
       <PageHeader
-        eyebrow={community.name}
         title="Settings & branding"
         description="Manage branding, server info, links, and access."
       />

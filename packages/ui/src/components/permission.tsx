@@ -16,8 +16,7 @@ function PermissionPanel({ className, icon, title, description, action, tone = "
     <div
       role="alert"
       className={cn(
-        "flex flex-col items-center justify-center gap-3 border px-6 py-10 text-center",
-        tone === "destructive" ? "border-destructive/40 bg-destructive/5" : "border-border bg-muted/30",
+        "flex flex-col items-center justify-center gap-3 px-6 py-10 text-center",
         className,
       )}
       {...props}

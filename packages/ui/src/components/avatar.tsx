@@ -4,7 +4,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "../lib/utils";
 
-const avatarVariants = cva("relative flex shrink-0 overflow-hidden", {
+const avatarVariants = cva("relative flex shrink-0 overflow-hidden rounded-full", {
   variants: {
     size: {
       sm: "size-6 text-[10px]",
@@ -41,7 +41,7 @@ export const AvatarFallback = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <AvatarPrimitive.Fallback
     ref={ref}
-    className={cn("flex size-full items-center justify-center bg-muted font-semibold text-muted-foreground", className)}
+    className={cn("flex size-full items-center justify-center bg-[hsl(211_21%_27%)] font-display font-bold text-foreground", className)}
     {...props}
   />
 ));
@@ -62,13 +62,13 @@ export function AvatarGroup({
       {visible.map((child) => (
         <div
           key={React.isValidElement(child) && child.key != null ? child.key : String(child)}
-          className="ring-2 ring-background"
+          className="rounded-full ring-2 ring-background"
         >
           {child}
         </div>
       ))}
       {overflow > 0 ? (
-        <div className="flex size-8 items-center justify-center bg-muted text-xs font-semibold text-muted-foreground ring-2 ring-background">
+        <div className="flex size-8 items-center justify-center rounded-full bg-muted text-xs font-semibold text-muted-foreground ring-2 ring-background">
           +{overflow}
         </div>
       ) : null}

@@ -60,7 +60,7 @@ export function Pagination({ page, pageCount, onPageChange, siblings = 1, classN
             aria-label={`Page ${item}`}
             aria-current={item === page ? "page" : undefined}
             onClick={() => go(item)}
-            className={cn(buttonVariants({ variant: item === page ? "primary" : "ghost", size: "sm" }), "min-w-9")}
+            className={cn(buttonVariants({ variant: item === page ? "secondary" : "ghost", size: "sm" }), "min-w-9")}
           >
             {item}
           </button>

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronUp, ShieldCheck, UserMinus, Users } from "lucide-react";
+import { ChevronDown, ChevronUp, UserMinus, Users } from "lucide-react";
 import {
   Badge,
   Button,
@@ -94,7 +94,6 @@ export function CommunityRanksPage() {
   return (
     <Stack gap="lg">
       <PageHeader
-        eyebrow={community.name}
         title="Community ranks"
         description="Your community-wide staff ladder. Each rank carries the permissions you give it; Owner and Everyone are built in."
         actions={<RankFormDialog lockedCommunity />}
@@ -110,7 +109,6 @@ export function CommunityRanksPage() {
         )
       ) : communityRanks.length === 0 ? (
         <EmptyState
-          icon={<ShieldCheck aria-hidden />}
           title="No community ranks yet"
           description="Create ranks like Admin or Moderator and give each the permissions it needs."
         />
@@ -267,7 +265,6 @@ function RankRoster({ rank }: { rank: Rank }) {
     <Stack gap="md">
       {query.data.members.length === 0 ? (
         <EmptyState
-          icon={<Users aria-hidden />}
           title="Nobody holds this rank"
           description={
             rank.systemKey === "everyone"

@@ -1,6 +1,6 @@
 import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { LogOut, MapPin, PhoneCall, Plus, Radio, UserPlus } from "lucide-react";
+import { LogOut, MapPin, PhoneCall, Plus, UserPlus } from "lucide-react";
 import { Badge, Button, EmptyState, ErrorState, Kbd, LoadingState, useToast } from "@open8/ui";
 
 import { api } from "../../lib/api";
@@ -105,7 +105,6 @@ export function MyUnitSurface({ access }: SurfaceProps) {
     return (
       <div className="flex h-full items-center justify-center p-4">
         <EmptyState
-          icon={<Radio aria-hidden />}
           title="You're off duty"
           description={
             canGoOnDuty

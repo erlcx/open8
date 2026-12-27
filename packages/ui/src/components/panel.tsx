@@ -4,21 +4,16 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "../lib/utils";
 
 const panelVariants = cva(
-  "flex min-h-0 flex-col overflow-hidden border bg-card text-card-foreground transition-colors",
+  "flex min-h-0 flex-col overflow-hidden rounded-lg border bg-card text-card-foreground transition-colors",
   {
     variants: {
-      /*
-       * Visual treatment per workspace presentation. Only a panel that has
-       * genuinely left the page — one the dispatcher is dragging around —
-       * earns elevation; a docked panel is flat and separated by its hairline.
-       */
       presentation: {
-        docked: "border-border",
+        docked: "border-transparent",
         floating: "border-border shadow-lg",
-        focused: "border-info/50 shadow-lg",
+        focused: "border-ring shadow-lg",
       },
       active: {
-        true: "border-info/60",
+        true: "border-ring",
         false: "",
       },
     },
@@ -50,7 +45,7 @@ export const PanelHeader = React.forwardRef<HTMLDivElement, PanelHeaderProps>(
     <div
       ref={ref}
       className={cn(
-        "flex shrink-0 items-center gap-2 border-b border-border bg-background/40",
+        "flex shrink-0 items-center gap-2 border-b border-border",
         compact ? "h-8 px-2.5" : "h-10 px-3",
         draggable && "cursor-grab active:cursor-grabbing",
         className,
@@ -67,7 +62,7 @@ export const PanelTitle = React.forwardRef<
 >(({ className, icon, children, ...props }, ref) => (
   <div ref={ref} className={cn("flex min-w-0 items-center gap-2", className)} {...props}>
     {icon ? <span className="shrink-0 text-muted-foreground [&_svg]:size-4">{icon}</span> : null}
-    <span className="truncate text-sm font-semibold tracking-snug">{children}</span>
+    <span className="truncate text-sm font-semibold">{children}</span>
   </div>
 ));
 PanelTitle.displayName = "PanelTitle";

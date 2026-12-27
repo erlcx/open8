@@ -4,21 +4,16 @@ import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react";
 
 import { cn } from "../lib/utils";
 
-/*
- * A hairline block marked by a 2px rule down its leading edge. The colour lives
- * in that rule and the icon rather than in a tinted fill — a filled callout
- * shouts at the reader every time it appears, and these appear often.
- */
 const alertVariants = cva(
-  "flex gap-3 border border-border border-l-2 bg-card p-4 text-sm text-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0",
+  "flex gap-3 rounded-lg bg-secondary p-4 text-sm text-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0",
   {
     variants: {
       variant: {
-        info: "border-l-info [&>svg]:text-info",
-        success: "border-l-success [&>svg]:text-success",
-        warning: "border-l-warning [&>svg]:text-warning",
-        destructive: "border-l-destructive [&>svg]:text-destructive",
-        neutral: "border-l-muted-foreground [&>svg]:text-muted-foreground",
+        info: "[&>svg]:text-info",
+        success: "[&>svg]:text-success",
+        warning: "[&>svg]:text-warning",
+        destructive: "[&>svg]:text-destructive",
+        neutral: "[&>svg]:text-muted-foreground",
       },
     },
     defaultVariants: { variant: "neutral" },

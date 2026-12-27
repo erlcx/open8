@@ -31,6 +31,7 @@ export interface CommunityTemplateDepartment {
   shortName: string;
   description?: string;
   callsignFormat?: string;
+  color: string;
   /** Platform default-asset id for the department icon (e.g. "dept-police"). */
   iconAssetId?: string;
   /** Ranks highest → lowest. */
@@ -88,6 +89,7 @@ const FIRE_EMS_LEADERSHIP: PermissionKey[] = [
 const POLICE_DEPARTMENT: CommunityTemplateDepartment = {
   name: "Police Department",
   shortName: "PD",
+  color: "#2b4ea8",
   description: "Patrol, dispatch, and law-enforcement records.",
   callsignFormat: "1-ADAM-NN",
   iconAssetId: "dept-police",
@@ -104,6 +106,7 @@ const POLICE_DEPARTMENT: CommunityTemplateDepartment = {
 const FIRE_EMS_DEPARTMENT: CommunityTemplateDepartment = {
   name: "Fire / EMS",
   shortName: "FD",
+  color: "#a92b22",
   description: "Fire suppression, rescue, and emergency medical response.",
   callsignFormat: "MEDIC-NN",
   iconAssetId: "dept-fire",
@@ -250,6 +253,7 @@ export async function seedCommunityTemplateStructure(
       .values({
         name: department.name,
         shortName: department.shortName,
+        color: department.color,
         slug,
         callsignFormat: department.callsignFormat ?? null,
         iconUrl: iconUrl(department.iconAssetId),

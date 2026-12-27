@@ -1,5 +1,4 @@
 import { Link, useNavigate } from "react-router-dom";
-import { FileText } from "lucide-react";
 import {
   Badge,
   Button,
@@ -37,7 +36,7 @@ export function ApplyPage() {
   return (
     <Stack gap="lg">
       <PageHeader
-        eyebrow={isPublic ? "Join" : "Apply"}
+        breadcrumb={isPublic ? "Join" : "Apply"}
         title={community.name}
         description={
           isPublic
@@ -50,7 +49,6 @@ export function ApplyPage() {
         <JoinCommunityCard communityName={community.name} />
       ) : forms.data.forms.length === 0 ? (
         <EmptyState
-          icon={<FileText aria-hidden />}
           title="Nothing open to apply for"
           description="There are no open forms you're eligible for right now. Check back later."
         />

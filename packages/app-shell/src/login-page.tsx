@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from "react";
-import { Alert, AlertDescription, AlertTitle, Button, Input, Label, cn, withImageSize } from "@open8/ui";
+import { Alert, AlertDescription, AlertTitle, Button, CommunityCrest, Input, Label, cn } from "@open8/ui";
 import { errorMessage } from "@open8/api-client";
 
 import { useAuthActions } from "./auth";
-import { Brand, useBranding } from "./branding";
-import type { ProductKey } from "./products";
+import { useBranding } from "./branding";
+import { PRODUCT_LABEL, type ProductKey } from "./products";
 
 /** The source code of the version you run, which the AGPL says its users must be offered. */
 const SOURCE_URL = "https://github.com/erlcx/open8";
@@ -100,101 +100,75 @@ function LoginPageView({
   return (
     <div
       className={cn(
-        "grid bg-background text-foreground lg:grid-cols-2",
+        "flex flex-col bg-background px-6 text-foreground",
         className ?? "min-h-screen"
       )}
     >
-      {/* Sign-in column */}
-      <div className="flex flex-col px-6 py-8 sm:px-12 lg:px-20">
-        <header className="flex items-center">
-          <Brand product={product} wordmarkUrl={logoUrl} />
-        </header>
+      <main className="mx-auto flex w-full max-w-xs flex-1 flex-col justify-center py-10">
+        {branding ? (
+          <>
+            <CommunityCrest
+              name={branding.name}
+              logoUrl={branding.logoUrl}
+              className="size-16 rounded-lg text-3xl"
+            />
+            <h1 className="mt-6 text-balance text-2xl font-bold leading-[30px]">{branding.name}</h1>
+            <p className="mt-1 text-muted-foreground">
+              Sign in{product ? ` to the ${PRODUCT_LABEL[product]}` : ""} with the Roblox account you
+              play on.
+            </p>
+          </>
+        ) : branding === null ? (
+          <>
+            <img src={logoUrl} alt="Open8" className="h-9 w-auto self-start" />
+            <h1 className="mt-6 text-2xl font-bold leading-[30px]">Sign in</h1>
+            <p className="mt-1 text-pretty text-muted-foreground">{tagline}</p>
+          </>
+        ) : null}
 
-        <div className="flex flex-1 flex-col justify-center py-10">
-          <div className="w-full max-w-sm">
-            <h1 className="text-3xl font-semibold tracking-heading">Sign in</h1>
+        <div className="mt-6 space-y-4">
+          {error ? (
+            <Alert variant="destructive">
+              <AlertTitle>Sign-in failed</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          ) : null}
 
-            <div className="mt-8 space-y-4">
-              {error ? (
-                <Alert variant="destructive">
-                  <AlertTitle>Sign-in failed</AlertTitle>
-                  <AlertDescription>{error}</AlertDescription>
-                </Alert>
-              ) : null}
+          {devMode ? (
+            <DevLoginForm onSubmit={onDevLogin} busy={devBusy} />
+          ) : (
+            <Button onClick={() => onRobloxLogin?.()} loading={busy} size="lg" className="w-full">
+              Continue with Roblox
+            </Button>
+          )}
 
-              {devMode ? (
-                <DevLoginForm onSubmit={onDevLogin} busy={devBusy} />
-              ) : (
-                <Button onClick={() => onRobloxLogin?.()} loading={busy} className="w-full">
-                  Continue with Roblox
-                </Button>
-              )}
+          {children}
 
-              {children}
-
-              {devLoginEnabled ? (
-                <div className="text-center">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onErrorClear?.();
-                      setDevMode((value) => !value);
-                    }}
-                    className="text-xs text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
-                  >
-                    {devMode ? "Sign in with Roblox" : "Developer login"}
-                  </button>
-                </div>
-              ) : null}
-            </div>
-          </div>
-        </div>
-
-        <footer className="text-xs text-muted-foreground">
-          <a
-            href={SOURCE_URL}
-            target="_blank"
-            rel="noreferrer"
-            className="underline-offset-4 transition-colors hover:text-foreground hover:underline"
-          >
-            Powered by Open8
-          </a>
-        </footer>
-      </div>
-
-      {/* Brand column (lg+). */}
-      <div className="relative hidden overflow-hidden border-l border-border bg-card lg:flex lg:items-center lg:justify-center">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0"
-          style={{
-            backgroundImage:
-              "linear-gradient(hsl(var(--border) / 0.5) 1px, transparent 1px), linear-gradient(90deg, hsl(var(--border) / 0.5) 1px, transparent 1px)",
-            backgroundSize: "44px 44px",
-            WebkitMaskImage: "radial-gradient(circle at 50% 40%, black, transparent 72%)",
-            maskImage: "radial-gradient(circle at 50% 40%, black, transparent 72%)"
-          }}
-        />
-        <div className="relative flex max-w-md flex-col items-center px-12 text-center">
-          {branding ? (
-            <>
-              {branding.logoUrl ? (
-                <img
-                  src={withImageSize(branding.logoUrl, "md")}
-                  alt=""
-                  className="mb-8 size-32 object-cover"
-                />
-              ) : null}
-              <p className="text-balance text-3xl font-semibold tracking-heading">{branding.name}</p>
-            </>
-          ) : branding === null ? (
-            <>
-              <img src={logoUrl} alt="" className="h-16 w-auto" />
-              <p className="mt-8 text-pretty text-muted-foreground">{tagline}</p>
-            </>
+          {devLoginEnabled ? (
+            <button
+              type="button"
+              onClick={() => {
+                onErrorClear?.();
+                setDevMode((value) => !value);
+              }}
+              className="text-xs text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+            >
+              {devMode ? "Sign in with Roblox" : "Developer login"}
+            </button>
           ) : null}
         </div>
-      </div>
+      </main>
+
+      <footer className="mx-auto w-full max-w-xs pb-6 text-xs text-muted-foreground">
+        <a
+          href={SOURCE_URL}
+          target="_blank"
+          rel="noreferrer"
+          className="underline-offset-4 transition-colors hover:text-foreground hover:underline"
+        >
+          Powered by Open8
+        </a>
+      </footer>
     </div>
   );
 }

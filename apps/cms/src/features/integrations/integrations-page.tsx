@@ -52,7 +52,7 @@ export function IntegrationsPage() {
   if (!viewer.canManageIntegrations) {
     return (
       <Stack gap="lg">
-        <PageHeader eyebrow={community.name} title="Game integration" />
+        <PageHeader title="Game integration" />
         <Forbidden description="You don't have permission to manage the game integration." />
       </Stack>
     );
@@ -63,7 +63,6 @@ export function IntegrationsPage() {
   return (
     <Stack gap="lg">
       <PageHeader
-        eyebrow={community.name}
         title="Game integration"
         description="Link your ER:LC private server to bring the CAD to life — who's in game, where they are on the map, and incoming 911 calls."
       />

@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Megaphone, Pin, PinOff } from "lucide-react";
+import { Pin, PinOff } from "lucide-react";
 import {
   Badge,
   Card,
@@ -40,7 +40,6 @@ export function AnnouncementsPage() {
   return (
     <Stack gap="lg">
       <PageHeader
-        eyebrow={community.name}
         title="Announcements"
         description="Share news and updates with your community."
         actions={
@@ -54,7 +53,6 @@ export function AnnouncementsPage() {
         <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
       ) : query.data.length === 0 ? (
         <EmptyState
-          icon={<Megaphone aria-hidden />}
           title={viewer.canManageAnnouncements ? "No announcements yet" : "No announcements shared with you"}
           description={
             viewer.canManageAnnouncements

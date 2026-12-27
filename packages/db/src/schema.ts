@@ -605,6 +605,8 @@ export const departments = pgTable(
     slug: text("slug").notNull(),
     /** Callsign template, e.g. "5L-NNN" where each N is an assignable digit. */
     callsignFormat: text("callsign_format"),
+    /** `#rrggbb`: the plate its short name is shown on. */
+    color: text("color").notNull(),
     /** Uploaded icon image (CDN URL) for visual identification. */
     iconUrl: text("icon_url"),
     description: text("description"),

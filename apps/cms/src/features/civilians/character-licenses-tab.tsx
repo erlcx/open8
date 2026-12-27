@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { BadgeCheck, Ban, Pencil } from "lucide-react";
+import { Ban, Pencil } from "lucide-react";
 import {
   Badge,
   Button,
@@ -69,7 +69,6 @@ export function CharacterLicensesTab({ characterId, canManage }: CharacterLicens
 
       {noTypes ? (
         <EmptyState
-          icon={<BadgeCheck aria-hidden />}
           title="No license types defined yet"
           description="Define a license type (like a Driver's License) before issuing licenses."
           action={
@@ -82,7 +81,6 @@ export function CharacterLicensesTab({ characterId, canManage }: CharacterLicens
         />
       ) : licenses.length === 0 ? (
         <EmptyState
-          icon={<BadgeCheck aria-hidden />}
           title="No licenses"
           description={canManage ? "Issue a license to this character." : "This character holds no licenses."}
         />

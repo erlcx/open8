@@ -35,6 +35,8 @@ export interface CadCapabilities {
 export interface CadDepartmentMembership {
   id: string;
   name: string;
+  shortName: string | null;
+  color: string;
   slug: string;
   /** The department's uploaded icon (CDN URL), or null — shown in pickers. */
   iconUrl: string | null;
@@ -234,6 +236,8 @@ export interface UnitSummary {
   departmentId: string | null;
   departmentName: string | null;
   departmentIconUrl: string | null;
+  departmentShortName: string | null;
+  departmentColor: string | null;
   callsign: string | null;
   status: string;
   assignedCallId: string | null;

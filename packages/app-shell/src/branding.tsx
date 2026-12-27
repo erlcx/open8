@@ -1,7 +1,7 @@
 import { createContext, useContext, useLayoutEffect, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { CommunityBranding } from "@open8/types";
-import { applyAccentColor, withImageSize } from "@open8/ui";
+import { applyAccentColor, CommunityCrest, withImageSize } from "@open8/ui";
 
 import { PRODUCT_LABEL, type ProductKey } from "./products";
 
@@ -85,30 +85,17 @@ function pageTitle(branding: CommunityBranding | null, product?: ProductKey) {
   return product ? `${PRODUCT_LABEL[product]} · ${branding.name}` : branding.name;
 }
 
-/** The community's logo and name, or Open8's wordmark until the site is set up. */
-export function Brand({ product, wordmarkUrl }: { product?: ProductKey; wordmarkUrl: string }) {
+/** The community's crest and name, or Open8's wordmark until the site is set up. */
+export function Brand({ wordmarkUrl }: { wordmarkUrl: string }) {
   const branding = useBranding();
 
   if (branding === undefined) return <span className="h-7" />;
-  if (branding === null) {
-    return <img src={wordmarkUrl} alt={pageTitle(null, product)} className="h-7 w-auto" />;
-  }
+  if (branding === null) return <img src={wordmarkUrl} alt="Open8" className="h-7 w-auto" />;
 
   return (
-    <span className="flex h-7 min-w-0 items-center gap-2.5 text-sm">
-      {branding.logoUrl ? (
-        <img
-          src={withImageSize(branding.logoUrl, "thumb")}
-          alt=""
-          className="size-7 shrink-0 object-cover"
-        />
-      ) : null}
-      <span className="max-w-xs truncate font-semibold tracking-heading">{branding.name}</span>
-      {product ? (
-        <span className="border-l border-border pl-2.5 text-muted-foreground">
-          {PRODUCT_LABEL[product]}
-        </span>
-      ) : null}
+    <span className="flex min-w-0 items-center gap-3 text-sm">
+      <CommunityCrest name={branding.name} logoUrl={branding.logoUrl} />
+      <span className="hidden max-w-xs truncate font-semibold sm:inline">{branding.name}</span>
     </span>
   );
 }

@@ -4,16 +4,12 @@ import { Slot, Slottable } from "@radix-ui/react-slot";
 import { cn } from "../lib/utils";
 import { Badge } from "./badge";
 
-/**
- * The nav rail. It sits *below* the page rather than above it — a darker
- * surface behind a hairline — so the content area reads as the lit plane.
- */
 export const SideNav = React.forwardRef<HTMLElement, React.ComponentPropsWithoutRef<"nav">>(
   ({ className, ...props }, ref) => (
     <nav
       ref={ref}
       className={cn(
-        "flex h-full w-60 flex-col border-r border-sidebar-border bg-sidebar p-3 text-sidebar-foreground",
+        "flex h-full w-56 flex-col p-3",
         className,
       )}
       {...props}
@@ -26,22 +22,17 @@ export interface SideNavSectionProps extends React.ComponentPropsWithoutRef<"div
   label?: string;
 }
 
-/**
- * A titled group of nav items. Labelled groups are ruled off from the one
- * above, which turns a long nav into a readable index rather than a list that
- * happens to have headings in it.
- */
 export function SideNavSection({ className, label, children, ...props }: SideNavSectionProps) {
   return (
     <div
       className={cn(
         "flex flex-col gap-0.5 py-1",
-        label && "mt-3 border-t border-sidebar-border pt-4 first:mt-0 first:border-t-0 first:pt-1",
+        label && "mt-3 first:mt-0",
         className,
       )}
       {...props}
     >
-      {label ? <div className="text-label px-3 pb-2">{label}</div> : null}
+      {label ? <div className="text-label px-3 pb-1">{label}</div> : null}
       {children}
     </div>
   );
@@ -64,13 +55,10 @@ export const SideNavItem = React.forwardRef<HTMLAnchorElement, SideNavItemProps>
         data-active={active || undefined}
         aria-current={active ? "page" : undefined}
         className={cn(
-          // Every item carries a transparent left rule so the marker on the
-          // active item costs no horizontal shift. The marker is the app's own
-          // accent (--info), which is how each product signs its navigation.
-          "group flex items-center gap-2.5 border-l-2 border-transparent px-3 py-2 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4 [&_svg]:shrink-0",
+          "group flex items-center gap-2.5 rounded px-3 py-2 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4 [&_svg]:shrink-0",
           active
-            ? "border-l-info bg-sidebar-accent text-sidebar-accent-foreground"
-            : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
+            ? "bg-secondary font-semibold text-foreground"
+            : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground",
           className,
         )}
         {...props}

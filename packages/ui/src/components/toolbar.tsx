@@ -14,14 +14,14 @@ export const Toolbar = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <ToolbarPrimitive.Root
     ref={ref}
-    className={cn("flex items-center gap-1 border border-border bg-card p-1", className)}
+    className={cn("flex items-center gap-1 rounded bg-card p-1", className)}
     {...props}
   />
 ));
 Toolbar.displayName = "Toolbar";
 
 const toolbarButtonVariants = cva(
-  "inline-flex h-8 items-center justify-center gap-1.5 px-2.5 text-sm font-medium text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-accent data-[state=on]:text-foreground [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex h-8 items-center justify-center gap-1.5 rounded px-2.5 text-sm font-medium text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-accent data-[state=on]:text-foreground [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       iconOnly: { true: "w-8 px-0", false: "" },

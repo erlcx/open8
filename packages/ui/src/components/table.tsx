@@ -62,7 +62,7 @@ export const TableHead = React.forwardRef<HTMLTableCellElement, React.ComponentP
     <th
       ref={ref}
       className={cn(
-        "text-label h-10 px-3 text-left align-middle [&:has([role=checkbox])]:w-px",
+        "text-label h-10 px-3 text-left first:pl-5 last:pr-5 align-middle [&:has([role=checkbox])]:w-px",
         className,
       )}
       {...props}
@@ -73,7 +73,7 @@ TableHead.displayName = "TableHead";
 
 export const TableCell = React.forwardRef<HTMLTableCellElement, React.ComponentPropsWithoutRef<"td">>(
   ({ className, ...props }, ref) => (
-    <td ref={ref} className={cn("px-3 py-2.5 align-middle", className)} {...props} />
+    <td ref={ref} className={cn("px-3 py-2 align-middle first:pl-5 last:pr-5", className)} {...props} />
   ),
 );
 TableCell.displayName = "TableCell";

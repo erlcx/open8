@@ -9,7 +9,7 @@ export const TopNav = React.forwardRef<HTMLElement, React.ComponentPropsWithoutR
     <header
       ref={ref}
       className={cn(
-        "sticky top-0 z-30 flex h-14 items-center gap-6 border-b border-border bg-background/95 px-4 backdrop-blur-xl supports-[backdrop-filter]:bg-background/80 sm:px-6",
+        "sticky top-0 z-30 flex h-[52px] items-center gap-6 bg-card px-4 sm:px-6",
         className,
       )}
       {...props}
@@ -19,7 +19,7 @@ export const TopNav = React.forwardRef<HTMLElement, React.ComponentPropsWithoutR
 TopNav.displayName = "TopNav";
 
 export function TopNavBrand({ className, ...props }: React.ComponentPropsWithoutRef<"div">) {
-  return <div className={cn("flex items-center gap-2 font-semibold tracking-heading", className)} {...props} />;
+  return <div className={cn("flex items-center gap-2 font-semibold", className)} {...props} />;
 }
 
 export function TopNavItems({ className, ...props }: React.ComponentPropsWithoutRef<"nav">) {
@@ -45,11 +45,8 @@ export const TopNavItem = React.forwardRef<HTMLAnchorElement, TopNavItemProps>(
         data-active={active || undefined}
         aria-current={active ? "page" : undefined}
         className={cn(
-          // Marked by a rule along the bar's own bottom edge rather than by a
-          // filled pill — the same underline idiom as Tabs, so "where am I"
-          // reads identically whether the nav is horizontal or tabbed.
           "relative inline-flex h-full items-center gap-2 text-sm font-medium outline-none transition-colors after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-transparent focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4 [&_svg]:shrink-0",
-          active ? "text-foreground after:bg-info" : "text-muted-foreground hover:text-foreground",
+          active ? "text-foreground after:bg-primary" : "text-muted-foreground hover:text-foreground",
           className,
         )}
         {...props}

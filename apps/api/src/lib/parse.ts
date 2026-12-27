@@ -91,3 +91,12 @@ export function optionalQueryString(value: unknown, field: string, maxLength: nu
   }
   return trimmed;
 }
+
+/** `#rrggbb`, and nothing else: these end up in stylesheets. */
+export function optionalNullableHexColor(value: unknown, field: string) {
+  if (value === undefined || value === null) return value;
+  if (typeof value !== "string" || !/^#[0-9a-f]{6}$/i.test(value)) {
+    throw validationError(`${field} must be a hex color like #2563eb`);
+  }
+  return value;
+}

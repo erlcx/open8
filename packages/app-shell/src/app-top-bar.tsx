@@ -1,15 +1,14 @@
 import type { ReactNode } from "react";
-import { LayoutDashboard, LogOut, Radio, Siren, UserCog } from "lucide-react";
+import { LogOut, UserCog } from "lucide-react";
 import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
+  cn,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  PersonAvatar,
   TopNav,
   TopNavBrand,
   TopNavSpacer
@@ -29,7 +28,7 @@ export interface TopBarDetail {
 }
 
 export interface AppTopBarProps {
-  /** Which product is rendering — it's left out of its own product switcher. */
+  /** Which product is rendering — it's the one marked in the switcher. */
   product: ProductKey;
   /** This product's wordmark, shown until the community is set up. */
   logoUrl: string;
@@ -49,29 +48,13 @@ export interface AppTopBarProps {
   statusSlot?: ReactNode;
 }
 
-const PRODUCT_ICON: Record<ProductKey, ReactNode> = {
-  cms: <LayoutDashboard aria-hidden />,
-  cad: <Siren aria-hidden />,
-  radio: <Radio aria-hidden />
-};
-const OTHER_PRODUCTS: Record<ProductKey, ProductKey[]> = {
-  cms: ["cad", "radio"],
-  cad: ["cms", "radio"],
-  radio: ["cms", "cad"]
-};
+const PRODUCTS: ProductKey[] = ["cms", "cad", "radio"];
 
 /**
- * The one top bar for the CMS, the CAD and the Radio.
+ * The one top bar for the CMS, the CAD and the Radio, with the way between them.
  *
- * These were three ~180-line files that had drifted apart in ways users could see:
- * each offered a different subset of the other products (the CMS had no route to
- * Radio at all), and only one of them gated those links on whether the member could
- * actually open the destination. Per-product differences are now just props — the
- * wordmark and the optional centre/status slots.
- *
- * Inside the Open8 desktop shell the native chrome owns the brand, the product
- * switcher and the account menu, so the web bar stands down — but the slots have no
- * other mount point, so they keep a slim row of their own.
+ * Inside the Open8 desktop shell the native chrome does that job, so only the slots stay,
+ * in a slim row of their own: they have nowhere else to go.
  */
 export function AppTopBar({
   product,
@@ -90,7 +73,6 @@ export function AppTopBar({
   const email = session?.user?.email ?? null;
   const name = session?.user?.name || email || "Account";
   const robloxUsername = session?.account?.robloxUsername ?? null;
-  const initials = name.slice(0, 2).toUpperCase();
 
   // The CMS is open to every member; CAD and Radio are permission-gated.
   const canOpen: Record<ProductKey, boolean> = {
@@ -98,12 +80,12 @@ export function AppTopBar({
     cad: detail?.viewer.canAccessCad ?? false,
     radio: detail?.viewer.canAccessRadio ?? false
   };
-  const otherProducts = OTHER_PRODUCTS[product].filter((key) => canOpen[key]);
+  const products = PRODUCTS.filter((key) => key === product || canOpen[key]);
 
   if (isDesktopShell()) {
     if (!centerSlot && !statusSlot) return null;
     return (
-      <div className="flex h-11 shrink-0 items-center gap-4 border-b border-border px-4">
+      <div className="flex h-11 shrink-0 items-center gap-4 bg-card px-4">
         <div className="flex min-w-0 flex-1 justify-center">{centerSlot}</div>
         {statusSlot}
       </div>
@@ -120,9 +102,30 @@ export function AppTopBar({
             onClick={onHome}
             className="flex min-w-0 items-center rounded outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <Brand product={product} wordmarkUrl={logoUrl} />
+            <Brand wordmarkUrl={logoUrl} />
           </button>
         </TopNavBrand>
+
+        {products.length > 1 ? (
+          <nav aria-label="Products" className="flex shrink-0 gap-0.5">
+            {products.map((key) => (
+              // A different app, so a full page load.
+              <a
+                key={key}
+                href={productUrls[key]}
+                aria-current={key === product ? "true" : undefined}
+                className={cn(
+                  "rounded px-3 py-1.5 text-sm font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+                  key === product
+                    ? "bg-secondary text-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {PRODUCT_LABEL[key]}
+              </a>
+            ))}
+          </nav>
+        ) : null}
 
         {centerSlot ? <div className="flex min-w-0 flex-1 justify-center">{centerSlot}</div> : <TopNavSpacer />}
 
@@ -136,10 +139,7 @@ export function AppTopBar({
               aria-label="Account menu"
             >
               <span className="hidden max-w-[12rem] truncate text-sm font-medium sm:inline">{name}</span>
-              <Avatar size="sm">
-                {session?.user?.image ? <AvatarImage src={session.user.image} alt={name} /> : null}
-                <AvatarFallback>{initials}</AvatarFallback>
-              </Avatar>
+              <PersonAvatar size="md" name={name} src={session?.user?.image} />
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="min-w-[12rem]">
@@ -163,17 +163,6 @@ export function AppTopBar({
                 Account settings
               </DropdownMenuItem>
             ) : null}
-            {otherProducts.length > 0 ? <DropdownMenuSeparator /> : null}
-            {otherProducts.map((key) => (
-              <DropdownMenuItem
-                key={key}
-                // A different app, so a full page load.
-                onSelect={() => window.location.assign(productUrls[key])}
-              >
-                {PRODUCT_ICON[key]}
-                Switch to {PRODUCT_LABEL[key]}
-              </DropdownMenuItem>
-            ))}
             <DropdownMenuSeparator />
             <DropdownMenuItem
               destructive

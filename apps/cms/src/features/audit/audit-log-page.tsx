@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ScrollText } from "lucide-react";
 import {
   Badge,
   Button,
@@ -108,7 +107,7 @@ export function AuditLogPage() {
   if (!viewer.canReadAudit) {
     return (
       <Stack gap="lg">
-        <PageHeader eyebrow={community.name} title="Audit log" description="Review staff and system activity." />
+        <PageHeader title="Audit log" description="Review staff and system activity." />
         <Forbidden
           requiredPermission="cms.audit.read"
           description="You don't have permission to view this community's audit log."
@@ -148,7 +147,6 @@ export function AuditLogPage() {
   return (
     <Stack gap="lg">
       <PageHeader
-        eyebrow={community.name}
         title="Audit log"
         description="Review staff and system activity across the community."
       />
@@ -253,7 +251,6 @@ export function AuditLogPage() {
         <ErrorState description={errorMessage(logs.error)} onRetry={() => logs.refetch()} />
       ) : total === 0 ? (
         <EmptyState
-          icon={<ScrollText aria-hidden />}
           title={hasFilters ? "No events match your filters" : "No activity yet"}
           description={
             hasFilters

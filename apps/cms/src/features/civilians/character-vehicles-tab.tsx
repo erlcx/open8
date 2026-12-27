@@ -1,4 +1,4 @@
-import { Car, Pencil, Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import {
   Card,
   EmptyState,
@@ -50,7 +50,6 @@ export function CharacterVehiclesTab({ characterId, canEdit }: CharacterVehicles
 
       {vehicles.length === 0 ? (
         <EmptyState
-          icon={<Car aria-hidden />}
           title="No vehicles registered"
           description={
             canEdit

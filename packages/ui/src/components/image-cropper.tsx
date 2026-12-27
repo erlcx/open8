@@ -192,7 +192,7 @@ export function ImageCropDialog({
           <div
             ref={setFrameElement}
             className={cn(
-              "relative w-full select-none overflow-hidden border border-border bg-muted",
+              "relative w-full select-none overflow-hidden rounded-lg bg-muted",
               image ? "cursor-grab active:cursor-grabbing" : ""
             )}
             style={{ aspectRatio: String(aspect) }}

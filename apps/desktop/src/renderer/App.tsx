@@ -253,11 +253,6 @@ function Chrome({ user }: { user: ShellUser }) {
 
   // The tray and the macOS menu bar both open settings; the dialog lives here.
   useEffect(() => shell.onOpenSettings(() => setSettingsOpen(true)), []);
-  // Retint the chrome's `--info` to whichever product is on screen, so the titlebar
-  // accent never contradicts the view sitting directly beneath it (see styles.css).
-  useEffect(() => {
-    document.documentElement.dataset.product = active;
-  }, [active]);
   // Dialogs overflow the titlebar-sized chrome view — grow it while one is open.
   useOverlay(settingsOpen || firstRun.show);
   // The product views sit directly below this bar; main lays them out from its

@@ -1,4 +1,3 @@
-import { PowerOff, ShieldX } from "lucide-react";
 import { Button, Container, EmptyState, ErrorState, Forbidden, LoadingState } from "@open8/ui";
 
 import { CadTopBar } from "../../components/cad-top-bar";
@@ -59,7 +58,6 @@ function isRefusal(error: unknown): boolean {
 function NotAMember() {
   return (
     <EmptyState
-      icon={<ShieldX aria-hidden />}
       title="You're not a member yet"
       description="Join the community in the CMS, then come back."
       action={<OpenCmsButton />}
@@ -78,7 +76,6 @@ function OpenCmsButton() {
 function CadIsOff() {
   return (
     <EmptyState
-      icon={<PowerOff aria-hidden />}
       title="The CAD is turned off"
       description="A community admin can turn it back on in the CMS settings."
       action={<OpenCmsButton />}
@@ -90,7 +87,6 @@ function CadIsOff() {
 function NoCadAccess() {
   return (
     <EmptyState
-      icon={<ShieldX aria-hidden />}
       title="No CAD access"
       description="Your ranks in this community don't include CAD access yet. Ask a community admin to grant the CAD permissions for your role."
       action={<OpenCmsButton />}

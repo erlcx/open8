@@ -19,7 +19,7 @@ export const SelectTrigger = React.forwardRef<
     className={cn(
       // [&>span]: the SelectValue wrapper — let it shrink and truncate so a long
       // value (or icon + label) stays on one line instead of wrapping.
-      "flex h-9 w-full items-center justify-between gap-2 border border-input bg-card px-3 py-1 text-sm transition-colors data-[placeholder]:text-muted-foreground focus:outline-none focus:border-ring focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-destructive [&>span]:min-w-0 [&>span]:truncate",
+      "flex h-9 w-full items-center justify-between gap-2 rounded border border-input bg-background px-3 py-1 text-sm transition-colors data-[placeholder]:text-muted-foreground focus:outline-none focus:border-ring focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-destructive [&>span]:min-w-0 [&>span]:truncate",
       className,
     )}
     {...props}
@@ -41,7 +41,7 @@ export const SelectContent = React.forwardRef<
       ref={ref}
       position={position}
       className={cn(
-        "relative z-50 max-h-[var(--radix-select-content-available-height)] min-w-[8rem] overflow-hidden border border-border bg-popover text-popover-foreground shadow-lg",
+        "relative z-50 max-h-[var(--radix-select-content-available-height)] min-w-[8rem] overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-lg",
         "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
         // Cap the popover to the trigger width so long options truncate rather
         // than ballooning the dropdown (paired with the truncation on SelectItem).
@@ -85,7 +85,7 @@ export const SelectItem = React.forwardRef<
     className={cn(
       // [&>span:last-child]: the ItemText span (Radix strips its className, so we
       // target it here) — shrink + truncate so long options stay on one line.
-      "relative flex w-full cursor-pointer select-none items-center py-1.5 pl-2 pr-8 text-sm outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&>span:last-child]:min-w-0 [&>span:last-child]:truncate",
+      "relative flex w-full cursor-pointer select-none items-center rounded py-1.5 pl-2 pr-8 text-sm outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&>span:last-child]:min-w-0 [&>span:last-child]:truncate",
       className,
     )}
     {...props}

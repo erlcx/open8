@@ -30,7 +30,7 @@ export const Progress = React.forwardRef<React.ElementRef<typeof ProgressPrimiti
       <ProgressPrimitive.Root
         ref={ref}
         value={clamped}
-        className={cn("relative h-2 w-full overflow-hidden bg-muted", className)}
+        className={cn("relative h-2 w-full overflow-hidden rounded-full bg-muted", className)}
         {...props}
       >
         <ProgressPrimitive.Indicator

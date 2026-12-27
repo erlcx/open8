@@ -82,23 +82,14 @@ export interface GridProps extends React.ComponentPropsWithoutRef<"div"> {
   /** Minimum column width for an auto-fill responsive grid, e.g. "16rem". */
   minColumnWidth?: string;
   gap?: Gap;
-  /**
-   * Separate cells with a single hairline instead of a gap, so the row reads
-   * as one ruled block rather than a scatter of floating tiles. Ignores `gap`.
-   *
-   * Cells paint `--background` by default. On a lighter surface, point them at
-   * it so the rules stay the only visible seam:
-   * `<Grid ruled className="[--ruled-cell:var(--card)]">`.
-   */
-  ruled?: boolean;
 }
 
 /** Responsive auto-fill grid for cards and tiles. */
 export const Grid = React.forwardRef<HTMLDivElement, GridProps>(
-  ({ className, minColumnWidth = "18rem", gap = "md", ruled = false, style, ...props }, ref) => (
+  ({ className, minColumnWidth = "18rem", gap = "md", style, ...props }, ref) => (
     <div
       ref={ref}
-      className={cn(ruled ? "grid-ruled" : cn("grid", gapClass[gap]), className)}
+      className={cn("grid", gapClass[gap], className)}
       style={{ gridTemplateColumns: `repeat(auto-fill, minmax(min(${minColumnWidth}, 100%), 1fr))`, ...style }}
       {...props}
     />

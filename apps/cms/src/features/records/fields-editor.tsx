@@ -72,7 +72,6 @@ export function FieldsEditor({
   if (ordered.length === 0) {
     return (
       <EmptyState
-        icon={<ListPlus aria-hidden />}
         title={words.emptyTitle}
         description={canManage ? words.emptyDescription : words.emptyReadOnly}
         action={

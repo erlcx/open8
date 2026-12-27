@@ -89,7 +89,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               key={t.id}
               aria-live="polite"
               className={cn(
-                "pointer-events-auto flex items-start gap-3 border border-border bg-popover p-4 text-popover-foreground shadow-lg",
+                "pointer-events-auto flex items-start gap-3 rounded-lg border border-border bg-popover p-4 text-popover-foreground shadow-lg",
                 "animate-in slide-in-from-right-full fade-in-0",
               )}
             >

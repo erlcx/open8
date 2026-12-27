@@ -9,9 +9,7 @@ export const Card = React.forwardRef<
   <div
     ref={ref}
     className={cn(
-      // Flat plate: hairline frame, no elevation. Depth in this system comes
-      // from the surface ramp and the rule, never from a shadow.
-      "border border-border bg-card text-card-foreground",
+      "overflow-hidden rounded-lg bg-card text-card-foreground",
       interactive && "transition-colors hover:bg-accent/40",
       className,
     )}
@@ -29,7 +27,7 @@ CardHeader.displayName = "CardHeader";
 
 export const CardTitle = React.forwardRef<HTMLHeadingElement, React.ComponentPropsWithoutRef<"h3">>(
   ({ className, ...props }, ref) => (
-    <h3 ref={ref} className={cn("text-base font-semibold leading-tight tracking-heading", className)} {...props} />
+    <h3 ref={ref} className={cn("text-[17px] font-semibold leading-6", className)} {...props} />
   ),
 );
 CardTitle.displayName = "CardTitle";

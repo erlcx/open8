@@ -174,7 +174,7 @@ function DepartmentWorkspace({ department, departmentsPath }: WorkspaceProps) {
   return (
     <Stack gap="lg">
       <PageHeader
-        eyebrow={
+        breadcrumb={
           <Breadcrumb>
             <BreadcrumbList>
               <BreadcrumbItem>
@@ -294,7 +294,6 @@ function MembersTab({ department, canManage }: TabProps) {
     <Stack gap="md">
       {members.length === 0 ? (
         <EmptyState
-          icon={<Users aria-hidden />}
           title="No personnel yet"
           description={
             canManage
@@ -705,7 +704,6 @@ function RanksTab({
     <Stack gap="md">
       {ranks.length === 0 ? (
         <EmptyState
-          icon={<Users aria-hidden />}
           title="No ranks yet"
           description={
             canManage
@@ -882,7 +880,6 @@ function RankRoster({
     <Stack gap="md">
       {query.data.members.length === 0 ? (
         <EmptyState
-          icon={<Users aria-hidden />}
           title="Nobody holds this rank"
           description={
             canManage

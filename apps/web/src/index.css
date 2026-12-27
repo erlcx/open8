@@ -1,10 +1,5 @@
 @import "@open8/ui/styles.css";
 
-:root,
-.dark {
-  --info: 81 98% 50%;
-  --info-foreground: 219 19% 14%;
-}
 
 @media (prefers-reduced-motion: reduce) {
   *,

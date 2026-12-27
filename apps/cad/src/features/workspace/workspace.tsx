@@ -8,7 +8,6 @@ import {
 import {
   Check,
   Copy,
-  LayoutGrid,
   Pencil,
   Plus,
   RotateCcw,
@@ -212,7 +211,6 @@ function WorkspaceShell({ access }: { access: CadAccess }) {
         ) : !activeLayout ? (
           <div className="flex h-full items-center justify-center p-6">
             <EmptyState
-              icon={<LayoutGrid aria-hidden />}
               title="No layouts"
               description="Create a layout to start building your workspace."
             />
@@ -220,7 +218,6 @@ function WorkspaceShell({ access }: { access: CadAccess }) {
         ) : tiled.length === 0 && detached.length === 0 && !maximizedSurface ? (
           <div className="flex h-full items-center justify-center p-6">
             <EmptyState
-              icon={<LayoutGrid aria-hidden />}
               title="Empty layout"
               description={
                 addable.length > 0

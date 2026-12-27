@@ -8,6 +8,7 @@ import {
   isCommunityOwner
 } from "@open8/permissions";
 import type { CommunityAccessMode, CommunityBranding, MemberStatus } from "@open8/types";
+import { optionalNullableHexColor } from "../lib/parse";
 
 import {
   findCommunity,
@@ -426,7 +427,7 @@ function parseCreateCommunityBody(body: unknown) {
     description: optionalNullableString(value.description, "description", 1000),
     logoUrl: optionalImage(value.logoUrl, "logoUrl"),
     bannerUrl: optionalImage(value.bannerUrl, "bannerUrl"),
-    accentColor: optionalAccentColor(value.accentColor),
+    accentColor: optionalNullableHexColor(value.accentColor, "accentColor"),
     region: optionalNullableString(value.region, "region", 80),
     timezone: optionalTimezone(value.timezone) ?? "UTC",
     discordInviteUrl: optionalUrl(value.discordInviteUrl, "discordInviteUrl"),
@@ -450,7 +451,7 @@ function parseUpdateCommunityBody(body: unknown) {
   assignOptional(values, changedFields, "description", optionalNullableString(value.description, "description", 1000));
   assignOptional(values, changedFields, "logoUrl", optionalImage(value.logoUrl, "logoUrl"));
   assignOptional(values, changedFields, "bannerUrl", optionalImage(value.bannerUrl, "bannerUrl"));
-  assignOptional(values, changedFields, "accentColor", optionalAccentColor(value.accentColor));
+  assignOptional(values, changedFields, "accentColor", optionalNullableHexColor(value.accentColor, "accentColor"));
   assignOptional(values, changedFields, "region", optionalNullableString(value.region, "region", 80));
   assignOptional(values, changedFields, "timezone", optionalTimezone(value.timezone));
   assignOptional(values, changedFields, "discordInviteUrl", optionalUrl(value.discordInviteUrl, "discordInviteUrl"));
@@ -690,18 +691,6 @@ function optionalTimezone(value: unknown) {
   }
 
   return timeZone;
-}
-
-function optionalAccentColor(value: unknown) {
-  if (value === undefined || value === null) {
-    return value;
-  }
-
-  if (typeof value !== "string" || !/^#[0-9a-f]{6}$/i.test(value)) {
-    throw validationError("accentColor must be a hex color like #2563eb");
-  }
-
-  return value;
 }
 
 function optionalAccessMode(value: unknown) {

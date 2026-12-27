@@ -145,7 +145,6 @@ export function MdtSurface({ access }: SurfaceProps) {
       <div ref={listRef} className="min-h-0 flex-1 overflow-auto">
         {debounced.length === 0 ? (
           <EmptyState
-            icon={<Search aria-hidden />}
             title="Search the database"
             description="Find civilians, vehicles, warrants, citations, arrests, and BOLOs. Arrow keys move through results; Enter opens one."
             className="border-0"
@@ -160,7 +159,6 @@ export function MdtSurface({ access }: SurfaceProps) {
           />
         ) : total === 0 ? (
           <EmptyState
-            icon={<Search aria-hidden />}
             title="No matches"
             description="Nothing in the records or live game matches that search."
             className="border-0"

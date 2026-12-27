@@ -1,7 +1,6 @@
 import type { ComponentType, ReactNode } from "react";
 import {
   Flame,
-  Hammer,
   History,
   LayoutDashboard,
   Map as MapIcon,
@@ -90,7 +89,6 @@ function makeInProgressSurface(label: string): ComponentType<SurfaceProps> {
     return (
       <div className="flex h-full items-center justify-center p-4">
         <EmptyState
-          icon={<Hammer aria-hidden />}
           title={`${label} is coming soon`}
           description="This panel's workspace is being built in an upcoming milestone. Its access gating and place in the workspace are already live."
         />

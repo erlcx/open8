@@ -47,7 +47,7 @@ export function RecordSchemaPage() {
           Record schemas
         </Link>
         <PageHeader
-          eyebrow={meta.label}
+          breadcrumb={meta.label}
           title={`${meta.label} fields`}
           description={meta.description}
           actions={

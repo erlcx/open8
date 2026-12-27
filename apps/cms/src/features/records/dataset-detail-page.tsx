@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ListPlus, Pencil, Sparkles, Trash2 } from "lucide-react";
+import { ArrowLeft, Pencil, Sparkles, Trash2 } from "lucide-react";
 import {
   Alert,
   AlertDescription,
@@ -87,7 +87,7 @@ export function DatasetDetailPage() {
         </Link>
         {query.data ? (
           <PageHeader
-            eyebrow={DATASET_KIND_LABELS[query.data.kind]}
+            breadcrumb={DATASET_KIND_LABELS[query.data.kind]}
             title={query.data.name}
             description={query.data.description ?? undefined}
           />
@@ -172,7 +172,6 @@ function EntriesTab({
   if (fields.length === 0) {
     return (
       <EmptyState
-        icon={<ListPlus aria-hidden />}
         title="No fields defined yet"
         description={
           canManage
@@ -224,7 +223,6 @@ function EntriesTab({
 
       {dataset.entries.length === 0 ? (
         <EmptyState
-          icon={<ListPlus aria-hidden />}
           title="No entries yet"
           description={canManage ? "Add the first entry to this dataset." : "Entries will appear here once added."}
         />
@@ -291,7 +289,6 @@ function EntriesTab({
 
       {matches.length === 0 && dataset.entries.length > 0 ? (
         <EmptyState
-          icon={<ListPlus aria-hidden />}
           title="No matching entries"
           description={`Nothing in this dataset matches “${search.trim()}”.`}
         />

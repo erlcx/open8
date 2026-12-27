@@ -1,5 +1,5 @@
 {
-  "id": "e8d747d2-d8e0-4e7c-ae8b-6679bd950688",
+  "id": "f26e8866-6331-48cc-af97-18b8fc659fb7",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -3216,6 +3216,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "color": {
+          "name": "color",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
         },
         "icon_url": {
           "name": "icon_url",

@@ -173,7 +173,6 @@ export function CommunityOverview() {
             />
           ) : departments.data.length === 0 ? (
             <EmptyState
-              icon={<Building2 aria-hidden />}
               title="No departments yet"
               description="Departments organize members into rank ladders. Create one to get started."
             />
@@ -240,7 +239,6 @@ export function CommunityOverview() {
             />
           ) : members.data.length === 0 ? (
             <EmptyState
-              icon={<Users aria-hidden />}
               title="No active members"
               description="Active members will appear here once people join."
             />

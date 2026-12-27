@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Hash, MessageSquare, Plus, RefreshCw, Trash2, Users } from "lucide-react";
+import { Hash, Plus, RefreshCw, Trash2, Users } from "lucide-react";
 import {
   Accordion,
   AccordionContent,
@@ -96,7 +96,7 @@ export function DiscordPage() {
   if (!viewer.canManageDiscord) {
     return (
       <Stack gap="lg">
-        <PageHeader eyebrow={community.name} title="Discord" description="Connect Discord servers and sync roles." />
+        <PageHeader title="Discord" description="Connect Discord servers and sync roles." />
         <Forbidden
           requiredPermission="cms.discord.manage"
           description="You don't have permission to manage this community's Discord integration."
@@ -111,7 +111,6 @@ export function DiscordPage() {
   return (
     <Stack gap="lg">
       <PageHeader
-        eyebrow={community.name}
         title="Discord"
         description="Link one or more Discord servers, then map ranks and departments to roles. The CMS stays the source of truth."
         actions={
@@ -286,7 +285,6 @@ function ServersSection({
   if (connections.length === 0) {
     return (
       <EmptyState
-        icon={<MessageSquare aria-hidden />}
         title="No Discord servers connected"
         description="Add the Open8 bot to a Discord server to start syncing roles. You'll need Manage Server permission in Discord."
         action={<AddServerButton />}

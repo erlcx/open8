@@ -132,7 +132,7 @@ function MemberDetailContent({
   return (
     <Stack gap="lg">
       <PageHeader
-        eyebrow={
+        breadcrumb={
           <Breadcrumb>
             <BreadcrumbList>
               <BreadcrumbItem>
@@ -830,7 +830,7 @@ function MemberHistoryCard({ membershipId }: { membershipId: string }) {
         ) : query.isError ? (
           <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
         ) : query.data.length === 0 ? (
-          <EmptyState icon={<History aria-hidden />} title="No history yet" description="Staff actions on this member will appear here." />
+          <EmptyState title="No history yet" description="Staff actions on this member will appear here." />
         ) : (
           <Timeline>
             {query.data.map((entry, index) => (

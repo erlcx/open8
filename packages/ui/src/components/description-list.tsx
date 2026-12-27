@@ -41,7 +41,7 @@ export function DescriptionItem({ className, term, children, ...props }: Descrip
     // unbreakable content — a value with no spaces in it would otherwise stretch
     // the track and push the whole list past the page. `break-words` then gives
     // that value somewhere to break.
-    <div className={cn("flex min-w-0 flex-col gap-1 border-t border-border pt-2.5", className)} {...props}>
+    <div className={cn("flex min-w-0 flex-col gap-0.5", className)} {...props}>
       <dt className="text-label break-words">{term}</dt>
       <dd className="break-words text-sm text-foreground">{children}</dd>
     </div>

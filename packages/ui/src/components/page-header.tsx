@@ -4,49 +4,50 @@ import { cn } from "../lib/utils";
 
 export interface PageHeaderProps extends Omit<React.ComponentPropsWithoutRef<"div">, "title"> {
   title: React.ReactNode;
+  /** How many things the page lists. */
+  count?: number;
+  /** Shown before the title: a crest, a person's picture, a plate. */
+  icon?: React.ReactNode;
+  /** Facts about this one thing. Not what the page is for: the title says that. */
   description?: React.ReactNode;
-  /** Optional breadcrumb/eyebrow rendered above the title. */
-  eyebrow?: React.ReactNode;
-  /** Right-aligned actions (buttons, menus). */
+  /** The way back, on a page about one thing. */
+  breadcrumb?: React.ReactNode;
+  /** Search, filters and the main action, on the title's line. */
   actions?: React.ReactNode;
 }
 
-/**
- * A page's opening statement: a tracked micro-label, a large tight-tracked
- * title, and the hairline rule that separates it from the content below.
- *
- * This is the shape every screen in the suite opens with, and it is what
- * carries the editorial language into the products — the title is set large
- * and tracked in rather than boxed or coloured, so hierarchy comes from type.
- */
-export function PageHeader({ className, title, description, eyebrow, actions, children, ...props }: PageHeaderProps) {
+export function PageHeader({
+  className,
+  title,
+  count,
+  icon,
+  description,
+  breadcrumb,
+  actions,
+  ...props
+}: PageHeaderProps) {
   return (
-    <div
-      className={cn(
-        "flex flex-col gap-5 border-b border-border pb-6 sm:flex-row sm:items-end sm:justify-between sm:gap-8",
-        className,
-      )}
-      {...props}
-    >
-      {/*
-        Titles and descriptions are user data (a form name, a character name), so
-        they have to survive a value with no spaces in it: `min-w-0` alone only
-        lets the box shrink, and an unbroken run of characters has no break
-        opportunity to take — it overruns the page. `break-words` gives it one.
-      */}
-      <div className="min-w-0">
-        {eyebrow ? <div className="text-label mb-2.5 break-words">{eyebrow}</div> : null}
-        {/* leading-[1.15] rather than leading-none: near-identical on the one line
-            a title almost always is, but wrapped lines don't collide. */}
-        <h1 className="text-3xl font-semibold leading-[1.15] tracking-heading break-words">{title}</h1>
-        {description ? (
-          <p className="mt-3 max-w-2xl break-words text-sm leading-relaxed text-muted-foreground">
-            {description}
-          </p>
-        ) : null}
-        {children}
+    <div className={cn("flex flex-col gap-2", className)} {...props}>
+      {breadcrumb}
+      <div className="flex min-h-9 flex-wrap items-center gap-x-6 gap-y-3">
+        <div className="flex min-w-0 flex-1 basis-64 items-center gap-3">
+          {icon}
+          <div className="min-w-0">
+            <h1 className="break-words text-2xl font-bold leading-[30px]">
+              {title}
+              {count !== undefined ? (
+                <span className="ml-3 font-sans text-base font-normal text-muted-foreground">
+                  {count}
+                </span>
+              ) : null}
+            </h1>
+            {description ? (
+              <div className="break-words text-sm text-muted-foreground">{description}</div>
+            ) : null}
+          </div>
+        </div>
+        {actions ? <div className="flex flex-wrap items-center gap-3">{actions}</div> : null}
       </div>
-      {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
   );
 }

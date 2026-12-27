@@ -4,20 +4,17 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "../lib/utils";
 
 export const badgeVariants = cva(
-  "inline-flex items-center gap-1 border px-2 py-0.5 text-xs font-semibold transition-colors [&_svg]:size-3 [&_svg]:shrink-0",
+  "inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-semibold leading-[18px] transition-colors [&_svg]:size-3 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        // The default chip is a hairline, not a filled block: a table column of
-        // solid chips turns into noise, and most badges are labels rather than
-        // status. The tinted variants stay filled — those carry meaning.
-        neutral: "border-border bg-transparent text-muted-foreground",
-        primary: "border-transparent bg-primary text-primary-foreground",
-        success: "border-transparent bg-success/15 text-success",
-        warning: "border-transparent bg-warning/15 text-warning",
-        destructive: "border-transparent bg-destructive/15 text-destructive",
-        info: "border-transparent bg-info/15 text-info",
-        outline: "border-border text-foreground",
+        neutral: "bg-muted text-foreground",
+        primary: "bg-primary text-primary-foreground",
+        success: "bg-success/15 text-success",
+        warning: "bg-warning/15 text-warning",
+        destructive: "bg-destructive/15 text-destructive",
+        info: "bg-info/15 text-info",
+        outline: "text-foreground shadow-[inset_0_0_0_1px_hsl(var(--input))]",
       },
     },
     defaultVariants: {

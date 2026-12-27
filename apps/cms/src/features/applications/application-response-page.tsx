@@ -94,7 +94,7 @@ export function ApplicationResponsePage() {
     <Stack gap="lg">
       {query.data ? (
         <PageHeader
-          eyebrow={
+          breadcrumb={
             <Breadcrumb>
               <BreadcrumbList>
                 <BreadcrumbItem>

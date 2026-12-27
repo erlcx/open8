@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
-import { ScrollText, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import {
   Badge,
   Card,
@@ -59,7 +59,6 @@ export function DocumentsPage() {
   return (
     <Stack gap="lg">
       <PageHeader
-        eyebrow={community.name}
         title="Documents"
         description="Write and share your community's policies, guides, and rules."
         actions={viewer.canManageDocuments ? <DocumentCreateDialog /> : null}
@@ -101,7 +100,6 @@ export function DocumentsPage() {
         <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
       ) : query.data.length === 0 ? (
         <EmptyState
-          icon={<ScrollText aria-hidden />}
           title={viewer.canManageDocuments ? "No documents yet" : "No documents shared with you"}
           description={
             viewer.canManageDocuments
@@ -111,7 +109,6 @@ export function DocumentsPage() {
         />
       ) : documents.length === 0 ? (
         <EmptyState
-          icon={<ScrollText aria-hidden />}
           title="No documents match your filters"
           description="Try a different status or search term."
         />

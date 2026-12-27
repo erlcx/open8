@@ -355,6 +355,7 @@ CREATE TABLE "departments" (
 	"short_name" text,
 	"slug" text NOT NULL,
 	"callsign_format" text,
+	"color" text NOT NULL,
 	"icon_url" text,
 	"description" text,
 	"settings" jsonb DEFAULT '{}'::jsonb NOT NULL,

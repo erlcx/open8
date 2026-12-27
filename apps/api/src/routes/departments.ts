@@ -6,7 +6,8 @@ import {
   hasCommunityPermission,
   type PermissionSubject
 } from "@open8/permissions";
-import type { AuditActionType } from "@open8/types";
+import { departmentColors, type AuditActionType } from "@open8/types";
+import { optionalNullableHexColor } from "../lib/parse";
 
 import { getCommunityAccess, memberIdentity } from "../lib/access";
 import { accessChanged } from "../lib/access-changed";
@@ -34,6 +35,7 @@ interface DepartmentBody {
   shortName?: unknown;
   callsignFormat?: unknown;
   iconUrl?: unknown;
+  color?: unknown;
   description?: unknown;
   settings?: unknown;
 }
@@ -123,6 +125,7 @@ export async function registerDepartmentRoutes(app: FastifyInstance) {
       );
 
       const department = await db.transaction(async (tx) => {
+        const existing = await tx.$count(schema.departments);
         const [created] = await tx
           .insert(schema.departments)
           .values({
@@ -131,6 +134,7 @@ export async function registerDepartmentRoutes(app: FastifyInstance) {
             slug,
             callsignFormat: input.callsignFormat ?? null,
             iconUrl: input.iconUrl ?? null,
+            color: input.color ?? departmentColors[existing % departmentColors.length],
             description: input.description ?? null,
             settings: input.settings
           })
@@ -675,6 +679,7 @@ function parseCreateDepartmentBody(body: unknown) {
     shortName: requiredString(value.shortName, "shortName", 1, 24),
     callsignFormat: parseCallsignFormat(value.callsignFormat),
     iconUrl: optionalUploadedImage(value.iconUrl, "iconUrl"),
+    color: optionalNullableHexColor(value.color, "color"),
     description: optionalNullableString(value.description, "description", 1000),
     settings: stripDeprecatedDepartmentSettings(settings)
   };
@@ -692,6 +697,8 @@ function parseUpdateDepartmentBody(body: unknown) {
     changedFields.push("callsignFormat");
   }
   assignOptional(values, changedFields, "iconUrl", optionalUploadedImage(value.iconUrl, "iconUrl"));
+  // Every department has a colour, so null leaves it as it is.
+  assignOptional(values, changedFields, "color", optionalNullableHexColor(value.color, "color") ?? undefined);
   assignOptional(values, changedFields, "description", optionalNullableString(value.description, "description", 1000));
 
   const settings = optionalRecord(value.settings, "settings");

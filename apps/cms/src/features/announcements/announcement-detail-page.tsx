@@ -78,7 +78,7 @@ export function AnnouncementDetailPage() {
     <Stack gap="lg">
       {query.data ? (
         <PageHeader
-          eyebrow={
+          breadcrumb={
             <Breadcrumb>
               <BreadcrumbList>
                 <BreadcrumbItem>

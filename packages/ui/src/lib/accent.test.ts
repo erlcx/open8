@@ -1,20 +1,19 @@
 import { expect, it } from "vitest";
 
-import { accentChannels } from "./accent";
+import { textOn, visibleFill } from "./accent";
 
-it("leaves readable colours alone, including the product defaults", () => {
-  expect(accentChannels("#a4fc02")).toBe("81.1 98.4% 49.8%");
-  expect(accentChannels("#fc0202")).toBe("0 98.4% 49.8%");
-  expect(accentChannels("#01b7d4")).toBe("188.2 99.1% 41.8%");
+it("leaves colours that show up on the page alone", () => {
+  for (const hex of ["#17807e", "#a4fc02", "#fc0202", "#ffffff"]) expect(visibleFill(hex)).toBe(hex);
 });
 
-it("lightens colours too dark to read, keeping their hue", () => {
-  const [hue, saturation, lightness] = accentChannels("#1d4ed8").split(" ").map(parseFloat);
-  expect([hue, saturation]).toEqual([224.3, 76.3]);
-  expect(lightness).toBeGreaterThan(55);
-  expect(lightness).toBeLessThan(70);
+it("lightens colours that would sink into the page, even black", () => {
+  expect(visibleFill("#1a1a5e")).not.toBe("#1a1a5e");
+  expect(visibleFill("#000000")).toMatch(/^#([5-7][0-9a-f])\1\1$/);
 });
 
-it("copes with black", () => {
-  expect(accentChannels("#000000")).toMatch(/^0 0% 4\d/);
+it("puts dark text on light colours and white on dark ones", () => {
+  expect(textOn("#17807e")).toBe("#ffffff");
+  expect(textOn("#a92b22")).toBe("#ffffff");
+  expect(textOn("#a4fc02")).not.toBe("#ffffff");
+  expect(textOn("#ffd400")).not.toBe("#ffffff");
 });

@@ -34,7 +34,6 @@ export function SectionEmpty({
 }) {
   return (
     <EmptyState
-      icon={icon}
       title={title}
       description={description}
       action={action}
@@ -57,7 +56,7 @@ export function PanelEmpty({
 }) {
   return (
     <div className="flex h-full items-center justify-center p-4">
-      <EmptyState icon={icon} title={title} description={description} action={action} className="border-0" />
+      <EmptyState title={title} description={description} action={action} className="border-0" />
     </div>
   );
 }

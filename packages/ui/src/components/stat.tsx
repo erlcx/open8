@@ -13,14 +13,7 @@ export interface StatProps extends React.ComponentPropsWithoutRef<"div"> {
   trend?: { value: React.ReactNode; direction: "up" | "down" | "flat" };
 }
 
-/**
- * A KPI figure. The number is the element — set large, tracked in, and given
- * room — while the label recedes to a micro-caption above it.
- *
- * The tile is frameless on purpose: a row of stats is meant to sit inside a
- * `.grid-ruled` so the hairlines between cells do the separating. Wrap it in a
- * `Card` only when a single stat needs to stand alone.
- */
+/** One figure and what it counts. Sits on a `Card`. */
 export const Stat = React.forwardRef<HTMLDivElement, StatProps>(
   ({ className, label, value, icon, hint, trend, ...props }, ref) => (
     <div ref={ref} className={cn("flex flex-col gap-3 p-5", className)} {...props}>
@@ -29,7 +22,7 @@ export const Stat = React.forwardRef<HTMLDivElement, StatProps>(
         {icon ? <span className="text-muted-foreground [&_svg]:size-4">{icon}</span> : null}
       </div>
       <div className="flex items-baseline gap-2.5">
-        <span className="text-3xl font-semibold leading-none tracking-heading tabular-nums">{value}</span>
+        <span className="font-display text-2xl font-bold leading-none tabular-nums">{value}</span>
         {trend ? (
           <span
             className={cn(

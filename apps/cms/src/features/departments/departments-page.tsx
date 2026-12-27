@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Archive, Building2, MoreHorizontal, Pencil, Search, Users } from "lucide-react";
+import { Archive, MoreHorizontal, Pencil, Search, Users } from "lucide-react";
 import {
   Badge,
   Card,
@@ -53,7 +53,6 @@ export function DepartmentsPage() {
   return (
     <Stack gap="lg">
       <PageHeader
-        eyebrow={community.name}
         title="Departments"
         description="Create and manage departments, leadership, and rank organization."
         actions={viewer.canManageDepartments ? <DepartmentFormDialog /> : null}
@@ -88,7 +87,6 @@ export function DepartmentsPage() {
         )
       ) : query.data.length === 0 ? (
         <EmptyState
-          icon={<Building2 aria-hidden />}
           title="No departments yet"
           description={
             viewer.canManageDepartments
@@ -98,7 +96,6 @@ export function DepartmentsPage() {
         />
       ) : departments.length === 0 ? (
         <EmptyState
-          icon={<Building2 aria-hidden />}
           title="No departments match your search"
           description={`Nothing here matches “${search.trim()}”.`}
         />

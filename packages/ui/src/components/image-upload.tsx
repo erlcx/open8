@@ -104,12 +104,12 @@ export function ImageUpload({
           <img
             src={withImageSize(value, "sm")}
             alt=""
-            className={cn("size-16 border border-border object-cover", previewClassName)}
+            className={cn("size-16 rounded-lg object-cover", previewClassName)}
           />
         ) : (
           <div
             className={cn(
-              "flex size-16 items-center justify-center border border-dashed border-border text-muted-foreground",
+              "flex size-16 items-center justify-center rounded-lg border border-dashed border-border text-muted-foreground",
               previewClassName
             )}
           >

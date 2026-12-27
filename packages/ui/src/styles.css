@@ -1,114 +1,92 @@
+@import "@fontsource-variable/public-sans/index.css";
+
+/* Overpass sits high in its line. Equal room above and below the capitals centres it in
+   buttons and plates without nudging each one. */
+@font-face {
+  font-family: "Overpass";
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../node_modules/@fontsource-variable/overpass/files/overpass-latin-wght-normal.woff2") format("woff2");
+  ascent-override: 95%;
+  descent-override: 25%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Overpass";
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../node_modules/@fontsource-variable/overpass/files/overpass-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+0100-02FF, U+1E00-1EFF, U+20A0-20CF, U+2C60-2C7F, U+A720-A7FF;
+  ascent-override: 95%;
+  descent-override: 25%;
+  line-gap-override: 0%;
+}
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 /*
- * Open8 shared design tokens — the editorial system.
+ * Open8's design tokens, for a tool people read at a glance during a roleplay session.
  *
- * The whole suite speaks one visual language, lifted from the marketing site:
- * a near-black page, flat surfaces separated by hairline rules rather than
- * borders-plus-shadows, square corners, tight-tracked type, and colour used
- * sparingly as a thin accent rather than as fill.
+ * - Surfaces are told apart by lightness: page, card, raised. A line only separates rows.
+ * - `primary` is the community's own colour. It marks the main action and nothing else.
+ * - The status colours mean the same thing on every screen, whatever colour the community
+ *   picked: success is fine, warning needs a look, destructive is wrong or dangerous, info
+ *   is under way.
+ * - Overpass, the typeface of American road signs, is for titles, callsigns and plates.
+ *   Public Sans is for everything else.
  *
- * Colours are raw HSL channels ("H S% L%") so Tailwind utilities can apply
- * opacity modifiers via `hsl(var(--token) / <alpha-value>)`.
- *
- * The suite is dark-only: every app hardcodes `class="dark"` on <html>. Tokens
- * therefore live on :root, and `.dark` is kept as an alias so that markup (and
- * `darkMode: "class"` in the preset) keeps working.
+ * Colours are raw HSL channels, so utilities can add opacity. Dark only: every app puts
+ * `class="dark"` on <html>.
  */
-
 :root {
-  /*
-   * Surface ramp. Three steps, each one derived from a real value in the
-   * marketing language, all on the same 219–223 hue as the Open8 brand dark so
-   * the brand colour still does structural work:
-   *
-   *   background  #0B0C0E  the page
-   *   card        #0F1116  a plate/panel sitting on the page
-   *   popover     #1D222B  the Open8 brand dark — genuinely floating layers
-   *
-   * Steps are deliberately small. Separation is the job of --border, not of
-   * contrast between surfaces; the ramp only keeps nested surfaces legible.
-   */
-  --background: 220 12% 5%;
-  --foreground: 0 0% 98%;
+  --background: 213 23% 9%;
+  --foreground: 210 27% 94%;
 
-  --card: 223 19% 7%;
-  --card-foreground: 0 0% 98%;
+  --card: 214 23% 14%;
+  --card-foreground: 210 27% 94%;
 
-  --popover: 219 19% 14%;
-  --popover-foreground: 0 0% 98%;
+  --popover: 212 22% 17%;
+  --popover-foreground: 210 27% 94%;
 
-  /* Primary is the marketing CTA: white on black. */
-  --primary: 0 0% 98%;
-  --primary-foreground: 220 12% 5%;
+  /* Replaced by the community's colour (`applyAccentColor`). */
+  --primary: 179 70% 30%;
+  --primary-foreground: 0 0% 100%;
 
-  --secondary: 219 15% 13%;
-  --secondary-foreground: 0 0% 92%;
+  --secondary: 211 22% 20%;
+  --secondary-foreground: 210 27% 94%;
 
-  --muted: 219 15% 11%;
-  /*
-   * Lighter than the site's white/40 body copy on purpose. On a marketing page
-   * dim text is atmosphere; in a data table it is information, and a sublabel
-   * in a roster row has to survive being read at a glance.
-   */
-  --muted-foreground: 219 10% 58%;
+  --muted: 211 22% 19%;
+  --muted-foreground: 210 16% 69%;
 
-  --accent: 219 15% 15%;
-  --accent-foreground: 0 0% 98%;
+  /* Hovered and selected rows. */
+  --accent: 211 22% 21%;
+  --accent-foreground: 210 27% 94%;
 
-  --destructive: 0 72% 58%;
+  /* Light enough to read as text. A filled button takes the solid one. */
+  --destructive: 5 81% 70%;
+  --destructive-solid: 4 59% 45%;
   --destructive-foreground: 0 0% 100%;
 
-  --success: 142 60% 48%;
-  --success-foreground: 220 12% 5%;
+  --success: 147 47% 56%;
+  --success-foreground: 213 23% 9%;
 
-  --warning: 38 92% 56%;
-  --warning-foreground: 220 12% 5%;
+  --warning: 39 77% 60%;
+  --warning-foreground: 213 23% 9%;
 
-  /* Each product app overrides --info with its own brand colour (see below). */
-  --info: 217 91% 64%;
-  --info-foreground: 220 12% 5%;
+  --info: 213 79% 72%;
+  --info-foreground: 213 23% 9%;
 
-  /*
-   * The hairline. This token carries the layout: rules under headings, ruled
-   * grids, table row separators, panel chrome. It is the single most-used
-   * colour in the system.
-   */
-  --border: 219 10% 17%;
-  --input: 219 11% 22%;
-  /*
-   * Neutral rather than the product accent: CAD's accent is red, and a red
-   * focus ring reads as an error state.
-   */
-  --ring: 219 14% 70%;
+  --border: 211 21% 22%;
+  /* The outline of something you can type in or press. 3:1 against the page. */
+  --input: 211 15% 46%;
+  --ring: 213 79% 72%;
 
-  /* The nav rail sits *below* the page, not above it. */
-  --sidebar: 220 14% 4%;
-  --sidebar-foreground: 0 0% 92%;
-  --sidebar-border: 219 10% 15%;
-  --sidebar-accent: 219 15% 12%;
-  --sidebar-accent-foreground: 0 0% 98%;
-
-  /*
-   * Open8 product brand colours — absolute values. Each app assigns its own to
-   * `--info` in its index.css, which is what tints that app's accents. A community
-   * that picks its own accent replaces it at runtime (see lib/accent.ts).
-   */
-  --cms: 81 98% 50%; /* #A4FC02 */
-  --cms-foreground: 219 19% 14%;
-  --cad: 0 98% 50%; /* #FC0202 */
-  --cad-foreground: 0 0% 100%;
-  --radio: 188 99% 42%; /* #01B7D4 */
-  --radio-foreground: 0 0% 100%;
-
-  /* Square. Roundness is not part of this language. */
-  --radius: 0px;
+  --radius: 4px;
 }
 
-/* `class="dark"` is hardcoded on <html> in every app; tokens are already the
-   dark theme, so this only has to not break. */
 .dark {
   color-scheme: dark;
 }
@@ -187,15 +165,10 @@
     @apply bg-background text-foreground antialiased;
   }
 
-  /*
-   * Headings are tight-tracked by default. In this language type size does the
-   * work that colour and boxes do elsewhere, so the tracking has to be part of
-   * the base rather than remembered at every call site.
-   */
   h1,
   h2,
   h3 {
-    @apply tracking-heading;
+    @apply font-display;
   }
 
   ::selection {
@@ -204,34 +177,14 @@
 }
 
 @layer components {
-  /*
-   * The ruled grid — the site's signature layout device. Cells are separated by
-   * a single hairline that the grid gap itself paints, so a row of items reads
-   * as one ruled block instead of a scatter of floating cards.
-   *
-   *   <ul class="grid-ruled sm:grid-cols-2 lg:grid-cols-3">
-   *     <li>…</li>
-   *   </ul>
-   *
-   * Children paint over the grid's own border-coloured background, which is
-   * what leaves the 1px gap showing through as a rule. On a lighter surface,
-   * repoint the cell colour: `class="[--ruled-cell:var(--card)]"`.
-   */
-  .grid-ruled {
-    @apply grid gap-px border border-border bg-border;
-  }
-
-  .grid-ruled > * {
-    background-color: hsl(var(--ruled-cell, var(--background)));
-  }
-
-  /*
-   * The micro-label: a small, uppercase, wide-tracked caption. Used for section
-   * eyebrows, table headers, stat labels, and nav section titles — anywhere a
-   * label needs to recede from the content it names.
-   */
+  /* A caption for the thing below or beside it: table heads, terms, group names. */
   .text-label {
-    @apply text-xs font-semibold uppercase tracking-label text-muted-foreground;
+    @apply text-[13px] font-medium leading-[18px] text-muted-foreground;
+  }
+
+  /* A callsign, plate or count: digits that line up and read from across a desk. */
+  .text-callsign {
+    @apply font-display font-bold tabular-nums;
   }
 }
 

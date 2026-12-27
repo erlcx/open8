@@ -132,7 +132,6 @@ export function OverviewSurface({ access }: SurfaceProps) {
         <SectionHeading icon={<Building2 aria-hidden />}>Your departments</SectionHeading>
         {access.departments.length === 0 ? (
           <EmptyState
-            icon={<Building2 aria-hidden />}
             title="No departments"
             description="You're not assigned to a department in this community yet."
           />
@@ -162,7 +161,6 @@ export function OverviewSurface({ access }: SurfaceProps) {
         <SectionHeading icon={<Wrench aria-hidden />}>Your tools</SectionHeading>
         {tools.length === 0 ? (
           <EmptyState
-            icon={<Wrench aria-hidden />}
             title="No tools available"
             description="Either no CAD modules are enabled for this community, or your ranks don't grant access to them yet."
           />

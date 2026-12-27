@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Map as MapIcon, Maximize, ZoomIn, ZoomOut } from "lucide-react";
+import { Maximize, ZoomIn, ZoomOut } from "lucide-react";
 import { Badge, EmptyState, IconButton, Tooltip, TooltipContent, TooltipTrigger } from "@open8/ui";
 import type { CadMapCalibration, LivePlayer } from "@open8/types";
 
@@ -191,7 +191,6 @@ export function LiveMapSurface({ access, surfaceKey }: SurfaceProps) {
     return (
       <div className="flex h-full items-center justify-center p-4">
         <EmptyState
-          icon={<MapIcon aria-hidden />}
           title="Set up your map"
           description={
             source === "erlc_default"

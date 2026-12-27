@@ -1,5 +1,4 @@
 import { Link, useNavigate } from "react-router-dom";
-import { BadgeCheck } from "lucide-react";
 import {
   Card,
   EmptyState,
@@ -41,7 +40,6 @@ export function LicenseTypesPage() {
   return (
     <Stack gap="lg">
       <PageHeader
-        eyebrow={community.name}
         title="License types"
         description="Define the licenses your community issues, like a Driver's License or CCW."
         actions={
@@ -71,7 +69,6 @@ export function LicenseTypesPage() {
         )
       ) : query.data.length === 0 ? (
         <EmptyState
-          icon={<BadgeCheck aria-hidden />}
           title="No license types yet"
           description={
             viewer.canManageSchemas

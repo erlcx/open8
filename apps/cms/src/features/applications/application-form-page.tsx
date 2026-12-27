@@ -1,5 +1,5 @@
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Inbox, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import {
   Alert,
   AlertDescription,
@@ -95,7 +95,7 @@ export function ApplicationFormPage() {
     <Stack gap="lg">
       {query.data ? (
         <PageHeader
-          eyebrow={
+          breadcrumb={
             <Breadcrumb>
               <BreadcrumbList>
                 <BreadcrumbItem>
@@ -222,7 +222,6 @@ function ResponsesTab({
         <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
       ) : query.data.length === 0 ? (
         <EmptyState
-          icon={<Inbox aria-hidden />}
           title={status === "all" ? "No responses yet" : "No responses with this status"}
           description={
             status === "all"

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { FileText, History, RotateCcw, Trash2 } from "lucide-react";
+import { History, RotateCcw, Trash2 } from "lucide-react";
 import {
   Alert,
   AlertDescription,
@@ -93,7 +93,7 @@ export function DocumentDetailPage() {
     <Stack gap="lg">
       {query.data ? (
         <PageHeader
-          eyebrow={
+          breadcrumb={
             <Breadcrumb>
               <BreadcrumbList>
                 <BreadcrumbItem>
@@ -621,7 +621,6 @@ function HistoryTab({
   if (query.data.length === 0) {
     return (
       <EmptyState
-        icon={<FileText aria-hidden />}
         title="No version history"
         description="Past versions show up here as the document is edited."
       />
