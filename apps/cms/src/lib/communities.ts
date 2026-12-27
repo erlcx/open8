@@ -54,8 +54,8 @@ export function useUpdateCommunity() {
   return useMutation({
     mutationFn: (input: UpdateCommunityInput) => api.updateCommunity(input),
     onSuccess: () => {
-      invalidateCommunity(queryClient);
       void queryClient.invalidateQueries({ queryKey: brandingQueryKey });
+      return invalidateCommunity(queryClient);
     }
   });
 }

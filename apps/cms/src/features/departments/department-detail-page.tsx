@@ -1,4 +1,4 @@
-import { useMemo, useReducer, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ChevronDown, ChevronUp, History, Plus, Trash2, UserMinus, Users } from "lucide-react";
 import {
@@ -90,7 +90,11 @@ import {
   type RankMemberAssignment
 } from "../../lib/api";
 import { CommunityImagePicker } from "@open8/ui";
+import { MemberLink } from "../../components/member-link";
 import { useConfirm } from "../../lib/use-confirm";
+import { useDraft } from "../../lib/use-draft";
+import { usePageTitle } from "../../lib/use-page-title";
+import { alreadySaved, useUnsavedChanges } from "../../lib/use-unsaved-changes";
 import { useSearchParamState } from "../../lib/use-search-param";
 import { useCommunityContext } from "../communities/community-layout";
 import { RankActionsMenu } from "../ranks/rank-actions-menu";
@@ -99,60 +103,6 @@ import { MemberAvatar } from "../members/member-avatar";
 import { statusBadgeVariant, statusLabel } from "../members/member-status";
 
 const NO_RANK = "__none__";
-
-interface DepartmentSettingsFormState {
-  name: string;
-  shortName: string;
-  callsignFormat: string;
-  iconUrl: string | null;
-  description: string;
-  nameError?: string;
-  shortNameError?: string;
-}
-
-type DepartmentSettingsFormAction =
-  | {
-      type: "setField";
-      field: "name" | "shortName" | "callsignFormat" | "iconUrl" | "description";
-      value: string | null;
-    }
-  | { type: "setErrors"; nameError?: string; shortNameError?: string }
-  | { type: "reset"; department: DepartmentDetail };
-
-function departmentSettingsFormState(department: DepartmentDetail): DepartmentSettingsFormState {
-  return {
-    name: department.name,
-    shortName: department.shortName ?? "",
-    callsignFormat: department.callsignFormat ?? "",
-    iconUrl: department.iconUrl ?? null,
-    description: department.description ?? ""
-  };
-}
-
-function departmentSettingsFormReducer(
-  state: DepartmentSettingsFormState,
-  action: DepartmentSettingsFormAction
-): DepartmentSettingsFormState {
-  switch (action.type) {
-    case "setField":
-      return { ...state, [action.field]: action.value };
-    case "setErrors":
-      return { ...state, nameError: action.nameError, shortNameError: action.shortNameError };
-    case "reset":
-      return departmentSettingsFormState(action.department);
-  }
-}
-
-/** Whether the settings form holds edits the department itself doesn't have yet. */
-function isDirty(form: DepartmentSettingsFormState, department: DepartmentDetail) {
-  return (
-    form.name !== department.name ||
-    form.shortName !== (department.shortName ?? "") ||
-    form.callsignFormat !== (department.callsignFormat ?? "") ||
-    form.iconUrl !== (department.iconUrl ?? null) ||
-    form.description !== (department.description ?? "")
-  );
-}
 
 function nameOf(displayName: string | null | undefined, accountDisplayName: string | undefined) {
   return displayName ?? accountDisplayName ?? "Unknown member";
@@ -182,6 +132,7 @@ export function DepartmentDetailPage() {
   const departmentsPath = "/departments";
 
   const query = useDepartment(departmentId as string);
+  usePageTitle(query.data?.name);
 
   return (
     <Stack gap="lg">
@@ -274,7 +225,11 @@ function DepartmentWorkspace({ department, departmentsPath }: WorkspaceProps) {
         </TabsContent>
 
         <TabsContent value="ranks">
-          <RanksTab department={department} canManage={canManageRanks} />
+          <RanksTab
+            department={department}
+            canManage={canManageRanks}
+            canManageMembers={canManageMembers}
+          />
         </TabsContent>
 
         {/* `forceMount`: the settings form holds an unsaved draft in local state,
@@ -317,6 +272,7 @@ interface TabProps {
 }
 
 function MembersTab({ department, canManage }: TabProps) {
+  const { viewer } = useCommunityContext();
   const assignedIds = useMemo(
     () => new Set(department.members.map((member) => member.membership.id)),
     [department.members]
@@ -374,7 +330,7 @@ function MembersTab({ department, canManage }: TabProps) {
         </Card>
       )}
 
-      {canManage ? (
+      {canManage && viewer.canReadMembers ? (
         <AssignMemberControl
           departmentId={department.id}
           assignedMembershipIds={assignedIds}
@@ -443,12 +399,9 @@ function MemberRow({
         <span className="flex items-center gap-3">
           <MemberAvatar account={member.account} name={name} size="sm" />
           <span className="min-w-0">
-            <Link
-              to={`/members/${member.membership.slug}`}
-              className="font-medium text-foreground hover:underline"
-            >
+            <MemberLink slug={member.membership.slug} className="font-medium text-foreground">
               {name}
-            </Link>
+            </MemberLink>
             {robloxUsername ? (
               <span className="block text-xs text-muted-foreground">@{robloxUsername}</span>
             ) : null}
@@ -573,6 +526,8 @@ function CallsignCell({
   const { toast } = useToast();
   const mutation = useSetDepartmentMemberCallsign(departmentId);
   const [draft, setDraft] = useState(current ?? "");
+  // Leaving the field saves it, and Escape leaves the field.
+  const cancelled = useRef(false);
 
   if (!canManage) {
     return <span className="font-mono text-sm text-foreground">{current ?? "—"}</span>;
@@ -586,6 +541,10 @@ function CallsignCell({
   const valid = normalized === "" || callsignMatchesFormat(normalized, format);
 
   function save() {
+    if (cancelled.current) {
+      cancelled.current = false;
+      return;
+    }
     if (!changed) return;
     if (!valid) {
       toast({ title: `Callsign must match ${format}`, variant: "destructive" });
@@ -613,6 +572,7 @@ function CallsignCell({
         if (event.key === "Enter") {
           event.currentTarget.blur();
         } else if (event.key === "Escape") {
+          cancelled.current = true;
           setDraft(current ?? "");
           event.currentTarget.blur();
         }
@@ -690,9 +650,12 @@ function AssignMemberControl({
   );
 }
 
-function RanksTab({ department, canManage }: TabProps) {
+function RanksTab({
+  department,
+  canManage,
+  canManageMembers
+}: TabProps & { canManageMembers: boolean }) {
   const { toast } = useToast();
-  const { confirm, dialog } = useConfirm();
   const { preview } = useCommunityContext();
   const ranksQuery = useRanks(department.id);
   const reorder = useReorderRanks();
@@ -799,7 +762,7 @@ function RanksTab({ department, canManage }: TabProps) {
                       rank={rank}
                       count={headcount.get(rank.id) ?? 0}
                       departmentMembers={department.members}
-                      canManage={canManage}
+                      canManage={canManageMembers}
                     />
                   </TableCell>
                   {canManage ? (
@@ -974,12 +937,9 @@ function RankMemberRow({
   return (
     <div className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
       <span className="min-w-0">
-        <Link
-          to={`/members/${member.membership.slug}`}
-          className="text-sm font-medium text-foreground hover:underline"
-        >
+        <MemberLink slug={member.membership.slug} className="text-sm font-medium text-foreground">
           {name}
-        </Link>
+        </MemberLink>
         {member.account.robloxUsername ? (
           <span className="ml-2 text-xs text-muted-foreground">@{member.account.robloxUsername}</span>
         ) : null}
@@ -1072,42 +1032,38 @@ function PromoteControl({
 function SettingsTab({ department }: { department: DepartmentDetail; }) {
   const { toast } = useToast();
   const mutation = useUpdateDepartment(department.id);
-  const [form, dispatch] = useReducer(departmentSettingsFormReducer, department, departmentSettingsFormState);
-
-  const dirty = isDirty(form, department);
-
-  /*
-    This form used to be remounted on `key={department.updatedAt}`, so any
-    concurrent mutation on the department — a rank reorder, a callsign edit —
-    wiped whatever was half-typed here. Track the department we rendered against
-    instead, and adopt a newer one only when the form has nothing to lose.
-  */
-  const [base, setBase] = useState(department);
-  if (base !== department) {
-    setBase(department);
-    if (!isDirty(form, base)) dispatch({ type: "reset", department });
-  }
+  const { draft, edit, dirty } = useDraft({
+    name: department.name,
+    shortName: department.shortName ?? "",
+    callsignFormat: department.callsignFormat ?? "",
+    iconUrl: department.iconUrl,
+    description: department.description ?? ""
+  });
+  useUnsavedChanges(dirty);
+  const [nameError, setNameError] = useState<string | undefined>(undefined);
+  const [shortNameError, setShortNameError] = useState<string | undefined>(undefined);
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    const trimmedName = form.name.trim();
-    const trimmedShortName = form.shortName.trim();
-    dispatch({
-      type: "setErrors",
-      nameError: trimmedName.length < 2 ? "Enter a department name (at least 2 characters)." : undefined,
-      shortNameError: trimmedShortName.length < 1 ? "Enter a short name." : undefined
-    });
-    if (trimmedName.length < 2 || trimmedShortName.length < 1) {
+    const next = {
+      name: draft.name.trim(),
+      shortName: draft.shortName.trim(),
+      callsignFormat: draft.callsignFormat.trim().toUpperCase(),
+      iconUrl: draft.iconUrl,
+      description: draft.description.trim()
+    };
+    setNameError(next.name.length < 2 ? "Enter a department name (at least 2 characters)." : undefined);
+    setShortNameError(next.shortName.length < 1 ? "Enter a short name." : undefined);
+    if (next.name.length < 2 || next.shortName.length < 1) {
       return;
     }
 
+    edit(next);
     mutation.mutate(
       {
-        name: trimmedName,
-        shortName: trimmedShortName,
-        callsignFormat: form.callsignFormat.trim().toUpperCase() || null,
-        iconUrl: form.iconUrl,
-        description: form.description.trim() || null
+        ...next,
+        callsignFormat: next.callsignFormat || null,
+        description: next.description || null
       },
       { onSuccess: () => toast({ title: "Department updated", variant: "success" }) }
     );
@@ -1129,12 +1085,12 @@ function SettingsTab({ department }: { department: DepartmentDetail; }) {
                 </Alert>
               ) : null}
 
-              <Field required error={form.nameError}>
+              <Field required error={nameError}>
                 <FieldLabel>Name</FieldLabel>
                 <FieldControl>
                   <Input
-                    value={form.name}
-                    onChange={(event) => dispatch({ type: "setField", field: "name", value: event.target.value })}
+                    value={draft.name}
+                    onChange={(event) => edit({ name: event.target.value })}
                     placeholder="Liberty State Police"
                     maxLength={120}
                     required
@@ -1147,20 +1103,18 @@ function SettingsTab({ department }: { department: DepartmentDetail; }) {
                 <CommunityImagePicker
                   api={api}
                   scope="department_icon"
-                  value={form.iconUrl}
-                  onChange={(value) => dispatch({ type: "setField", field: "iconUrl", value: value ?? "" })}
+                  value={draft.iconUrl}
+                  onChange={(iconUrl) => edit({ iconUrl })}
                 />
                 <FieldDescription>Shown across the CMS.</FieldDescription>
               </Field>
 
-              <Field required error={form.shortNameError}>
+              <Field required error={shortNameError}>
                 <FieldLabel>Short name</FieldLabel>
                 <FieldControl>
                   <Input
-                    value={form.shortName}
-                    onChange={(event) =>
-                      dispatch({ type: "setField", field: "shortName", value: event.target.value })
-                    }
+                    value={draft.shortName}
+                    onChange={(event) => edit({ shortName: event.target.value })}
                     placeholder="LSP"
                     maxLength={24}
                     required
@@ -1173,10 +1127,8 @@ function SettingsTab({ department }: { department: DepartmentDetail; }) {
                 <FieldLabel>Callsign format</FieldLabel>
                 <FieldControl>
                   <Input
-                    value={form.callsignFormat}
-                    onChange={(event) =>
-                      dispatch({ type: "setField", field: "callsignFormat", value: event.target.value })
-                    }
+                    value={draft.callsignFormat}
+                    onChange={(event) => edit({ callsignFormat: event.target.value })}
                     placeholder="1L-NN"
                     maxLength={32}
                     className="font-mono"
@@ -1191,10 +1143,8 @@ function SettingsTab({ department }: { department: DepartmentDetail; }) {
                 <FieldLabel>Description</FieldLabel>
                 <FieldControl>
                   <Textarea
-                    value={form.description}
-                    onChange={(event) =>
-                      dispatch({ type: "setField", field: "description", value: event.target.value })
-                    }
+                    value={draft.description}
+                    onChange={(event) => edit({ description: event.target.value })}
                     rows={3}
                     maxLength={1000}
                     placeholder="Statewide patrol and traffic enforcement."
@@ -1257,7 +1207,7 @@ function ArchiveDepartmentDialog({
     mutation.mutate(reason.trim() || undefined, {
       onSuccess: () => {
         toast({ title: `${department.name} archived`, variant: "success" });
-        navigate("/departments");
+        navigate("/departments", alreadySaved);
       }
     });
   }

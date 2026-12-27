@@ -8,6 +8,7 @@ import {
   type UpdateApplicationFormInput
 } from "./api";
 import { invalidateCommunity } from "./query-keys";
+import { useFollowSlug } from "./use-follow-slug";
 
 /**
  * Query keys for the application system. Everything lives under the community
@@ -59,11 +60,13 @@ export function useCreateApplicationForm() {
 
 export function useUpdateApplicationForm(formRef: string) {
   const queryClient = useQueryClient();
+  const followSlug = useFollowSlug("/applications", applicationKeys.form);
   return useMutation({
     mutationFn: (input: UpdateApplicationFormInput) =>
       api.updateApplicationForm(formRef, input),
-    onSuccess: () => {
-      invalidateCommunity(queryClient);
+    onSuccess: (saved) => {
+      followSlug(saved);
+      return invalidateCommunity(queryClient);
     }
   });
 }

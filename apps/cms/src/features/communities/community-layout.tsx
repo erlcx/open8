@@ -65,6 +65,12 @@ export function CommunityLayout() {
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:underline"
+      >
+        Skip to content
+      </a>
       <AppHeader />
 
       {active ? (
@@ -84,7 +90,7 @@ export function CommunityLayout() {
         <aside className="hidden shrink-0 md:block">
           {query.data ? <CommunityNav {...query.data} /> : null}
         </aside>
-        <main className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
+        <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden outline-none">
           {/*
             The sidebar is the only navigation this app has, and it disappears
             below `md` — leaving a phone on whatever page it landed on with no way

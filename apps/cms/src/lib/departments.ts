@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, type CreateDepartmentInput, type UpdateDepartmentInput } from "./api";
 import { invalidateCommunity } from "./query-keys";
+import { useFollowSlug } from "./use-follow-slug";
 
 const departmentKeys = {
   all: () => ["community", "departments"] as const,
@@ -37,10 +38,12 @@ export function useCreateDepartment() {
 
 export function useUpdateDepartment(departmentId: string) {
   const queryClient = useQueryClient();
+  const followSlug = useFollowSlug("/departments", departmentKeys.detail);
   return useMutation({
     mutationFn: (input: UpdateDepartmentInput) => api.updateDepartment(departmentId, input),
-    onSuccess: () => {
-      invalidateCommunity(queryClient);
+    onSuccess: (saved) => {
+      followSlug(saved);
+      return invalidateCommunity(queryClient);
     }
   });
 }

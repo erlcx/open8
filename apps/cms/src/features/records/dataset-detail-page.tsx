@@ -43,6 +43,9 @@ import type { DatasetDetail } from "../../lib/api";
 import { useDataset, useDatasets, useDeleteDataset, useDeleteDatasetEntry, useUpdateDataset } from "../../lib/datasets";
 import { errorMessage, isForbidden } from "@open8/api-client";
 import { useConfirm } from "../../lib/use-confirm";
+import { useDraft } from "../../lib/use-draft";
+import { usePageTitle } from "../../lib/use-page-title";
+import { alreadySaved, useUnsavedChanges } from "../../lib/use-unsaved-changes";
 import { useCommunityContext } from "../communities/community-layout";
 import { DATASET_KIND_LABELS } from "./dataset-meta";
 import { entryLabel } from "./entry-label";
@@ -60,6 +63,7 @@ export function DatasetDetailPage() {
   const { viewer } = useCommunityContext();
   const { datasetRef = "" } = useParams<{ datasetRef: string }>();
   const query = useDataset(datasetRef);
+  usePageTitle(query.data?.name);
   const datasets = useDatasets();
 
   if (!viewer.canReadDatasets) {
@@ -124,7 +128,7 @@ export function DatasetDetailPage() {
           </TabsContent>
 
           {viewer.canManageDatasets ? (
-            <TabsContent value="settings">
+            <TabsContent value="settings" forceMount className="data-[state=inactive]:hidden">
               <DatasetSettingsTab datasetRef={datasetRef} dataset={query.data} />
             </TabsContent>
           ) : null}
@@ -236,47 +240,50 @@ function EntriesTab({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {visible.map((entry) => (
-                <TableRow key={entry.id}>
-                  {fields.map((field) => (
-                    <TableCell key={field.id}>
-                      <FieldValueDisplay field={field} value={entry.values[field.key]} />
-                    </TableCell>
-                  ))}
-                  {canManage ? (
-                    <TableCell>
-                      <div className="flex items-center justify-end gap-1">
-                        <EntryFormDialog
-                          datasetRef={datasetRef}
-                          fields={fields}
-                          entry={entry}
-                          trigger={
-                            <IconButton size="sm" variant="ghost" label="Edit entry">
-                              <Pencil />
-                            </IconButton>
-                          }
-                        />
-                        <IconButton
-                          size="sm"
-                          variant="ghost"
-                          label="Delete entry"
-                          onClick={() =>
-                            confirm({
-                              title: "Delete entry?",
-                              description: "This permanently removes the entry from the dataset.",
-                              confirmLabel: "Delete entry",
-                              destructive: true,
-                              onConfirm: () => handleDelete(entry.id)
-                            })
-                          }
-                        >
-                          <Trash2 />
-                        </IconButton>
-                      </div>
-                    </TableCell>
-                  ) : null}
-                </TableRow>
-              ))}
+              {visible.map((entry) => {
+                const name = entryLabel(entry, fields, dataset.labelFieldKey);
+                return (
+                  <TableRow key={entry.id}>
+                    {fields.map((field) => (
+                      <TableCell key={field.id}>
+                        <FieldValueDisplay field={field} value={entry.values[field.key]} />
+                      </TableCell>
+                    ))}
+                    {canManage ? (
+                      <TableCell>
+                        <div className="flex items-center justify-end gap-1">
+                          <EntryFormDialog
+                            datasetRef={datasetRef}
+                            fields={fields}
+                            entry={entry}
+                            trigger={
+                              <IconButton size="sm" variant="ghost" label={`Edit ${name}`}>
+                                <Pencil />
+                              </IconButton>
+                            }
+                          />
+                          <IconButton
+                            size="sm"
+                            variant="ghost"
+                            label={`Delete ${name}`}
+                            onClick={() =>
+                              confirm({
+                                title: "Delete entry?",
+                                description: "This permanently removes the entry from the dataset.",
+                                confirmLabel: "Delete entry",
+                                destructive: true,
+                                onConfirm: () => handleDelete(entry.id)
+                              })
+                            }
+                          >
+                            <Trash2 />
+                          </IconButton>
+                        </div>
+                      </TableCell>
+                    ) : null}
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         </Card>
@@ -317,17 +324,22 @@ function DatasetSettingsTab({
   const update = useUpdateDataset(datasetRef);
   const remove = useDeleteDataset(datasetRef);
 
-  const [name, setName] = useState(dataset.name);
-  const [description, setDescription] = useState(dataset.description ?? "");
-  const [labelFieldKey, setLabelFieldKey] = useState(dataset.labelFieldKey ?? "");
+  const { draft, edit, dirty } = useDraft({
+    name: dataset.name,
+    description: dataset.description ?? "",
+    labelFieldKey: dataset.labelFieldKey ?? ""
+  });
+  useUnsavedChanges(dirty);
 
   function handleSave(event: React.FormEvent) {
     event.preventDefault();
+    const next = { ...draft, name: draft.name.trim(), description: draft.description.trim() };
+    edit(next);
     update.mutate(
       {
-        name: name.trim(),
-        description: description.trim() || null,
-        labelFieldKey: labelFieldKey || null
+        ...next,
+        description: next.description || null,
+        labelFieldKey: next.labelFieldKey || null
       },
       { onSuccess: () => toast({ title: "Dataset updated", variant: "success" }) }
     );
@@ -336,7 +348,7 @@ function DatasetSettingsTab({
   async function handleDelete() {
     await remove.mutateAsync(undefined);
     toast({ title: `Deleted ${dataset.name}`, variant: "success" });
-    navigate("/records/datasets");
+    navigate("/records/datasets", alreadySaved);
   }
 
   return (
@@ -353,15 +365,20 @@ function DatasetSettingsTab({
             <Field required>
               <FieldLabel>Name</FieldLabel>
               <FieldControl>
-                <Input value={name} onChange={(event) => setName(event.target.value)} maxLength={120} required />
+                <Input
+                  value={draft.name}
+                  onChange={(event) => edit({ name: event.target.value })}
+                  maxLength={120}
+                  required
+                />
               </FieldControl>
             </Field>
             <Field>
               <FieldLabel>Description</FieldLabel>
               <FieldControl>
                 <Textarea
-                  value={description}
-                  onChange={(event) => setDescription(event.target.value)}
+                  value={draft.description}
+                  onChange={(event) => edit({ description: event.target.value })}
                   rows={2}
                   maxLength={1000}
                 />
@@ -371,9 +388,9 @@ function DatasetSettingsTab({
               <FieldLabel>Dropdown label</FieldLabel>
               <FieldControl>
                 <Select
-                  value={labelFieldKey || LABEL_FIELD_AUTO}
+                  value={draft.labelFieldKey || LABEL_FIELD_AUTO}
                   onValueChange={(value) =>
-                    setLabelFieldKey(value === LABEL_FIELD_AUTO ? "" : value)
+                    edit({ labelFieldKey: value === LABEL_FIELD_AUTO ? "" : value })
                   }
                 >
                   <SelectTrigger>
@@ -395,7 +412,7 @@ function DatasetSettingsTab({
               </FieldDescription>
             </Field>
             <div className="flex justify-end">
-              <Button type="submit" loading={update.isPending}>
+              <Button type="submit" loading={update.isPending} disabled={!dirty}>
                 Save changes
               </Button>
             </div>

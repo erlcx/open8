@@ -30,6 +30,8 @@ import {
 import { useUpdateCommunity } from "../../lib/communities";
 import { errorMessage } from "@open8/api-client";
 import { api, type CommunitySettings, type UpdateCommunityInput } from "../../lib/api";
+import { useDraft } from "../../lib/use-draft";
+import { useUnsavedChanges } from "../../lib/use-unsaved-changes";
 import { CommunityImagePicker } from "@open8/ui";
 import { useCommunityContext } from "./community-layout";
 import { AccentColorField, AppSwitch, accessModeDescription, accessModeOptions, type CommunityFieldErrors, type CommunityFieldValues, hasErrors, timezoneOptions, validateCommunityFields } from "./community-form";
@@ -78,16 +80,13 @@ export function CommunitySettingsPage() {
   const { toast } = useToast();
   const canUpdate = viewer.canUpdate;
 
-  const [values, setValues] = useState<CommunityFieldValues>(() => valuesFromCommunity(community));
+  const saved = valuesFromCommunity(community);
+  const { draft: values, edit, dirty } = useDraft(saved);
+  useUnsavedChanges(dirty);
   const [errors, setErrors] = useState<CommunityFieldErrors>({});
 
-  const saved = valuesFromCommunity(community);
-  const dirty = (Object.keys(saved) as (keyof CommunityFieldValues)[]).some(
-    (key) => values[key] !== saved[key]
-  );
-
   function setField<K extends keyof CommunityFieldValues>(key: K, value: CommunityFieldValues[K]) {
-    setValues((current) => ({ ...current, [key]: value }));
+    edit({ [key]: value });
   }
 
   function handleSubmit(event: React.FormEvent) {
@@ -98,21 +97,26 @@ export function CommunitySettingsPage() {
     setErrors(validation);
     if (hasErrors(validation)) return;
 
+    const next = Object.fromEntries(
+      Object.entries(values).map(([key, value]) => [key, typeof value === "string" ? value.trim() : value])
+    ) as unknown as CommunityFieldValues;
+    edit(next);
+
     const input: UpdateCommunityInput = {
-      name: values.name.trim(),
-      shortName: values.shortName.trim() || null,
-      description: values.description.trim() || null,
-      logoUrl: values.logoUrl.trim(),
-      bannerUrl: values.bannerUrl.trim(),
-      accentColor: values.accentColor.trim() || null,
-      region: values.region.trim() || null,
-      timezone: values.timezone,
-      discordInviteUrl: values.discordInviteUrl.trim(),
-      erlcServerCode: values.erlcServerCode.trim() || null,
-      accessMode: values.accessMode,
-      cadEnabled: values.cadEnabled,
-      radioEnabled: values.radioEnabled,
-      settings: mergeSettings(community.settings ?? {}, values)
+      name: next.name,
+      shortName: next.shortName || null,
+      description: next.description || null,
+      logoUrl: next.logoUrl,
+      bannerUrl: next.bannerUrl,
+      accentColor: next.accentColor || null,
+      region: next.region || null,
+      timezone: next.timezone,
+      discordInviteUrl: next.discordInviteUrl,
+      erlcServerCode: next.erlcServerCode || null,
+      accessMode: next.accessMode,
+      cadEnabled: next.cadEnabled,
+      radioEnabled: next.radioEnabled,
+      settings: mergeSettings(community.settings ?? {}, next)
     };
 
     update.mutate(input, {
@@ -373,7 +377,7 @@ export function CommunitySettingsPage() {
                   type="button"
                   variant="outline"
                   onClick={() => {
-                    setValues(valuesFromCommunity(community));
+                    edit(saved);
                     setErrors({});
                   }}
                   disabled={update.isPending || !dirty}

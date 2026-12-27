@@ -18,6 +18,7 @@ import {
 import { cadOptionColors, type CadOption, type CadOptionColor } from "@open8/types";
 
 import type { CadOptionInput } from "../../lib/api";
+import { useUnsavedChanges } from "../../lib/use-unsaved-changes";
 
 /** The API's limit. */
 const MAX_OPTIONS = 20;
@@ -80,6 +81,7 @@ export function CadOptionsSection({
   useEffect(() => setRows(toRows(options)), [options]);
 
   const changed = JSON.stringify(toInput(rows)) !== JSON.stringify(toInput(toRows(options)));
+  useUnsavedChanges(changed);
 
   function edit(id: string, change: Partial<Row>) {
     setRows((current) => current.map((row) => (row.id === id ? { ...row, ...change } : row)));

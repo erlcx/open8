@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, type CreateDocumentInput, type UpdateDocumentInput } from "./api";
 import { invalidateCommunity } from "./query-keys";
+import { useFollowSlug } from "./use-follow-slug";
 
 /** Query keys for documents, all nested under the community scope. */
 export const documentKeys = {
@@ -57,10 +58,12 @@ export function useCreateDocument() {
 
 export function useUpdateDocument(documentRef: string) {
   const queryClient = useQueryClient();
+  const followSlug = useFollowSlug("/documents", documentKeys.detail);
   return useMutation({
     mutationFn: (input: UpdateDocumentInput) => api.updateDocument(documentRef, input),
-    onSuccess: () => {
-      invalidateCommunity(queryClient);
+    onSuccess: (saved) => {
+      followSlug(saved);
+      return invalidateCommunity(queryClient);
     }
   });
 }
@@ -79,8 +82,6 @@ export function useRestoreDocumentVersion(documentRef: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (version: number) => api.restoreDocumentVersion(documentRef, version),
-    onSuccess: () => {
-      invalidateCommunity(queryClient);
-    }
+    onSuccess: () => invalidateCommunity(queryClient)
   });
 }

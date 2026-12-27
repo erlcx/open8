@@ -11,28 +11,39 @@ import {
   AlertDialogTitle
 } from "@open8/ui";
 
-/**
- * Guards an editor with unsaved changes.
- *
- * A document body runs to 100k characters and lives in local state until it is
- * saved, so a stray click on the back link or a nav item threw the lot away with
- * no warning. This blocks in-app navigation while `dirty` and asks first, and
- * arms the browser's own prompt for a reload or a closed tab.
- *
- * Mount the returned node inside the editor.
- */
-export function useUnsavedChanges(dirty: boolean) {
-  const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) =>
-      dirty && currentLocation.pathname !== nextLocation.pathname
-  );
+/** Every editor on the page with unsaved changes. The router allows one blocker, so they share it. */
+const dirtyEditors = new Set<symbol>();
 
+/**
+ * Navigation options for leaving after a save or delete. The form still counts as edited then,
+ * because what it compares against hasn't been refetched.
+ */
+export const alreadySaved = { state: { saved: true } };
+
+/** Asks before the page is left, reloaded or closed while an editor holds unsaved changes. */
+export function useUnsavedChanges(dirty: boolean) {
   useEffect(() => {
     if (!dirty) return;
+    const editor = Symbol();
     const handler = (event: BeforeUnloadEvent) => event.preventDefault();
+    dirtyEditors.add(editor);
     window.addEventListener("beforeunload", handler);
-    return () => window.removeEventListener("beforeunload", handler);
+    return () => {
+      dirtyEditors.delete(editor);
+      window.removeEventListener("beforeunload", handler);
+    };
   }, [dirty]);
+}
+
+/** The question itself. Mounted once, around every page. */
+export function UnsavedChangesPrompt() {
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation, historyAction }) =>
+      dirtyEditors.size > 0 &&
+      currentLocation.pathname !== nextLocation.pathname &&
+      // History entries keep their state, so going back to one proves nothing.
+      (historyAction === "POP" || !nextLocation.state?.saved)
+  );
 
   return (
     <AlertDialog

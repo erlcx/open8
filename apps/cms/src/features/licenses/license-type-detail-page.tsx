@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Trash2 } from "lucide-react";
 import {
@@ -29,6 +28,9 @@ import { useDatasets } from "../../lib/datasets";
 import { useDeleteLicenseType, useLicenseType, useUpdateLicenseType } from "../../lib/licenses";
 import { errorMessage, isForbidden } from "@open8/api-client";
 import { useConfirm } from "../../lib/use-confirm";
+import { useDraft } from "../../lib/use-draft";
+import { usePageTitle } from "../../lib/use-page-title";
+import { alreadySaved, useUnsavedChanges } from "../../lib/use-unsaved-changes";
 import { useCommunityContext } from "../communities/community-layout";
 import { FieldsEditor } from "../records/fields-editor";
 
@@ -36,6 +38,7 @@ export function LicenseTypeDetailPage() {
   const { viewer } = useCommunityContext();
   const { typeRef = "" } = useParams<{ typeRef: string }>();
   const query = useLicenseType(typeRef);
+  usePageTitle(query.data?.name);
   const datasets = useDatasets();
 
   if (!viewer.canReadSchemas) {
@@ -87,7 +90,7 @@ export function LicenseTypeDetailPage() {
           </TabsContent>
 
           {viewer.canManageSchemas ? (
-            <TabsContent value="settings">
+            <TabsContent value="settings" forceMount className="data-[state=inactive]:hidden">
               <LicenseTypeSettingsTab typeRef={typeRef} licenseType={query.data} />
             </TabsContent>
           ) : null}
@@ -110,13 +113,18 @@ function LicenseTypeSettingsTab({
   const update = useUpdateLicenseType(typeRef);
   const remove = useDeleteLicenseType(typeRef);
 
-  const [name, setName] = useState(licenseType.name);
-  const [description, setDescription] = useState(licenseType.description ?? "");
+  const { draft, edit, dirty } = useDraft({
+    name: licenseType.name,
+    description: licenseType.description ?? ""
+  });
+  useUnsavedChanges(dirty);
 
   function handleSave(event: React.FormEvent) {
     event.preventDefault();
+    const next = { name: draft.name.trim(), description: draft.description.trim() };
+    edit(next);
     update.mutate(
-      { name: name.trim(), description: description.trim() || null },
+      { ...next, description: next.description || null },
       { onSuccess: () => toast({ title: "License type updated", variant: "success" }) }
     );
   }
@@ -124,7 +132,7 @@ function LicenseTypeSettingsTab({
   async function handleDelete() {
     await remove.mutateAsync(undefined);
     toast({ title: `Deleted ${licenseType.name}`, variant: "success" });
-    navigate("/records/license-types");
+    navigate("/records/license-types", alreadySaved);
   }
 
   return (
@@ -141,22 +149,27 @@ function LicenseTypeSettingsTab({
             <Field required>
               <FieldLabel>Name</FieldLabel>
               <FieldControl>
-                <Input value={name} onChange={(event) => setName(event.target.value)} maxLength={120} required />
+                <Input
+                  value={draft.name}
+                  onChange={(event) => edit({ name: event.target.value })}
+                  maxLength={120}
+                  required
+                />
               </FieldControl>
             </Field>
             <Field>
               <FieldLabel>Description</FieldLabel>
               <FieldControl>
                 <Textarea
-                  value={description}
-                  onChange={(event) => setDescription(event.target.value)}
+                  value={draft.description}
+                  onChange={(event) => edit({ description: event.target.value })}
                   rows={2}
                   maxLength={1000}
                 />
               </FieldControl>
             </Field>
             <div className="flex justify-end">
-              <Button type="submit" loading={update.isPending}>
+              <Button type="submit" loading={update.isPending} disabled={!dirty}>
                 Save changes
               </Button>
             </div>

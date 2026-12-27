@@ -5,6 +5,7 @@ import { ErrorState, Forbidden, LoadingState, PageHeader, Stack } from "@open8/u
 import { useDatasets } from "../../lib/datasets";
 import { useRecordFields } from "../../lib/record-schemas";
 import { errorMessage, isForbidden } from "@open8/api-client";
+import { usePageTitle } from "../../lib/use-page-title";
 import { useCommunityContext } from "../communities/community-layout";
 import { FieldsEditor } from "./fields-editor";
 import { RECORD_TYPE_BY_KEY, isFirstClassRecordType } from "./record-types";
@@ -18,6 +19,7 @@ export function RecordSchemaPage() {
   // the URL is bad (the invalid case bails out just below).
   const fields = useRecordFields(valid ? recordType : "character");
   const datasets = useDatasets();
+  usePageTitle(valid ? `${RECORD_TYPE_BY_KEY[recordType].label} fields` : undefined);
 
   if (!valid) {
     return <ErrorState title="Unknown record type" description="This record type doesn't exist." />;

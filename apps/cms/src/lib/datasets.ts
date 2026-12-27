@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, type CreateDatasetInput, type UpdateDatasetInput } from "./api";
 import { invalidateCommunity } from "./query-keys";
+import { useFollowSlug } from "./use-follow-slug";
 
 export const datasetKeys = {
   all: () => ["community", "datasets"] as const,
@@ -35,10 +36,12 @@ export function useCreateDataset() {
 
 export function useUpdateDataset(datasetRef: string) {
   const queryClient = useQueryClient();
+  const followSlug = useFollowSlug("/records/datasets", datasetKeys.detail);
   return useMutation({
     mutationFn: (input: UpdateDatasetInput) => api.updateDataset(datasetRef, input),
-    onSuccess: () => {
-      invalidateCommunity(queryClient);
+    onSuccess: (saved) => {
+      followSlug(saved);
+      return invalidateCommunity(queryClient);
     }
   });
 }
@@ -69,9 +72,7 @@ export function useUpdateDatasetEntry(datasetRef: string) {
   return useMutation({
     mutationFn: ({ entryId, values }: { entryId: string; values: Record<string, unknown> }) =>
       api.updateDatasetEntry(datasetRef, entryId, values),
-    onSuccess: () => {
-      invalidateCommunity(queryClient);
-    }
+    onSuccess: () => invalidateCommunity(queryClient)
   });
 }
 

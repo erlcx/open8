@@ -56,7 +56,9 @@ import { AudienceBadge } from "../../components/audience-badge";
 import { Markdown } from "../../components/markdown";
 import { formatDate, formatDateTime } from "../../lib/format";
 import { useConfirm } from "../../lib/use-confirm";
-import { useUnsavedChanges } from "../../lib/use-unsaved-changes";
+import { useDraft } from "../../lib/use-draft";
+import { usePageTitle } from "../../lib/use-page-title";
+import { alreadySaved, useUnsavedChanges } from "../../lib/use-unsaved-changes";
 import {
   announcementStatusBadge,
   announcementStatusLabel,
@@ -67,6 +69,7 @@ import {
 export function AnnouncementDetailPage() {
   const { announcementRef = "" } = useParams<{ announcementRef: string }>();
   const query = useAnnouncement(announcementRef);
+  usePageTitle(query.data?.title);
   const audience = useAnnouncementAudienceOptions({
     enabled: Boolean(query.data?.canManage)
   });
@@ -290,22 +293,21 @@ function EditTab({
   const { toast } = useToast();
   const update = useUpdateAnnouncement(announcementRef);
 
-  const [title, setTitle] = useState(announcement.title);
-  const [summary, setSummary] = useState(announcement.summary ?? "");
-  const [body, setBody] = useState(announcement.body);
+  const { draft, edit, dirty } = useDraft({
+    title: announcement.title,
+    summary: announcement.summary ?? "",
+    body: announcement.body
+  });
+  useUnsavedChanges(dirty);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
-
-  const dirty =
-    title.trim() !== announcement.title ||
-    summary.trim() !== (announcement.summary ?? "") ||
-    body !== announcement.body;
-  const unsavedPrompt = useUnsavedChanges(dirty);
 
   function handleSave(event: React.FormEvent) {
     event.preventDefault();
-    if (title.trim().length < 2) return;
+    const next = { ...draft, title: draft.title.trim(), summary: draft.summary.trim() };
+    if (next.title.length < 2) return;
+    edit(next);
     update.mutate(
-      { title: title.trim(), summary: summary.trim() || null, body },
+      { ...next, summary: next.summary || null },
       { onSuccess: () => toast({ title: "Announcement saved", variant: "success" }) }
     );
   }
@@ -323,7 +325,12 @@ function EditTab({
         <Field required>
           <FieldLabel>Title</FieldLabel>
           <FieldControl>
-            <Input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} required />
+            <Input 
+              value={draft.title}
+              onChange={(event) => edit({ title: event.target.value })}
+              maxLength={200}
+              required
+            />
           </FieldControl>
         </Field>
 
@@ -331,8 +338,8 @@ function EditTab({
           <FieldLabel>Summary</FieldLabel>
           <FieldControl>
             <Textarea
-              value={summary}
-              onChange={(event) => setSummary(event.target.value)}
+              value={draft.summary}
+              onChange={(event) => edit({ summary: event.target.value })}
               rows={2}
               maxLength={2000}
             />
@@ -343,7 +350,7 @@ function EditTab({
           <div className="flex items-center justify-between gap-2">
             <Label htmlFor="announcement-body">Body</Label>
             <InsertImageButton
-              onInsert={(markdown) => setBody((current) => insertAtCursor(bodyRef.current, current, markdown))}
+              onInsert={(markdown) => edit({ body: insertAtCursor(bodyRef.current, markdown) })}
             />
           </div>
           <p className="text-xs text-muted-foreground">Supports markdown.</p>
@@ -351,16 +358,16 @@ function EditTab({
             <Textarea
               id="announcement-body"
               ref={bodyRef}
-              value={body}
-              onChange={(event) => setBody(event.target.value)}
+              value={draft.body}
+              onChange={(event) => edit({ body: event.target.value })}
               rows={16}
               maxLength={100000}
               className="font-mono text-xs"
               placeholder={"## Server maintenance\n\nThe server will be down Saturday from 2–4pm ET…"}
             />
             <Card className="max-h-[28rem] overflow-auto p-4">
-              {body.trim() ? (
-                <Markdown>{body}</Markdown>
+              {draft.body.trim() ? (
+                <Markdown>{draft.body}</Markdown>
               ) : (
                 <p className="text-sm text-muted-foreground">Preview shows up here as you type.</p>
               )}
@@ -374,7 +381,6 @@ function EditTab({
           </Button>
         </div>
       </Stack>
-      {unsavedPrompt}
     </form>
   );
 }
@@ -393,15 +399,19 @@ function SettingsTab({
   const remove = useDeleteAnnouncement(announcementRef);
   const options = useAnnouncementAudienceOptions();
 
-  const [status, setStatus] = useState<AnnouncementStatus>(announcement.status);
-  const [pinned, setPinned] = useState(announcement.pinned);
-  const [visibility, setVisibility] = useState<AnnouncementVisibility>(announcement.visibility);
-  const [departmentId, setDepartmentId] = useState(announcement.departmentId ?? "");
-  const [rankIds, setRankIds] = useState<string[]>(announcement.visibleRankIds);
+  const { draft, edit, dirty } = useDraft({
+    status: announcement.status,
+    pinned: announcement.pinned,
+    visibility: announcement.visibility,
+    departmentId: announcement.departmentId ?? "",
+    visibleRankIds: announcement.visibleRankIds
+  });
+  useUnsavedChanges(dirty);
+  const { visibility, departmentId, visibleRankIds: rankIds } = draft;
   const [error, setError] = useState<string | undefined>(undefined);
 
   function toggleRank(id: string, checked: boolean) {
-    setRankIds((prev) => (checked ? [...new Set([...prev, id])] : prev.filter((rankId) => rankId !== id)));
+    edit({ visibleRankIds: checked ? [...rankIds, id] : rankIds.filter((rankId) => rankId !== id) });
   }
 
   function handleSave(event: React.FormEvent) {
@@ -416,14 +426,14 @@ function SettingsTab({
     }
     setError(undefined);
 
+    const next = {
+      ...draft,
+      departmentId: visibility === "department" ? departmentId : "",
+      visibleRankIds: visibility === "rank" ? rankIds : []
+    };
+    edit(next);
     update.mutate(
-      {
-        status,
-        pinned,
-        visibility,
-        departmentId: visibility === "department" ? departmentId : null,
-        visibleRankIds: visibility === "rank" ? rankIds : []
-      },
+      { ...next, departmentId: next.departmentId || null },
       { onSuccess: () => toast({ title: "Settings saved", variant: "success" }) }
     );
   }
@@ -431,7 +441,7 @@ function SettingsTab({
   async function handleDelete() {
     await remove.mutateAsync(undefined);
     toast({ title: `Deleted ${announcement.title}`, variant: "success" });
-    navigate("/announcements");
+    navigate("/announcements", alreadySaved);
   }
 
   return (
@@ -448,7 +458,10 @@ function SettingsTab({
 
             <Field>
               <FieldLabel>Status</FieldLabel>
-              <Select value={status} onValueChange={(value) => setStatus(value as AnnouncementStatus)}>
+              <Select
+                value={draft.status}
+                onValueChange={(value) => edit({ status: value as AnnouncementStatus })}
+              >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -467,7 +480,7 @@ function SettingsTab({
                   Pinned announcements float to the top of the feed.
                 </span>
               </span>
-              <Switch checked={pinned} onCheckedChange={setPinned} aria-label="Pin to top" />
+              <Switch checked={draft.pinned} onCheckedChange={(pinned) => edit({ pinned })} aria-label="Pin to top" />
             </label>
 
             <Field>
@@ -475,7 +488,7 @@ function SettingsTab({
               <Select
                 value={visibility}
                 onValueChange={(value) => {
-                  setVisibility(value as AnnouncementVisibility);
+                  edit({ visibility: value as AnnouncementVisibility });
                   setError(undefined);
                 }}
               >
@@ -503,7 +516,7 @@ function SettingsTab({
                   }))}
                   value={departmentId}
                   onChange={(value) => {
-                    setDepartmentId(value);
+                    edit({ departmentId: value });
                     setError(undefined);
                   }}
                   placeholder={options.isPending ? "Loading departments…" : "Choose a department"}
@@ -528,7 +541,7 @@ function SettingsTab({
             ) : null}
 
             <div className="flex justify-end">
-              <Button type="submit" loading={update.isPending}>
+              <Button type="submit" loading={update.isPending} disabled={!dirty}>
                 Save settings
               </Button>
             </div>
@@ -618,13 +631,11 @@ function RankChecklist({
  * Surrounding blank lines keep an image its own block: markdown glues an image to
  * the paragraph above it otherwise.
  */
-function insertAtCursor(
-  textarea: HTMLTextAreaElement | null,
-  current: string,
-  markdown: string
-): string {
+function insertAtCursor(textarea: HTMLTextAreaElement | null, markdown: string): string {
   const block = `\n\n${markdown}\n\n`;
-  if (!textarea) return `${current}${block}`;
+  if (!textarea) return block;
+  // Read from the page: more may have been typed while the picture uploaded.
+  const current = textarea.value;
   const start = textarea.selectionStart ?? current.length;
   const end = textarea.selectionEnd ?? start;
   return `${current.slice(0, start)}${block}${current.slice(end)}`;

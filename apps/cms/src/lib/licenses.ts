@@ -8,6 +8,7 @@ import {
   type UpdateLicenseTypeInput
 } from "./api";
 import { invalidateCommunity } from "./query-keys";
+import { useFollowSlug } from "./use-follow-slug";
 
 // --- license types (owner-defined: Driver, CCW, …) -------------------------
 
@@ -46,10 +47,12 @@ export function useCreateLicenseType() {
 
 export function useUpdateLicenseType(typeRef: string) {
   const queryClient = useQueryClient();
+  const followSlug = useFollowSlug("/records/license-types", licenseTypeKeys.detail);
   return useMutation({
     mutationFn: (input: UpdateLicenseTypeInput) => api.updateLicenseType(typeRef, input),
-    onSuccess: () => {
-      invalidateCommunity(queryClient);
+    onSuccess: (saved) => {
+      followSlug(saved);
+      return invalidateCommunity(queryClient);
     }
   });
 }
@@ -95,9 +98,7 @@ export function useUpdateLicense(licenseId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: UpdateLicenseInput) => api.updateLicense(licenseId, input),
-    onSuccess: () => {
-      invalidateCommunity(queryClient);
-    }
+    onSuccess: () => invalidateCommunity(queryClient)
   });
 }
 

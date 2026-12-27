@@ -16,6 +16,8 @@ import {
 
 import { useApplyForm, useSubmitApplication } from "../../lib/applications";
 import { errorMessage } from "@open8/api-client";
+import { usePageTitle } from "../../lib/use-page-title";
+import { alreadySaved, useUnsavedChanges } from "../../lib/use-unsaved-changes";
 import { FieldValueForm, type FieldValues } from "../records/field-value-form";
 
 export function ApplyFormPage() {
@@ -25,13 +27,15 @@ export function ApplyFormPage() {
   const query = useApplyForm(formRef);
   const submit = useSubmitApplication(formRef);
   const [values, setValues] = useState<FieldValues>({});
+  usePageTitle(query.data?.title);
+  useUnsavedChanges(Object.keys(values).length > 0);
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     submit.mutate(values, {
       onSuccess: () => {
         toast({ title: "Application submitted", variant: "success" });
-        navigate("/apply");
+        navigate("/apply", alreadySaved);
       }
     });
   }

@@ -1,4 +1,4 @@
-import { StrictMode } from "react";
+import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, Link, RouterProvider } from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -9,6 +9,8 @@ import "./index.css";
 
 import { env } from "./lib/env";
 import { cmsLogoUrl } from "./lib/branding";
+import { usePageTitle } from "./lib/use-page-title";
+import { UnsavedChangesPrompt } from "./lib/use-unsaved-changes";
 import { AccountSettingsPage } from "./features/account/account-settings-page";
 import { CommunityLayout } from "./features/communities/community-layout";
 import { CommunityOverview } from "./features/communities/community-overview";
@@ -66,6 +68,18 @@ function NotFoundPage() {
 const TAGLINE =
   "Run your whole ER:LC community — members, departments, ranks, and records, with the Discord and CAD integrations that keep everything in sync.";
 
+/** Names the browser tab. Pages about one thing name it themselves, once they've loaded it. */
+function Page({ title, children }: { title: string; children: ReactNode }) {
+  usePageTitle(title);
+  return children;
+}
+
+const page = (title: string, element: ReactNode) => (
+  <Page key={title} title={title}>
+    {element}
+  </Page>
+);
+
 const router = createBrowserRouter([
   {
     path: "/login",
@@ -82,53 +96,54 @@ const router = createBrowserRouter([
     element: (
       <ViewAsProvider>
         <RequireAuth />
+        <UnsavedChangesPrompt />
       </ViewAsProvider>
     ),
     children: [
-      { path: "/account", element: <AccountSettingsPage /> },
+      { path: "/account", element: page("Account settings", <AccountSettingsPage />) },
       {
         // Applicant-facing surface — outside the membership-gated workspace.
         path: "/apply",
         element: <ApplyLayout />,
         children: [
-          { index: true, element: <ApplyPage /> },
+          { index: true, element: page("Apply", <ApplyPage />) },
           { path: ":formRef", element: <ApplyFormPage /> }
         ]
       },
       {
         element: <CommunityLayout />,
         children: [
-          { index: true, element: <CommunityOverview /> },
-          { path: "members", element: <MembersPage /> },
+          { index: true, element: page("Overview", <CommunityOverview />) },
+          { path: "members", element: page("Members", <MembersPage />) },
           { path: "members/:membershipId", element: <MemberDetailPage /> },
-          { path: "departments", element: <DepartmentsPage /> },
+          { path: "departments", element: page("Departments", <DepartmentsPage />) },
           { path: "departments/:departmentId", element: <DepartmentDetailPage /> },
-          { path: "ranks", element: <CommunityRanksPage /> },
-          { path: "civilians", element: <CharactersPage /> },
+          { path: "ranks", element: page("Community ranks", <CommunityRanksPage />) },
+          { path: "civilians", element: page("Civilians", <CharactersPage />) },
           { path: "civilians/:characterId", element: <CharacterProfilePage /> },
-          { path: "records/schemas", element: <RecordSchemasPage /> },
+          { path: "records/schemas", element: page("Record schemas", <RecordSchemasPage />) },
           { path: "records/schemas/:recordType", element: <RecordSchemaPage /> },
-          { path: "records/datasets", element: <DatasetsPage /> },
+          { path: "records/datasets", element: page("Datasets", <DatasetsPage />) },
           { path: "records/datasets/:datasetRef", element: <DatasetDetailPage /> },
-          { path: "records/license-types", element: <LicenseTypesPage /> },
+          { path: "records/license-types", element: page("License types", <LicenseTypesPage />) },
           { path: "records/license-types/:typeRef", element: <LicenseTypeDetailPage /> },
-          { path: "applications", element: <ApplicationsPage /> },
+          { path: "applications", element: page("Applications", <ApplicationsPage />) },
           { path: "applications/:formRef", element: <ApplicationFormPage /> },
           { path: "applications/:formRef/responses/:responseId", element: <ApplicationResponsePage /> },
-          { path: "documents", element: <DocumentsPage /> },
+          { path: "documents", element: page("Documents", <DocumentsPage />) },
           { path: "documents/:documentRef", element: <DocumentDetailPage /> },
-          { path: "announcements", element: <AnnouncementsPage /> },
+          { path: "announcements", element: page("Announcements", <AnnouncementsPage />) },
           { path: "announcements/:announcementRef", element: <AnnouncementDetailPage /> },
-          { path: "audit", element: <AuditLogPage /> },
-          { path: "media", element: <MediaLibraryPage /> },
-          { path: "discord", element: <DiscordPage /> },
-          { path: "cad", element: <CadSettingsPage /> },
-          { path: "integrations", element: <IntegrationsPage /> },
-          { path: "status", element: <StatusPage /> },
-          { path: "settings", element: <CommunitySettingsPage /> }
+          { path: "audit", element: page("Audit log", <AuditLogPage />) },
+          { path: "media", element: page("Media library", <MediaLibraryPage />) },
+          { path: "discord", element: page("Discord", <DiscordPage />) },
+          { path: "cad", element: page("CAD modules", <CadSettingsPage />) },
+          { path: "integrations", element: page("Game integration", <IntegrationsPage />) },
+          { path: "status", element: page("Status", <StatusPage />) },
+          { path: "settings", element: page("Settings", <CommunitySettingsPage />) }
         ]
       },
-      { path: "*", element: <NotFoundPage /> }
+      { path: "*", element: page("Page not found", <NotFoundPage />) }
     ]
   }
 ], { basename: "/cms" });

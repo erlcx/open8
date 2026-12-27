@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { ClipboardList, Clock, Flame, Map as MapIcon, MonitorCog, Radio, Siren } from "lucide-react";
 import {
   Button,
@@ -33,6 +32,8 @@ import { api, type CadOptionInput } from "../../lib/api";
 import { CommunityImagePicker } from "@open8/ui";
 import { errorMessage } from "@open8/api-client";
 import { useCadSettings, useUpdateCadSettings } from "../../lib/cad";
+import { useDraft } from "../../lib/use-draft";
+import { useUnsavedChanges } from "../../lib/use-unsaved-changes";
 import { useCommunityContext } from "../communities/community-layout";
 import { CadOptionsSection } from "./cad-options-section";
 
@@ -231,14 +232,11 @@ function HistoryRetentionSection({
 }) {
   const { toast } = useToast();
   const update = useUpdateCadSettings();
-  const [value, setValue] = useState(retentionDays != null ? String(retentionDays) : "");
-
-  useEffect(() => {
-    setValue(retentionDays != null ? String(retentionDays) : "");
-  }, [retentionDays]);
+  const { draft, edit, dirty } = useDraft({ days: retentionDays?.toString() ?? "" });
+  useUnsavedChanges(dirty);
 
   function save() {
-    const trimmed = value.trim();
+    const trimmed = draft.days.trim();
     let days: number | null;
     if (trimmed === "") {
       days = null;
@@ -254,6 +252,7 @@ function HistoryRetentionSection({
       }
       days = parsed;
     }
+    edit({ days: days?.toString() ?? "" });
     update.mutate(
       { history: { retentionDays: days } },
       {
@@ -282,15 +281,15 @@ function HistoryRetentionSection({
               inputMode="numeric"
               min={1}
               max={3650}
-              value={value}
-              onChange={(event) => setValue(event.target.value)}
+              value={draft.days}
+              onChange={(event) => edit({ days: event.target.value })}
               placeholder="No limit"
               className="max-w-[12rem]"
             />
           </FieldControl>
         </Field>
         <div>
-          <Button onClick={save} loading={update.isPending}>
+          <Button onClick={save} loading={update.isPending} disabled={!dirty}>
             Save retention
           </Button>
         </div>
@@ -326,26 +325,21 @@ function LiveMapSection({
   const { toast } = useToast();
   const update = useUpdateCadSettings();
 
-  const [mapSource, setMapSource] = useState<CadMapSource>(source);
-  const [image, setImage] = useState<string | null>(imageUrl);
   // An override is what the community typed; a platform-resolved calibration
   // leaves the fields empty (the real values show as placeholders) so that saving
   // this page for an unrelated reason doesn't freeze today's default into an
   // override that never picks up a correction.
   const overridden = calibrationSource === "community" && calibration !== null;
-  const [extents, setExtents] = useState<Record<keyof CadMapCalibration, string>>(
-    toFormState(overridden ? calibration : null)
-  );
-
-  // Re-seed when the persisted config changes (e.g. after a save elsewhere).
-  useEffect(() => {
-    setMapSource(source);
-    setImage(imageUrl);
-    setExtents(toFormState(overridden ? calibration : null));
-  }, [source, imageUrl, calibration, overridden]);
+  const { draft, edit, dirty } = useDraft({
+    source,
+    // The built-in map comes with its picture; only a custom one is ours to edit.
+    imageUrl: source === "custom" ? imageUrl : null,
+    extents: toFormState(overridden ? calibration : null)
+  });
+  useUnsavedChanges(dirty);
 
   function save() {
-    const parsed = parseExtents(extents);
+    const parsed = parseExtents(draft.extents);
     if (parsed === "invalid") {
       toast({
         title: "Check the calibration values",
@@ -354,10 +348,12 @@ function LiveMapSection({
       });
       return;
     }
-    const map: CadMapConfig =
-      mapSource === "custom"
-        ? { source: "custom", imageUrl: image, calibration: parsed }
-        : { source: "erlc_default", imageUrl: null, calibration: parsed };
+    const map: CadMapConfig = {
+      source: draft.source,
+      imageUrl: draft.source === "custom" ? draft.imageUrl : null,
+      calibration: parsed
+    };
+    edit({ imageUrl: map.imageUrl, extents: toFormState(parsed) });
     update.mutate(
       { map },
       {
@@ -381,7 +377,10 @@ function LiveMapSection({
         <Field>
           <FieldLabel>Map source</FieldLabel>
           <FieldControl>
-            <Select value={mapSource} onValueChange={(value) => setMapSource(value as CadMapSource)}>
+            <Select
+              value={draft.source}
+              onValueChange={(value) => edit({ source: value as CadMapSource })}
+            >
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
@@ -393,20 +392,20 @@ function LiveMapSection({
           </FieldControl>
         </Field>
 
-        {mapSource === "custom" ? (
+        {draft.source === "custom" ? (
           <Field>
             <FieldLabel>Base map image</FieldLabel>
             <CommunityImagePicker
               api={api}
               scope="cad_map"
-              value={image}
-              onChange={(url) => setImage(url ?? null)}
+              value={draft.imageUrl}
+              onChange={(imageUrl) => edit({ imageUrl })}
               previewClassName="h-40 w-full"
             />
           </Field>
         ) : (
           <p className="rounded-md border border-dashed border-border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
-            The CAD will use the platform-maintained ER:LC map.
+            The CAD will use the built-in ER:LC map.
           </p>
         )}
 
@@ -418,9 +417,9 @@ function LiveMapSection({
                 <Input
                   type="number"
                   inputMode="decimal"
-                  value={extents[field.key]}
+                  value={draft.extents[field.key]}
                   onChange={(event) =>
-                    setExtents((prev) => ({ ...prev, [field.key]: event.target.value }))
+                    edit({ extents: { ...draft.extents, [field.key]: event.target.value } })
                   }
                   placeholder={calibration ? String(calibration[field.key]) : "0"}
                 />
@@ -428,17 +427,17 @@ function LiveMapSection({
             </Field>
           ))}
         </div>
-        {overridden && mapSource === "erlc_default" ? (
+        {overridden && draft.source === "erlc_default" ? (
           <p className="text-xs text-muted-foreground">
             This community overrides the maintained ER:LC calibration.{" "}
             <button
               type="button"
               className="font-medium text-foreground underline underline-offset-2"
-              onClick={() => setExtents(toFormState(null))}
+              onClick={() => edit({ extents: toFormState(null) })}
             >
               Clear the override
             </button>{" "}
-            and save to follow the platform default again.
+            and save to follow the built-in default again.
           </p>
         ) : null}
         <p className="text-xs text-muted-foreground">
@@ -447,11 +446,11 @@ function LiveMapSection({
           reports a player's position as pixels on its own 3121×3121 map image, measured from the
           top-left corner (+X right, +Z down), so the maintained map uses 0–3121 on both axes; a
           custom base map needs the coordinates its own edges sit at. Hover a marker on the live map
-          to read a player's real coordinates. Leave all four at 0 for the platform defaults.
+          to read a player's real coordinates. Leave all four at 0 for the built-in defaults.
         </p>
 
         <div>
-          <Button onClick={save} loading={update.isPending}>
+          <Button onClick={save} loading={update.isPending} disabled={!dirty}>
             Save live map
           </Button>
         </div>

@@ -69,7 +69,10 @@ import { AudienceBadge } from "../../components/audience-badge";
 import { Markdown } from "../../components/markdown";
 import { formatDate, formatDateTime } from "../../lib/format";
 import { useConfirm } from "../../lib/use-confirm";
-import { useUnsavedChanges } from "../../lib/use-unsaved-changes";
+import { useDraft } from "../../lib/use-draft";
+import { usePageTitle } from "../../lib/use-page-title";
+import { alreadySaved, useUnsavedChanges } from "../../lib/use-unsaved-changes";
+import { useCommunityContext } from "../communities/community-layout";
 import {
   documentStatusBadge,
   documentStatusLabel,
@@ -78,8 +81,10 @@ import {
 } from "./document-meta";
 
 export function DocumentDetailPage() {
+  const { viewer } = useCommunityContext();
   const { documentRef = "" } = useParams<{ documentRef: string }>();
   const query = useDocument(documentRef);
+  usePageTitle(query.data?.title);
   const audience = useDocumentAudienceOptions({
     enabled: Boolean(query.data?.canManage)
   });
@@ -117,14 +122,14 @@ export function DocumentDetailPage() {
                   <Badge variant={documentStatusBadge[query.data.status]}>
                     {documentStatusLabel[query.data.status]}
                   </Badge>
-                  <Button asChild variant="ghost" size="sm">
-                    <Link
-                      to={`/audit?objectId=${query.data.id}`}
-                    >
-                      <History aria-hidden />
-                      View in audit log
-                    </Link>
-                  </Button>
+                  {viewer.canReadAudit ? (
+                    <Button asChild variant="ghost" size="sm">
+                      <Link to={`/audit?objectId=${query.data.id}`}>
+                        <History aria-hidden />
+                        View in audit log
+                      </Link>
+                    </Button>
+                  ) : null}
                 </>
               ) : null}
             </div>
@@ -163,6 +168,8 @@ function DocumentTabs({
   const canManage = document.canManage;
   // A freshly created document is empty — drop managers straight into the editor.
   const defaultTab = canManage && !document.body.trim() ? "edit" : "content";
+  // Restoring a version starts the editor over, or saving a leftover draft would undo it.
+  const [restores, setRestores] = useState(0);
   return (
     <Tabs defaultValue={defaultTab}>
       <TabsList>
@@ -185,7 +192,7 @@ function DocumentTabs({
       */}
       {canManage ? (
         <TabsContent value="edit" forceMount className="data-[state=inactive]:hidden">
-          <EditTab documentRef={documentRef} document={document} />
+          <EditTab key={restores} documentRef={documentRef} document={document} />
         </TabsContent>
       ) : null}
 
@@ -200,6 +207,7 @@ function DocumentTabs({
           documentRef={documentRef}
           document={document}
           canManage={canManage}
+          onRestored={() => setRestores((count) => count + 1)}
         />
       </TabsContent>
     </Tabs>
@@ -266,21 +274,20 @@ function EditTab({
   const { toast } = useToast();
   const update = useUpdateDocument(documentRef);
 
-  const [title, setTitle] = useState(document.title);
-  const [summary, setSummary] = useState(document.summary ?? "");
-  const [body, setBody] = useState(document.body);
-
-  const dirty =
-    title.trim() !== document.title ||
-    summary.trim() !== (document.summary ?? "") ||
-    body !== document.body;
-  const unsavedPrompt = useUnsavedChanges(dirty);
+  const { draft, edit, dirty } = useDraft({
+    title: document.title,
+    summary: document.summary ?? "",
+    body: document.body
+  });
+  useUnsavedChanges(dirty);
 
   function handleSave(event: React.FormEvent) {
     event.preventDefault();
-    if (title.trim().length < 2) return;
+    const next = { ...draft, title: draft.title.trim(), summary: draft.summary.trim() };
+    if (next.title.length < 2) return;
+    edit(next);
     update.mutate(
-      { title: title.trim(), summary: summary.trim() || null, body },
+      { ...next, summary: next.summary || null },
       { onSuccess: () => toast({ title: "Document saved", variant: "success" }) }
     );
   }
@@ -298,7 +305,12 @@ function EditTab({
         <Field required>
           <FieldLabel>Title</FieldLabel>
           <FieldControl>
-            <Input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} required />
+            <Input 
+              value={draft.title}
+              onChange={(event) => edit({ title: event.target.value })}
+              maxLength={200}
+              required
+            />
           </FieldControl>
         </Field>
 
@@ -306,8 +318,8 @@ function EditTab({
           <FieldLabel>Summary</FieldLabel>
           <FieldControl>
             <Textarea
-              value={summary}
-              onChange={(event) => setSummary(event.target.value)}
+              value={draft.summary}
+              onChange={(event) => edit({ summary: event.target.value })}
               rows={2}
               maxLength={2000}
             />
@@ -320,16 +332,16 @@ function EditTab({
           <div className="grid gap-4 lg:grid-cols-2">
             <Textarea
               id="document-body"
-              value={body}
-              onChange={(event) => setBody(event.target.value)}
+              value={draft.body}
+              onChange={(event) => edit({ body: event.target.value })}
               rows={20}
               maxLength={100000}
               className="font-mono text-xs"
               placeholder={"# Code of conduct\n\nAll members are expected to…"}
             />
             <Card className="max-h-[34rem] overflow-auto p-4">
-              {body.trim() ? (
-                <Markdown>{body}</Markdown>
+              {draft.body.trim() ? (
+                <Markdown>{draft.body}</Markdown>
               ) : (
                 <p className="text-sm text-muted-foreground">Preview shows up here as you type.</p>
               )}
@@ -343,7 +355,6 @@ function EditTab({
           </Button>
         </div>
       </Stack>
-      {unsavedPrompt}
     </form>
   );
 }
@@ -362,14 +373,18 @@ function SettingsTab({
   const remove = useDeleteDocument(documentRef);
   const options = useDocumentAudienceOptions();
 
-  const [status, setStatus] = useState<DocumentStatus>(document.status);
-  const [visibility, setVisibility] = useState<DocumentVisibility>(document.visibility);
-  const [departmentId, setDepartmentId] = useState(document.departmentId ?? "");
-  const [rankIds, setRankIds] = useState<string[]>(document.visibleRankIds);
+  const { draft, edit, dirty } = useDraft({
+    status: document.status,
+    visibility: document.visibility,
+    departmentId: document.departmentId ?? "",
+    visibleRankIds: document.visibleRankIds
+  });
+  useUnsavedChanges(dirty);
+  const { visibility, departmentId, visibleRankIds: rankIds } = draft;
   const [error, setError] = useState<string | undefined>(undefined);
 
   function toggleRank(id: string, checked: boolean) {
-    setRankIds((prev) => (checked ? [...new Set([...prev, id])] : prev.filter((rankId) => rankId !== id)));
+    edit({ visibleRankIds: checked ? [...rankIds, id] : rankIds.filter((rankId) => rankId !== id) });
   }
 
   function handleSave(event: React.FormEvent) {
@@ -384,13 +399,14 @@ function SettingsTab({
     }
     setError(undefined);
 
+    const next = {
+      ...draft,
+      departmentId: visibility === "department" ? departmentId : "",
+      visibleRankIds: visibility === "rank" ? rankIds : []
+    };
+    edit(next);
     update.mutate(
-      {
-        status,
-        visibility,
-        departmentId: visibility === "department" ? departmentId : null,
-        visibleRankIds: visibility === "rank" ? rankIds : []
-      },
+      { ...next, departmentId: next.departmentId || null },
       { onSuccess: () => toast({ title: "Settings saved", variant: "success" }) }
     );
   }
@@ -398,7 +414,7 @@ function SettingsTab({
   async function handleDelete() {
     await remove.mutateAsync(undefined);
     toast({ title: `Deleted ${document.title}`, variant: "success" });
-    navigate("/documents");
+    navigate("/documents", alreadySaved);
   }
 
   return (
@@ -415,7 +431,10 @@ function SettingsTab({
 
             <Field>
               <FieldLabel>Status</FieldLabel>
-              <Select value={status} onValueChange={(value) => setStatus(value as DocumentStatus)}>
+              <Select
+                value={draft.status}
+                onValueChange={(value) => edit({ status: value as DocumentStatus })}
+              >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -432,7 +451,7 @@ function SettingsTab({
               <Select
                 value={visibility}
                 onValueChange={(value) => {
-                  setVisibility(value as DocumentVisibility);
+                  edit({ visibility: value as DocumentVisibility });
                   setError(undefined);
                 }}
               >
@@ -460,7 +479,7 @@ function SettingsTab({
                   }))}
                   value={departmentId}
                   onChange={(value) => {
-                    setDepartmentId(value);
+                    edit({ departmentId: value });
                     setError(undefined);
                   }}
                   placeholder={options.isPending ? "Loading departments…" : "Choose a department"}
@@ -485,7 +504,7 @@ function SettingsTab({
             ) : null}
 
             <div className="flex justify-end">
-              <Button type="submit" loading={update.isPending}>
+              <Button type="submit" loading={update.isPending} disabled={!dirty}>
                 Save settings
               </Button>
             </div>
@@ -573,11 +592,13 @@ function RankChecklist({
 function HistoryTab({
   documentRef,
   document,
-  canManage
+  canManage,
+  onRestored
 }: {
   documentRef: string;
   document: DocumentDetail;
   canManage: boolean;
+  onRestored: () => void;
 }) {
   const { toast } = useToast();
   const { confirm, dialog } = useConfirm();
@@ -587,6 +608,7 @@ function HistoryTab({
 
   async function handleRestore(version: DocumentVersion) {
     await restore.mutateAsync(version.version);
+    onRestored();
     toast({ title: `Restored version ${version.version}`, variant: "success" });
   }
 
@@ -637,17 +659,23 @@ function HistoryTab({
                 </TableCell>
                 <TableCell>
                   <div className="flex justify-end gap-2">
-                    <Button variant="outline" size="sm" onClick={() => setViewing(version)}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label={`View version ${version.version}`}
+                      onClick={() => setViewing(version)}
+                    >
                       View
                     </Button>
                     {canManage && version.version !== document.currentVersion ? (
                       <Button
                         variant="ghost"
                         size="sm"
+                        aria-label={`Restore version ${version.version}`}
                         onClick={() =>
                           confirm({
                             title: `Restore version ${version.version}?`,
-                            description: `This replaces the current body (version ${document.currentVersion}) with the content of version ${version.version}. The current version is kept in history.`,
+                            description: `This replaces version ${document.currentVersion}, which is kept in history, and discards unsaved changes in the editor.`,
                             confirmLabel: `Restore version ${version.version}`,
                             onConfirm: () => handleRestore(version)
                           })

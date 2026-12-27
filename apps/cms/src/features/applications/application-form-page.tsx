@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Inbox, Trash2 } from "lucide-react";
 import {
@@ -60,8 +59,10 @@ import { useDepartments } from "../../lib/departments";
 import { errorMessage, isForbidden } from "@open8/api-client";
 import { formatDate } from "../../lib/format";
 import { useConfirm } from "../../lib/use-confirm";
+import { useDraft } from "../../lib/use-draft";
+import { usePageTitle } from "../../lib/use-page-title";
 import { useSearchParamState } from "../../lib/use-search-param";
-import { useUnsavedChanges } from "../../lib/use-unsaved-changes";
+import { alreadySaved, useUnsavedChanges } from "../../lib/use-unsaved-changes";
 import { useCommunityContext } from "../communities/community-layout";
 import { FieldsEditor } from "../records/fields-editor";
 import { ApplicantIdentity } from "./applicant-identity";
@@ -78,6 +79,7 @@ export function ApplicationFormPage() {
   const { viewer } = useCommunityContext();
   const { formRef = "" } = useParams<{ formRef: string }>();
   const query = useApplicationForm(formRef);
+  usePageTitle(query.data?.title);
   const [tab, setTab] = useSearchParamState("tab", "responses");
 
   if (!viewer.canReadApplications) {
@@ -196,7 +198,11 @@ function ResponsesTab({
   });
 
   const filter = (
-    <SegmentedControl value={status} onValueChange={(value) => value && setStatus(value)}>
+    <SegmentedControl
+      value={status}
+      onValueChange={(value) => value && setStatus(value)}
+      aria-label="Filter by status"
+    >
       <SegmentedControlItem value="all">All</SegmentedControlItem>
       {applicationResponseStatuses.map((value) => (
         <SegmentedControlItem key={value} value={value}>
@@ -278,25 +284,26 @@ function SettingsTab({
   const isDepartmentForm = form.kind === "department";
   const departments = useDepartments({ enabled: isDepartmentForm });
 
-  const [title, setTitle] = useState(form.title);
-  const [description, setDescription] = useState(form.description ?? "");
-  const [status, setStatus] = useState<ApplicationFormStatus>(form.status);
-  const [targetDepartmentId, setTargetDepartmentId] = useState(form.targetDepartmentId ?? "");
-
-  const dirty =
-    title.trim() !== form.title ||
-    description.trim() !== (form.description ?? "") ||
-    status !== form.status ||
-    (isDepartmentForm && targetDepartmentId !== (form.targetDepartmentId ?? ""));
-  const unsavedPrompt = useUnsavedChanges(dirty);
+  const { draft, edit, dirty } = useDraft({
+    title: form.title,
+    description: form.description ?? "",
+    status: form.status,
+    targetDepartmentId: form.targetDepartmentId ?? ""
+  });
+  useUnsavedChanges(dirty);
 
   function handleSave(event: React.FormEvent) {
     event.preventDefault();
+    const { targetDepartmentId, ...next } = {
+      ...draft,
+      title: draft.title.trim(),
+      description: draft.description.trim()
+    };
+    edit(next);
     update.mutate(
       {
-        title: title.trim(),
-        description: description.trim() || null,
-        status,
+        ...next,
+        description: next.description || null,
         // Only department forms have a target, and it must stay set for them.
         ...(isDepartmentForm && targetDepartmentId ? { targetDepartmentId } : {})
       },
@@ -308,7 +315,7 @@ function SettingsTab({
   async function handleDelete() {
     await remove.mutateAsync(undefined);
     toast({ title: `Deleted ${form.title}`, variant: "success" });
-    navigate("/applications");
+    navigate("/applications", alreadySaved);
   }
 
   return (
@@ -326,7 +333,12 @@ function SettingsTab({
             <Field required>
               <FieldLabel>Title</FieldLabel>
               <FieldControl>
-                <Input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={120} required />
+                <Input
+                  value={draft.title}
+                  onChange={(event) => edit({ title: event.target.value })}
+                  maxLength={120}
+                  required
+                />
               </FieldControl>
             </Field>
 
@@ -334,8 +346,8 @@ function SettingsTab({
               <FieldLabel>Description</FieldLabel>
               <FieldControl>
                 <Textarea
-                  value={description}
-                  onChange={(event) => setDescription(event.target.value)}
+                  value={draft.description}
+                  onChange={(event) => edit({ description: event.target.value })}
                   rows={2}
                   maxLength={2000}
                 />
@@ -351,8 +363,8 @@ function SettingsTab({
                     label: department.name,
                     iconUrl: department.iconUrl
                   }))}
-                  value={targetDepartmentId}
-                  onChange={setTargetDepartmentId}
+                  value={draft.targetDepartmentId}
+                  onChange={(targetDepartmentId) => edit({ targetDepartmentId })}
                   placeholder={departments.isPending ? "Loading departments…" : "Choose a department"}
                   searchPlaceholder="Search departments"
                   emptyText="No departments"
@@ -368,7 +380,10 @@ function SettingsTab({
 
             <Field>
               <FieldLabel>Status</FieldLabel>
-              <Select value={status} onValueChange={(value) => setStatus(value as ApplicationFormStatus)}>
+              <Select
+                value={draft.status}
+                onValueChange={(value) => edit({ status: value as ApplicationFormStatus })}
+              >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -418,7 +433,6 @@ function SettingsTab({
         </div>
       </Card>
 
-      {unsavedPrompt}
       {dialog}
     </Stack>
   );

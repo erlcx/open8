@@ -41,6 +41,7 @@ import {
 
 import { AppHeader } from "../../components/app-header";
 import { useCreateCommunity } from "../../lib/communities";
+import { alreadySaved, useUnsavedChanges } from "../../lib/use-unsaved-changes";
 import { errorMessage } from "@open8/api-client";
 import { api, type CommunityTemplateSummary, type CreateCommunityInput } from "../../lib/api";
 import { AccentColorField, AppSwitch, type CommunityFieldErrors, type CommunityFieldValues, emptyCommunityValues, accessModeDescription, accessModeOptions, hasErrors, timezoneOptions, validateCommunityFields } from "./community-form";
@@ -185,6 +186,7 @@ export function CommunitySetupPage() {
   const create = useCreateCommunity();
   const [values, setValues] = useState<CommunityFieldValues>(emptyCommunityValues);
   const [errors, setErrors] = useState<CommunityFieldErrors>({});
+  useUnsavedChanges(values !== emptyCommunityValues);
   /*
     First choose scratch/template (Discord-style), then fill in the details. Both
     the step and the chosen template live in the URL: the browser's Back button is
@@ -231,7 +233,7 @@ export function CommunitySetupPage() {
 
     create.mutate(input, {
       // What still needs setting up on the server.
-      onSuccess: () => navigate("/status", { replace: true })
+      onSuccess: () => navigate("/status", { ...alreadySaved, replace: true })
     });
   }
 

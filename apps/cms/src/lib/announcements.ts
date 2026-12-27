@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, type CreateAnnouncementInput, type UpdateAnnouncementInput } from "./api";
 import { invalidateCommunity } from "./query-keys";
+import { useFollowSlug } from "./use-follow-slug";
 
 /** Query keys for announcements, all nested under the community scope. */
 export const announcementKeys = {
@@ -47,11 +48,13 @@ export function useCreateAnnouncement() {
 
 export function useUpdateAnnouncement(announcementRef: string) {
   const queryClient = useQueryClient();
+  const followSlug = useFollowSlug("/announcements", announcementKeys.detail);
   return useMutation({
     mutationFn: (input: UpdateAnnouncementInput) =>
       api.updateAnnouncement(announcementRef, input),
-    onSuccess: () => {
-      invalidateCommunity(queryClient);
+    onSuccess: (saved) => {
+      followSlug(saved);
+      return invalidateCommunity(queryClient);
     }
   });
 }
