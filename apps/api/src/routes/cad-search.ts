@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { and, desc, eq, exists, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, ilike, isNull, or, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@open8/db";
 import { cadCapabilities, type CadCapabilities } from "@open8/permissions";
 
@@ -9,7 +9,7 @@ import { loadCadModules } from "../lib/cad-settings";
 import { requireRequestContext } from "../lib/context";
 import { forbidden } from "../lib/errors";
 import { optionalQueryString } from "../lib/parse";
-import { activeBoloFilter } from "./cad-bolos";
+import { activeBoloFilter, characterHasBolo, vehicleHasBolo } from "./cad-bolos";
 
 /**
  * The MDT unified search: one query across characters,
@@ -91,30 +91,8 @@ function emptyResults() {
 
 // --- group queries ------------------------------------------------------------
 
-/** Whether an active BOLO is out on the subject, so those rows can be marked and come first. */
-function hasActiveBolo(subject: SQL | undefined) {
-  const bolo = db
-    .select({ id: schema.cadBolos.id })
-    .from(schema.cadBolos)
-    .where(and(activeBoloFilter(), subject));
-  return sql<boolean>`${exists(bolo)}`;
-}
-
 async function searchCharacters(like: string, seesBolos: boolean) {
-  const ownVehicles = db
-    .select({ id: schema.vehicles.id })
-    .from(schema.vehicles)
-    .where(
-      and(eq(schema.vehicles.characterId, schema.characters.id), isNull(schema.vehicles.archivedAt))
-    );
-  const hasBolo = seesBolos
-    ? hasActiveBolo(
-        or(
-          eq(schema.cadBolos.characterId, schema.characters.id),
-          inArray(schema.cadBolos.vehicleId, ownVehicles)
-        )
-      )
-    : sql<boolean>`false`;
+  const hasBolo = seesBolos ? characterHasBolo() : sql<boolean>`false`;
   const rows = await db
     .select({
       id: schema.characters.id,
@@ -140,14 +118,7 @@ async function searchCharacters(like: string, seesBolos: boolean) {
 }
 
 async function searchVehicles(like: string, plateLike: string, seesBolos: boolean) {
-  const hasBolo = seesBolos
-    ? hasActiveBolo(
-        or(
-          eq(schema.cadBolos.characterId, schema.characters.id),
-          eq(schema.cadBolos.vehicleId, schema.vehicles.id)
-        )
-      )
-    : sql<boolean>`false`;
+  const hasBolo = seesBolos ? vehicleHasBolo() : sql<boolean>`false`;
   const rows = await db
     .select({
       id: schema.vehicles.id,

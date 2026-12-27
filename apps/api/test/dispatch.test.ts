@@ -304,8 +304,8 @@ it("counts and pages the whole history", async () => {
   const last = await page("types=call,bolo,unit&limit=2&offset=619");
   expect(last.total).toBe(621);
   expect(last.entries).toMatchObject([
-    { entityType: "call", title: "Call #1 Noise", callNumber: 1, status: "resolved" },
-    { entityType: "bolo", title: "Red sedan", subtitle: "person", status: "inactive" }
+    { entityType: "call", title: "Noise", callNumber: 1, status: "resolved" },
+    { entityType: "bolo", title: "Red sedan", subtitle: null, status: "inactive" }
   ]);
   expect(last.entries[0].occurredAt).toBe(new Date(start).toISOString());
   expect((await page("types=call&offset=700")).total).toBe(620);

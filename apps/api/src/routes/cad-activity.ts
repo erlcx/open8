@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db, schema } from "@open8/db";
 import { cadCapabilities, type CadCapabilities } from "@open8/permissions";
 import type { CadActivityEntry } from "@open8/types";
@@ -32,7 +32,8 @@ const readableBy: Record<string, (can: CadCapabilities) => boolean> = {
 /**
  * A CAD entity's activity feed: the audit trail (who did what, when) for one object,
  * surfaced in-window. The audit log covers the whole site, so only the types above can
- * be asked for, and of the metadata only which fields changed is passed on.
+ * be asked for, and of the metadata only which fields changed, the new status and a flag's
+ * name are passed on.
  */
 export async function registerCadActivityRoutes(app: FastifyInstance) {
   app.get(
@@ -55,8 +56,16 @@ export async function registerCadActivityRoutes(app: FastifyInstance) {
         .where(
           and(
             communityActivity,
-            eq(schema.auditLogs.objectType, objectType),
-            eq(schema.auditLogs.objectId, objectId)
+            or(
+              and(eq(schema.auditLogs.objectType, objectType), eq(schema.auditLogs.objectId, objectId)),
+              // A vehicle's flags and notes are part of its story, though each is a thing of its own.
+              objectType === "vehicle"
+                ? and(
+                    inArray(schema.auditLogs.objectType, ["vehicle_flag", "vehicle_note"]),
+                    sql`${schema.auditLogs.metadata}->>'vehicleId' = ${objectId}`
+                  )
+                : undefined
+            )
           )
         )
         .orderBy(desc(schema.auditLogs.createdAt))
@@ -78,7 +87,11 @@ export async function registerCadActivityRoutes(app: FastifyInstance) {
         actorName: row.actorAccountId ? names.get(row.actorAccountId) ?? null : null,
         reason: row.reason,
         createdAt: row.createdAt.toISOString(),
-        metadata: { changedFields: row.metadata.changedFields ?? [] }
+        metadata: {
+          changedFields: row.metadata.changedFields ?? [],
+          status: (row.metadata.transition as { to?: string } | undefined)?.to,
+          flag: row.objectType === "vehicle_flag" ? row.metadata.label : undefined
+        }
       }));
 
       return { entries };

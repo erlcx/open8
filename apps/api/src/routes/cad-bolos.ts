@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { and, desc, eq, gt, inArray, isNull, or, type SQL } from "drizzle-orm";
+import { and, desc, eq, exists, gt, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@open8/db";
 import { cadCapabilities, type CadCapabilities } from "@open8/permissions";
 import { boloTypes, type BoloType } from "@open8/types";
@@ -229,7 +229,7 @@ export async function loadActiveBolos(
   access: CommunityAccess,
   subjects: { characterId: string; vehicleIds: string[] }
 ) {
-  if (!canReadBolos(caps(access)) || !(await loadCadModules()).bolos) return [];
+  if (!(await seesBolos(access))) return [];
   const rows = await selectBolos(
     and(
       activeBoloFilter(),
@@ -248,6 +248,45 @@ export function activeBoloFilter(): SQL {
     eq(schema.cadBolos.active, true),
     or(isNull(schema.cadBolos.expiresAt), gt(schema.cadBolos.expiresAt, new Date()))
   ) as SQL;
+}
+
+/** For a query over characters: whether a BOLO is out on them or on a vehicle of theirs. */
+export function characterHasBolo() {
+  const ownVehicles = db
+    .select({ id: schema.vehicles.id })
+    .from(schema.vehicles)
+    .where(
+      and(eq(schema.vehicles.characterId, schema.characters.id), isNull(schema.vehicles.archivedAt))
+    );
+  return hasActiveBolo(
+    or(
+      eq(schema.cadBolos.characterId, schema.characters.id),
+      inArray(schema.cadBolos.vehicleId, ownVehicles)
+    )
+  );
+}
+
+/** For a query over vehicles joined to their owners: whether a BOLO is out on either. */
+export function vehicleHasBolo() {
+  return hasActiveBolo(
+    or(
+      eq(schema.cadBolos.characterId, schema.characters.id),
+      eq(schema.cadBolos.vehicleId, schema.vehicles.id)
+    )
+  );
+}
+
+function hasActiveBolo(subject: SQL | undefined) {
+  const bolo = db
+    .select({ id: schema.cadBolos.id })
+    .from(schema.cadBolos)
+    .where(and(activeBoloFilter(), subject));
+  return sql<boolean>`${exists(bolo)}`;
+}
+
+/** Whether this member sees BOLOs at all, with the community's modules as they are. */
+export async function seesBolos(access: CommunityAccess): Promise<boolean> {
+  return canReadBolos(caps(access)) && (await loadCadModules()).bolos;
 }
 
 const boloColumns = {

@@ -26,6 +26,7 @@ import { boardModules, canReadBoard } from "../lib/cad-access";
 import { loadCadSettings } from "../lib/cad-settings";
 import { requireRequestContext } from "../lib/context";
 import { forbidden, validationError } from "../lib/errors";
+import { loadFieldDefinitions } from "../lib/field-definitions";
 import { optionalQueryString } from "../lib/parse";
 
 /**
@@ -64,6 +65,8 @@ interface HistoryEntry {
   characterName: string | null;
   callId: string | null;
   callNumber: number | null;
+  /** When the shift began. Only shifts have one. */
+  startedAt: string | null;
 }
 
 export async function registerCadHistoryRoutes(app: FastifyInstance) {
@@ -105,7 +108,7 @@ export async function registerCadHistoryRoutes(app: FastifyInstance) {
         sql` union all `
       );
       const [page, count] = await Promise.all([
-        db.execute<HistoryEntry & Record<string, unknown>>(
+        db.execute<HistoryEntry & { values: Record<string, unknown> | null } & Record<string, unknown>>(
           sql`select * from (${entries}) as entries
               order by "occurredAt" desc, id limit ${limit} offset ${offset}`
         ),
@@ -114,10 +117,14 @@ export async function registerCadHistoryRoutes(app: FastifyInstance) {
         )
       ]);
 
+      const charges = await chargeReader(page.rows.map(({ entityType }) => entityType));
+
       return {
-        entries: page.rows.map((entry) => ({
+        entries: page.rows.map(({ values, ...entry }) => ({
           ...entry,
-          occurredAt: new Date(entry.occurredAt).toISOString()
+          subtitle: values ? charges(entry.entityType, values) : entry.subtitle,
+          occurredAt: new Date(entry.occurredAt).toISOString(),
+          startedAt: entry.startedAt && new Date(entry.startedAt).toISOString()
         })),
         total: count.rows[0].total,
         limit,
@@ -211,6 +218,8 @@ function entryColumns(
     characterName?: Column;
     callId?: Column;
     callNumber?: Column;
+    startedAt?: Column;
+    values?: Column;
   }
 ) {
   return {
@@ -223,7 +232,9 @@ function entryColumns(
     characterId: sql`${entry.characterId ?? null}::uuid`.as("characterId"),
     characterName: sql`${entry.characterName ?? null}::text`.as("characterName"),
     callId: sql`${entry.callId ?? null}::uuid`.as("callId"),
-    callNumber: sql`${entry.callNumber ?? null}::int`.as("callNumber")
+    callNumber: sql`${entry.callNumber ?? null}::int`.as("callNumber"),
+    startedAt: sql`${entry.startedAt ?? null}::timestamptz`.as("startedAt"),
+    values: sql`${entry.values ?? null}::jsonb`.as("values")
   };
 }
 
@@ -234,7 +245,7 @@ function callsQuery(window: Window) {
     .select(
       entryColumns("call", {
         id: schema.cadCalls.id,
-        title: sql`'Call #' || ${schema.cadCalls.callNumber} || ' ' || ${schema.cadCalls.type}`,
+        title: sql`${schema.cadCalls.type}`,
         status: schema.cadCalls.status,
         occurredAt: ts,
         callId: schema.cadCalls.id,
@@ -257,7 +268,8 @@ function unitsQuery(window: Window) {
         title: sql`concat(${schema.cadUnits.callsign} || ', ', ${name})`,
         subtitle: schema.departments.name,
         status: sql`'off duty'`,
-        occurredAt: ts
+        occurredAt: ts,
+        startedAt: schema.cadUnits.onDutyAt
       })
     )
     .from(schema.cadUnits)
@@ -282,7 +294,7 @@ function bolosQuery(window: Window) {
       entryColumns("bolo", {
         id: schema.cadBolos.id,
         title: sql`${schema.cadBolos.title}`,
-        subtitle: sql`coalesce(${schema.characters.displayName}, 'Plate ' || ${schema.vehicles.plate}, ${schema.cadBolos.type}::text)`,
+        subtitle: sql`coalesce(${schema.characters.displayName}, ${schema.vehicles.plate})`,
         status: sql`case when ${schema.cadBolos.active} then 'expired' else 'inactive' end`,
         occurredAt: ts,
         characterId: schema.cadBolos.characterId,
@@ -298,6 +310,27 @@ function bolosQuery(window: Window) {
         ...dateBounds(ts, window)
       )
     );
+}
+
+/**
+ * Reads what a record was for out of its values: the first field someone wrote in, in the
+ * order the community put them.
+ */
+async function chargeReader(types: CadHistoryEntityType[]) {
+  const fields = new Map<string, string[]>();
+  await Promise.all(
+    (["warrant", "citation", "arrest"] as const)
+      .filter((type) => types.includes(type))
+      .map(async (type) => {
+        const definitions = await loadFieldDefinitions(db, { recordType: type, targetId: null });
+        fields.set(type, definitions.filter((field) => field.type === "text").map(({ key }) => key));
+      })
+  );
+  return (type: CadHistoryEntityType, values: Record<string, unknown>) =>
+    fields
+      .get(type)
+      ?.map((key) => values[key])
+      .find((value): value is string => typeof value === "string" && value !== "") ?? null;
 }
 
 const recordTitles = { warrant: "Warrant", citation: "Citation", arrest: "Arrest" };
@@ -317,11 +350,11 @@ function recordsQuery(recordType: keyof typeof recordTitles, window: Window) {
       entryColumns(recordType, {
         id: schema.civilianRecords.id,
         title: sql`${recordTitles[recordType]}::text`,
-        subtitle: schema.characters.displayName,
         status: schema.civilianRecords.status,
         occurredAt: ts,
         characterId: schema.characters.id,
-        characterName: schema.characters.displayName
+        characterName: schema.characters.displayName,
+        values: schema.civilianRecords.values
       })
     )
     .from(schema.civilianRecords)
@@ -344,7 +377,7 @@ function notesQuery(window: Window) {
     .select(
       entryColumns("note", {
         id: schema.cadCallNotes.id,
-        title: sql`'Note on call #' || ${schema.cadCalls.callNumber}`,
+        title: sql`${schema.cadCalls.type}`,
         subtitle: sql`case when length(${body}) > 120 then left(${body}, 119) || '…' else ${body} end`,
         status: sql`'removed'`,
         occurredAt: ts,

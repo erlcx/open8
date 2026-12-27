@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { and, asc, desc, eq, ilike, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, asc, desc, eq, exists, ilike, inArray, isNull, ne, or, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import { db, schema, type DbExecutor } from "@open8/db";
 import { cadCapabilities, type CadCapabilities } from "@open8/permissions";
 import {
@@ -28,7 +28,7 @@ import {
 import { resolveLookups } from "../lib/record-lookups";
 import { normalizeFieldValues } from "../lib/record-schema";
 import { uploadedImage } from "../lib/uploaded-image";
-import { loadActiveBolos } from "./cad-bolos";
+import { characterHasBolo, loadActiveBolos, seesBolos, vehicleHasBolo } from "./cad-bolos";
 
 /**
  * The CAD operational surface over the shared civilian-records model:
@@ -84,7 +84,7 @@ interface RecordListQuery {
 export async function registerCadRecordRoutes(app: FastifyInstance) {
   // --- civilians (characters) -------------------------------------------------
 
-  /** Community-wide character search by name (the CAD lookup), with owner summary. */
+  /** Characters by name with who plays them, wanted ones first. */
   app.get(
     "/v1/cad/civilians",
     async (request: FastifyRequest<{ Querystring: { search?: string } }>) => {
@@ -96,10 +96,12 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
         isNull(schema.characters.archivedAt),
         search ? ilike(schema.characters.displayName, `%${search}%`) : undefined
       ].filter(Boolean);
+      const hasBolo = (await seesBolos(access)) ? characterHasBolo() : no;
+      const hasWarrant = (await readableRecordTypes(access)).includes("warrant") ? hasActiveWarrant() : no;
 
       const [rows, fields] = await Promise.all([
         db
-          .select({ character: schema.characters, owner: ownerColumns })
+          .select({ character: schema.characters, owner: ownerColumns, hasBolo, hasWarrant })
           .from(schema.characters)
           .innerJoin(
             schema.communityMemberships,
@@ -110,13 +112,17 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
             eq(schema.communityMemberships.accountId, schema.platformAccounts.id)
           )
           .where(and(...filters))
-          .orderBy(desc(schema.characters.createdAt))
+          .orderBy(desc(sql`${hasBolo} or ${hasWarrant}`), desc(schema.characters.createdAt))
           .limit(100),
         listFieldDefinitions(db, characterScope())
       ]);
 
       return {
-        characters: rows.map((row) => ({ ...row.character, owner: mapOwner(row.owner) })),
+        characters: rows.map(({ character, owner, ...wanted }) => ({
+          ...character,
+          ...wanted,
+          owner: mapOwner(owner)
+        })),
         fields
       };
     }
@@ -134,9 +140,14 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
       requireCivilianRead(access);
       const { character, owner } = await ensureCharacterWithOwner(request.params.characterId);
 
-      const [fields, vehicleFields, vehicles, licenses, records] = await Promise.all([
+      const readable = await readableRecordTypes(access);
+
+      const [fields, vehicleFields, citation, warrant, arrest, vehicles, licenses, records] = await Promise.all([
         listFieldDefinitions(db, characterScope()),
         listFieldDefinitions(db, vehicleScope()),
+        listFieldDefinitions(db, recordScope("citation")),
+        listFieldDefinitions(db, recordScope("warrant")),
+        listFieldDefinitions(db, recordScope("arrest")),
         db
           .select()
           .from(schema.vehicles)
@@ -151,13 +162,18 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
         db
           .select()
           .from(schema.civilianRecords)
-          .where(eq(schema.civilianRecords.characterId, character.id))
+          .where(
+            and(
+              eq(schema.civilianRecords.characterId, character.id),
+              inArray(schema.civilianRecords.recordType, readable)
+            )
+          )
           .orderBy(desc(schema.civilianRecords.occurredAt))
       ]);
 
       const vehicleIds = vehicles.map((vehicle) => vehicle.id);
-      const [flagCounts, bolos] = await Promise.all([
-        activeFlagCounts(vehicleIds),
+      const [flagLabels, bolos] = await Promise.all([
+        activeFlagLabels(vehicleIds),
         loadActiveBolos(access, { characterId: character.id, vehicleIds })
       ]);
 
@@ -167,11 +183,12 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
         owner,
         vehicles: vehicles.map((vehicle) => ({
           ...vehicle,
-          activeFlags: flagCounts.get(vehicle.id) ?? 0
+          flagLabels: flagLabels.get(vehicle.id) ?? []
         })),
         vehicleFields,
         licenses: licenses.map((row) => ({ ...row.license, licenseTypeName: row.licenseTypeName })),
         records,
+        recordFields: { citation, warrant, arrest },
         bolos
       };
     }
@@ -301,46 +318,62 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
 
   // --- vehicles ---------------------------------------------------------------
 
-  /** Vehicle registry search by plate and/or owner (owning character name). */
+  /**
+   * Vehicles by plate, by owner, or by `search`: words that may each be in the plate, the
+   * owner's name or what the vehicle looks like ("red bmw okafor"). Ones to stop come first.
+   */
   app.get(
     "/v1/cad/vehicles",
-    async (request: FastifyRequest<{ Querystring: { plate?: string; owner?: string } }>) => {
+    async (request: FastifyRequest<{ Querystring: { search?: string; plate?: string; owner?: string } }>) => {
       const { access } = await requireCadAccess(request, "vehicles", "bolos");
       requireVehicleRead(access);
 
+      const search = optionalQueryString(request.query.search, "search", 120);
       const plate = optionalQueryString(request.query.plate, "plate", 40);
       const owner = optionalQueryString(request.query.owner, "owner", 120);
       const filters = [
         isNull(schema.vehicles.archivedAt),
         plate ? ilike(schema.vehicles.plate, `%${normalizePlate(plate)}%`) : undefined,
-        owner ? ilike(schema.characters.displayName, `%${owner}%`) : undefined
+        owner ? ilike(schema.characters.displayName, `%${owner}%`) : undefined,
+        ...(search?.split(/\s+/).filter(Boolean) ?? []).map((word) =>
+          or(
+            ilike(schema.vehicles.plate, `%${word}%`),
+            ilike(schema.characters.displayName, `%${word}%`),
+            valuesContain(schema.vehicles.values, word)
+          )
+        )
       ].filter(Boolean);
+      const hasBolo = (await seesBolos(access)) ? vehicleHasBolo() : no;
+      const isFlagged = sql<boolean>`${exists(
+        db
+          .select({ id: schema.vehicleFlags.id })
+          .from(schema.vehicleFlags)
+          .where(and(eq(schema.vehicleFlags.vehicleId, schema.vehicles.id), eq(schema.vehicleFlags.active, true)))
+      )}`;
 
       const [rows, fields] = await Promise.all([
         db
           .select({
             vehicle: schema.vehicles,
-            character: {
-              id: schema.characters.id,
-              displayName: schema.characters.displayName,
-              membershipId: schema.characters.membershipId
-            }
+            character: recordCharacterColumns,
+            hasBolo
           })
           .from(schema.vehicles)
           .innerJoin(schema.characters, eq(schema.vehicles.characterId, schema.characters.id))
           .where(and(...filters))
-          .orderBy(desc(schema.vehicles.createdAt))
+          .orderBy(desc(sql`${hasBolo} or ${isFlagged}`), desc(schema.vehicles.createdAt))
           .limit(100),
         listFieldDefinitions(db, vehicleScope())
       ]);
 
-      const flagCounts = await activeFlagCounts(rows.map((row) => row.vehicle.id));
+      const flagLabels = await activeFlagLabels(rows.map((row) => row.vehicle.id));
 
       return {
         vehicles: rows.map((row) => ({
           ...row.vehicle,
           character: row.character,
-          activeFlags: flagCounts.get(row.vehicle.id) ?? 0
+          hasBolo: row.hasBolo,
+          flagLabels: flagLabels.get(row.vehicle.id) ?? []
         })),
         fields
       };
@@ -355,7 +388,9 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
       requireVehicleRead(access);
       const { vehicle, character, owner } = await ensureVehicleWithOwner(request.params.vehicleId);
 
-      const [fields, flags, notes, bolos] = await Promise.all([
+      const seesWarrants = (await readableRecordTypes(access)).includes("warrant");
+
+      const [fields, flags, notes, bolos, activeWarrants] = await Promise.all([
         listFieldDefinitions(db, vehicleScope()),
         db
           .select()
@@ -367,7 +402,13 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
           .from(schema.vehicleNotes)
           .where(and(eq(schema.vehicleNotes.vehicleId, vehicle.id), isNull(schema.vehicleNotes.archivedAt)))
           .orderBy(desc(schema.vehicleNotes.createdAt)),
-        loadActiveBolos(access, { characterId: character.id, vehicleIds: [vehicle.id] })
+        loadActiveBolos(access, { characterId: character.id, vehicleIds: [vehicle.id] }),
+        seesWarrants
+          ? db.$count(
+              schema.civilianRecords,
+              and(activeWarrantFilter, eq(schema.civilianRecords.characterId, character.id))
+            )
+          : 0
       ]);
 
       const names = await resolveAccountNames([
@@ -376,7 +417,7 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
       ]);
 
       return {
-        vehicle: { ...vehicle, character },
+        vehicle: { ...vehicle, character: { ...character, activeWarrants } },
         fields,
         owner,
         flags: flags.map((flag) => ({
@@ -637,7 +678,7 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
    * creation) layered on the same configured fields — not a second record model.
    */
 
-  /** List a record type community-wide (filter by status, character, name search). */
+  /** List a record type community-wide (filter by status and character, search names and what was written). */
   app.get(
     "/v1/cad/records/:recordType",
     async (request: FastifyRequest<{ Params: RecordTypeParams; Querystring: RecordListQuery }>) => {
@@ -655,7 +696,12 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
           ? eq(schema.civilianRecords.characterId, requireUuid(characterFilter, "characterId"))
           : undefined,
         status ? eq(schema.civilianRecords.status, status) : undefined,
-        search ? ilike(schema.characters.displayName, `%${search}%`) : undefined
+        search
+          ? or(
+              ilike(schema.characters.displayName, `%${search}%`),
+              valuesContain(schema.civilianRecords.values, search)
+            )
+          : undefined
       ].filter(Boolean);
 
       const [rows, fields] = await Promise.all([
@@ -930,6 +976,14 @@ function requireRecordRead(access: CommunityAccess, recordType: CadRecordType) {
   if (!caps(access).canReadRecords && !recordManageCapability(access, recordType)) throw forbidden();
 }
 
+/** The record types this member may read, leaving out ones the community turned off. */
+async function readableRecordTypes(access: CommunityAccess): Promise<CadRecordType[]> {
+  const modules = await loadCadModules();
+  return CAD_RECORD_TYPES.filter(
+    (type) => modules[`${type}s`] && (caps(access).canReadRecords || recordManageCapability(access, type))
+  );
+}
+
 /** Write a record type: the per-type manage capability. */
 function requireRecordManage(access: CommunityAccess, recordType: CadRecordType) {
   if (!recordManageCapability(access, recordType)) throw forbidden();
@@ -971,6 +1025,30 @@ function statusesFor(recordType: CadRecordType): readonly string[] {
   if (recordType === "citation") return citationStatuses;
   if (recordType === "warrant") return warrantStatuses;
   return [];
+}
+
+const activeWarrantFilter = and(
+  eq(schema.civilianRecords.recordType, "warrant"),
+  eq(schema.civilianRecords.status, "active")
+);
+
+/** For a query over characters: whether there's a warrant out for them. */
+function hasActiveWarrant() {
+  const warrant = db
+    .select({ id: schema.civilianRecords.id })
+    .from(schema.civilianRecords)
+    .where(and(activeWarrantFilter, eq(schema.civilianRecords.characterId, schema.characters.id)));
+  return sql<boolean>`${exists(warrant)}`;
+}
+
+const no = sql<boolean>`false`;
+
+/** Whether any filled-in field contains the text. Ids of picked list entries don't count. */
+function valuesContain(values: AnyColumn, text: string): SQL {
+  return sql`exists (
+    select 1 from jsonb_each_text(${values}) as filled
+    where filled.value ilike ${`%${text}%`} and filled.value !~ '^[0-9a-f]{8}-[0-9a-f]{4}-'
+  )`;
 }
 
 /** The status a record opens in. */
@@ -1037,20 +1115,19 @@ async function resolveAccountNames(ids: (string | null)[]): Promise<Map<string, 
   return new Map(rows.map((row) => [row.id, row.displayName]));
 }
 
-/** Count of active flags keyed by vehicle id (empty input ⇒ empty map). */
-async function activeFlagCounts(vehicleIds: string[]): Promise<Map<string, number>> {
-  const counts = new Map<string, number>();
-  if (vehicleIds.length === 0) return counts;
-
+/** What each of these vehicles is flagged for right now, newest first. */
+async function activeFlagLabels(vehicleIds: string[]): Promise<Map<string, string[]>> {
+  const labels = new Map<string, string[]>();
   const rows = await db
-    .select({ vehicleId: schema.vehicleFlags.vehicleId })
+    .select({ vehicleId: schema.vehicleFlags.vehicleId, label: schema.vehicleFlags.label })
     .from(schema.vehicleFlags)
-    .where(and(inArray(schema.vehicleFlags.vehicleId, vehicleIds), eq(schema.vehicleFlags.active, true)));
+    .where(and(inArray(schema.vehicleFlags.vehicleId, vehicleIds), eq(schema.vehicleFlags.active, true)))
+    .orderBy(desc(schema.vehicleFlags.createdAt));
 
-  for (const row of rows) {
-    counts.set(row.vehicleId, (counts.get(row.vehicleId) ?? 0) + 1);
+  for (const { vehicleId, label } of rows) {
+    labels.set(vehicleId, [...(labels.get(vehicleId) ?? []), label]);
   }
-  return counts;
+  return labels;
 }
 
 // --- plate + lookups ----------------------------------------------------------
