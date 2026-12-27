@@ -13,6 +13,8 @@ import { registerDepartmentRoutes } from "./routes/departments";
 import { registerHomeRoutes } from "./routes/home";
 import { registerJoinRoutes } from "./routes/join";
 import { registerMemberRoutes } from "./routes/members";
+import { registerActivityRoutes } from "./routes/activity";
+import { registerLeaveRoutes } from "./routes/leave";
 import { registerWarningRoutes } from "./routes/warnings";
 import { registerRankRoutes } from "./routes/ranks";
 import { registerRecordSchemaRoutes } from "./routes/record-schemas";
@@ -136,6 +138,8 @@ export async function buildApp(options: BuildAppOptions = {}) {
   await registerCommunityRoutes(app);
   await registerDepartmentRoutes(app);
   await registerMemberRoutes(app);
+  await registerActivityRoutes(app);
+  await registerLeaveRoutes(app);
   await registerWarningRoutes(app);
   await registerJoinRoutes(app);
   await registerHomeRoutes(app);

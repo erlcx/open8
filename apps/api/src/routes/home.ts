@@ -7,7 +7,9 @@ import type { HomeSummary, SetupChecklist } from "@open8/types";
 import { getCommunityAccess, type CommunityAccess } from "../lib/access";
 import { requireRequestContext } from "../lib/context";
 import { discordConfigured } from "../lib/env";
+import { loadOwnWeek } from "./activity";
 import { countWaitingApplications } from "./applications";
+import { countWaitingLeave } from "./leave";
 import { getMemberDepartments } from "./members";
 import { countWaitingAppeals } from "./warnings";
 
@@ -18,7 +20,7 @@ export async function registerHomeRoutes(app: FastifyInstance) {
     const access = await getCommunityAccess(context);
     const { membership } = access;
 
-    const [departments, [staffRank], character, discordConnected, applicationsWaiting, appealsWaiting, checklist] = await Promise.all([
+    const [departments, [staffRank], character, discordConnected, own, applicationsWaiting, leaveWaiting, appealsWaiting, checklist] = await Promise.all([
       getMemberDepartments([membership.id]),
       db
         .select({ name: schema.ranks.name, iconUrl: schema.ranks.iconUrl })
@@ -41,7 +43,9 @@ export async function registerHomeRoutes(app: FastifyInstance) {
         )
       }),
       isDiscordConnected(),
+      loadOwnWeek(access),
       countWaitingApplications(access),
+      countWaitingLeave(access),
       countWaitingAppeals(access),
       loadChecklist(access)
     ]);
@@ -58,7 +62,9 @@ export async function registerHomeRoutes(app: FastifyInstance) {
         hasCharacter: character !== undefined
       },
       discordConnected,
+      ...own,
       applicationsWaiting,
+      leaveWaiting,
       appealsWaiting,
       checklist
     };

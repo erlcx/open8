@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { countWeek, leaveUntil, weekOf, weeksUntil, type DutyRecord } from "../src/lib/duty-hours";
+import { countWeek, leaveUntil, sessionsByDay, weekOf, weeksUntil, type DutyRecord } from "../src/lib/duty-hours";
 
 const utc = { timezone: "UTC", weekStartsOn: 1 };
 const london = { timezone: "Europe/London", weekStartsOn: 1 };
@@ -99,6 +99,27 @@ describe("time on duty", () => {
     const member = record({ adjustments });
     expect(countWeek(member, weekOf("2026-12-21", utc), LATER).minutes).toBe(HOUR);
     expect(countWeek(member, weekOf("2026-12-28", utc), LATER).minutes).toBe(0);
+  });
+});
+
+describe("sessionsByDay", () => {
+  const week = weekOf("2026-12-21", utc);
+  const days = (from: string, to: string | null, now = LATER) =>
+    sessionsByDay([session(from, to)], week, now).map(({ day, minutes, to }) => [day, minutes, to === null]);
+
+  it("cuts a session at each midnight", () => {
+    expect(days("2026-12-20T23:00:00Z", "2026-12-22T01:00:00Z")).toEqual([
+      ["2026-12-21", 24 * HOUR, false],
+      ["2026-12-22", HOUR, false]
+    ]);
+    expect(days("2026-12-21T23:00:00Z", "2026-12-22T00:00:00Z")).toEqual([["2026-12-21", HOUR, false]]);
+  });
+
+  it("only leaves the last piece of an open one open", () => {
+    expect(days("2026-12-21T23:00:00Z", null, new Date("2026-12-22T00:30:00Z"))).toEqual([
+      ["2026-12-21", HOUR, false],
+      ["2026-12-22", 30, true]
+    ]);
   });
 });
 

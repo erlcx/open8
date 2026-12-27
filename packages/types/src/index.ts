@@ -606,8 +606,14 @@ export interface HomeSummary {
   };
   /** Whether linking a Discord account does anything here. */
   discordConnected: boolean;
+  /** The caller's own week, when hours are asked of them or they were on duty. */
+  week: DutyWeek | null;
+  /** The last day of the leave they're on. */
+  onLeaveUntil: string | null;
   /** Applications waiting for a decision the caller could make. */
   applicationsWaiting: number;
+  /** Leave requests the caller could answer. */
+  leaveWaiting: number;
   /** Appeals against warnings that the caller could answer. */
   appealsWaiting: number;
   /** Null for people who don't run the site, and once it's been hidden. */
@@ -1175,4 +1181,100 @@ export interface WarnablePerson {
   imageUrl: string | null;
   /** What it can be about: departments by id, or null for the community. */
   about: (string | null)[];
+}
+
+export interface DepartmentMark {
+  id: string;
+  name: string;
+  shortName: string | null;
+  color: string;
+  iconUrl: string | null;
+}
+
+/** A week of someone's duty hours, against what their ranks ask for. */
+export interface DutyWeek {
+  /** First and last day, in the community's time zone. */
+  startsOn: string;
+  endsOn: string;
+  isCurrent: boolean;
+  minutes: number;
+  /** One for each ladder that asks for hours. Without a department, any duty counts. */
+  requirements: { department: DepartmentMark | null; minutes: number; neededMinutes: number }[];
+  leaveDays: number;
+  /** A requirement isn't met, or not yet in the current week. */
+  behind: boolean;
+}
+
+export interface LeaveRequest {
+  id: string;
+  startsOn: string;
+  endsOn: string;
+  reason: string;
+  status: LeaveStatus;
+  answer: string | null;
+  createdAt: string;
+}
+
+/** Someone's own hours and leave, latest first. */
+export interface MyActivity {
+  today: string;
+  weeks: DutyWeek[];
+  leave: LeaveRequest[];
+  onLeaveUntil: string | null;
+}
+
+/** Someone's hours and leave, for staff. */
+export interface MemberActivity extends MyActivity {
+  /** Whether the caller may answer their requests and put them on leave. */
+  canManage: boolean;
+  /** Where the caller may correct their hours. Null for someone without a department. */
+  correctIn: (DepartmentMark | null)[];
+}
+
+export interface PersonSummary {
+  id: string;
+  slug: string;
+  name: string;
+  imageUrl: string | null;
+}
+
+export interface HoursWeek {
+  startsOn: string;
+  endsOn: string;
+  isCurrent: boolean;
+  members: {
+    member: PersonSummary;
+    departments: (DepartmentMark & { callsign: string | null; rank: { name: string } | null })[];
+    week: DutyWeek;
+    onLeaveUntil: string | null;
+    canManage: boolean;
+  }[];
+}
+
+/** What a week's hours are made of. */
+export interface HoursBreakdown {
+  /** Split at midnight. `to` is null while they're still on duty. */
+  sessions: { day: string; department: DepartmentMark | null; from: string; to: string | null; minutes: number }[];
+  corrections: {
+    id: string;
+    day: string;
+    department: DepartmentMark | null;
+    minutes: number;
+    reason: string;
+    by: string | null;
+  }[];
+}
+
+export interface StaffLeaveRequest extends LeaveRequest {
+  member: PersonSummary;
+  decidedBy: string | null;
+  canManage: boolean;
+}
+
+export interface StaffLeave {
+  today: string;
+  waiting: StaffLeaveRequest[];
+  /** On leave now, or soon. */
+  current: StaffLeaveRequest[];
+  past: StaffLeaveRequest[];
 }

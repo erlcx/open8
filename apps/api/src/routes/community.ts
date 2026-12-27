@@ -53,6 +53,7 @@ interface CommunityBody {
   accessMode?: unknown;
   cadEnabled?: unknown;
   radioEnabled?: unknown;
+  weekStartsOn?: unknown;
   warningPointLimit?: unknown;
   settings?: unknown;
   cadAccessSettings?: unknown;
@@ -488,6 +489,7 @@ function parseUpdateCommunityBody(body: unknown) {
   assignOptional(values, changedFields, "accessMode", optionalAccessMode(value.accessMode));
   assignOptional(values, changedFields, "cadEnabled", optionalBoolean(value.cadEnabled, "cadEnabled"));
   assignOptional(values, changedFields, "radioEnabled", optionalBoolean(value.radioEnabled, "radioEnabled"));
+  assignOptional(values, changedFields, "weekStartsOn", optionalWeekday(value.weekStartsOn));
   assignOptional(values, changedFields, "warningPointLimit", optionalPointLimit(value.warningPointLimit));
 
   const settings = optionalRecord(value.settings, "settings");
@@ -750,6 +752,15 @@ function optionalPointLimit(value: unknown) {
   if (value === undefined || value === null) return value;
   if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > 1000) {
     throw validationError("The point limit must be a whole number from 1 to 1000");
+  }
+  return value as number;
+}
+
+/** 0 is Sunday. */
+function optionalWeekday(value: unknown) {
+  if (value === undefined) return undefined;
+  if (!Number.isInteger(value) || (value as number) < 0 || (value as number) > 6) {
+    throw validationError("weekStartsOn must be a day from 0 (Sunday) to 6 (Saturday)");
   }
   return value as number;
 }

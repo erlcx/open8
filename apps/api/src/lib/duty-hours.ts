@@ -70,6 +70,26 @@ export function minutesOnDuty(sessions: DutyRecord["sessions"], from: number, to
   return Math.floor(total / MINUTE);
 }
 
+/** Sessions as they fall on each day of a week, cut at midnight. */
+export function sessionsByDay(sessions: DutyRecord["sessions"], week: Week, now: Date) {
+  return week.days.flatMap(({ day, from, to }) =>
+    sessions
+      .filter((session) => session.from.getTime() < to && (session.to ?? now).getTime() > from)
+      .sort((a, b) => a.from.getTime() - b.from.getTime())
+      .map((session) => {
+        // Still running, unless the day it's cut at is over.
+        const open = session.to === null && now.getTime() < to;
+        return {
+          day,
+          departmentId: session.departmentId,
+          from: new Date(Math.max(session.from.getTime(), from)),
+          to: open ? null : new Date(Math.min((session.to ?? now).getTime(), to)),
+          minutes: minutesOnDuty([session], from, to, now.getTime())
+        };
+      })
+  );
+}
+
 /**
  * What a member did in a week, and what was asked. Each day asks for a seventh of the week,
  * unless they were on leave or hadn't joined, or got the rank only later. So a promotion
@@ -148,71 +168,70 @@ export async function loadDutyRecords(
   const to = new Date(Math.max(...weeks.map(({ days }) => days[6].to)));
 
   const { cadUnits, dutyAdjustments, leaveRequests, memberRankAssignments, ranks } = schema;
-  const [sessions, adjustments, held, leave] = await Promise.all([
-    tx
-      .select({
-        membershipId: cadUnits.membershipId,
-        departmentId: cadUnits.departmentId,
-        from: cadUnits.onDutyAt,
-        to: cadUnits.offDutyAt
-      })
-      .from(cadUnits)
-      .where(
-        and(
-          inArray(cadUnits.membershipId, ids),
-          lt(cadUnits.onDutyAt, to),
-          or(isNull(cadUnits.offDutyAt), gt(cadUnits.offDutyAt, from))
-        )
-      ),
-    tx
-      .select({
-        membershipId: dutyAdjustments.membershipId,
-        departmentId: dutyAdjustments.departmentId,
-        day: dutyAdjustments.day,
-        minutes: dutyAdjustments.minutes
-      })
-      .from(dutyAdjustments)
-      .where(
-        and(
-          inArray(dutyAdjustments.membershipId, ids),
-          gte(dutyAdjustments.day, firstDay),
-          lte(dutyAdjustments.day, lastDay)
-        )
-      ),
-    tx
-      .select({
-        membershipId: memberRankAssignments.membershipId,
-        departmentId: ranks.departmentId,
-        weeklyMinutes: ranks.weeklyMinutes,
-        from: memberRankAssignments.assignedAt,
-        to: memberRankAssignments.removedAt
-      })
-      .from(memberRankAssignments)
-      .innerJoin(ranks, eq(memberRankAssignments.rankId, ranks.id))
-      .where(
-        and(
-          inArray(memberRankAssignments.membershipId, ids),
-          isNotNull(ranks.weeklyMinutes),
-          lt(memberRankAssignments.assignedAt, to),
-          or(isNull(memberRankAssignments.removedAt), gt(memberRankAssignments.removedAt, from))
-        )
-      ),
-    tx
-      .select({
-        membershipId: leaveRequests.membershipId,
-        startsOn: leaveRequests.startsOn,
-        endsOn: leaveRequests.endsOn
-      })
-      .from(leaveRequests)
-      .where(
-        and(
-          inArray(leaveRequests.membershipId, ids),
-          eq(leaveRequests.status, "approved"),
-          lte(leaveRequests.startsOn, lastDay),
-          gte(leaveRequests.endsOn, firstDay)
-        )
+  // One after the other: a transaction has a single connection.
+  const sessions = await tx
+    .select({
+      membershipId: cadUnits.membershipId,
+      departmentId: cadUnits.departmentId,
+      from: cadUnits.onDutyAt,
+      to: cadUnits.offDutyAt
+    })
+    .from(cadUnits)
+    .where(
+      and(
+        inArray(cadUnits.membershipId, ids),
+        lt(cadUnits.onDutyAt, to),
+        or(isNull(cadUnits.offDutyAt), gt(cadUnits.offDutyAt, from))
       )
-  ]);
+    );
+  const adjustments = await tx
+    .select({
+      membershipId: dutyAdjustments.membershipId,
+      departmentId: dutyAdjustments.departmentId,
+      day: dutyAdjustments.day,
+      minutes: dutyAdjustments.minutes
+    })
+    .from(dutyAdjustments)
+    .where(
+      and(
+        inArray(dutyAdjustments.membershipId, ids),
+        gte(dutyAdjustments.day, firstDay),
+        lte(dutyAdjustments.day, lastDay)
+      )
+    );
+  const held = await tx
+    .select({
+      membershipId: memberRankAssignments.membershipId,
+      departmentId: ranks.departmentId,
+      weeklyMinutes: ranks.weeklyMinutes,
+      from: memberRankAssignments.assignedAt,
+      to: memberRankAssignments.removedAt
+    })
+    .from(memberRankAssignments)
+    .innerJoin(ranks, eq(memberRankAssignments.rankId, ranks.id))
+    .where(
+      and(
+        inArray(memberRankAssignments.membershipId, ids),
+        isNotNull(ranks.weeklyMinutes),
+        lt(memberRankAssignments.assignedAt, to),
+        or(isNull(memberRankAssignments.removedAt), gt(memberRankAssignments.removedAt, from))
+      )
+    );
+  const leave = await tx
+    .select({
+      membershipId: leaveRequests.membershipId,
+      startsOn: leaveRequests.startsOn,
+      endsOn: leaveRequests.endsOn
+    })
+    .from(leaveRequests)
+    .where(
+      and(
+        inArray(leaveRequests.membershipId, ids),
+        eq(leaveRequests.status, "approved"),
+        lte(leaveRequests.startsOn, lastDay),
+        gte(leaveRequests.endsOn, firstDay)
+      )
+    );
 
   for (const { membershipId, ...entry } of sessions) records.get(membershipId)!.sessions.push(entry);
   for (const { membershipId, ...entry } of adjustments) records.get(membershipId)!.adjustments.push(entry);

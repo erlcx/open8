@@ -45,7 +45,7 @@ function assertSystemRankKept(
     throw blocked("The Owner rank can't be changed.");
   }
   if (!current.systemKey) return;
-  const fixed = ["name", "departmentId", "position", "isAdmin"] as const;
+  const fixed = ["name", "departmentId", "position", "isAdmin", "weeklyMinutes"] as const;
   if (fixed.some((field) => next[field] !== undefined && next[field] !== current[field])) {
     throw blocked("Only the Everyone rank's permissions and icon can be changed.");
   }
@@ -117,6 +117,7 @@ interface RankBody {
   iconUrl?: unknown;
   permissions?: unknown;
   isAdmin?: unknown;
+  weeklyMinutes?: unknown;
   reason?: unknown;
 }
 
@@ -142,6 +143,12 @@ function parseRankIsAdmin(value: unknown): boolean | undefined {
     throw validationError("isAdmin must be a boolean");
   }
   return value;
+}
+
+/** On-duty minutes a rank asks for each week, or null for none. */
+function parseWeeklyMinutes(value: unknown) {
+  if (value === null) return null;
+  return optionalInteger(value, "weeklyMinutes", 1, 7 * 24 * 60);
 }
 
 interface ReorderBody {
@@ -237,7 +244,8 @@ export async function registerRankRoutes(app: FastifyInstance) {
             position,
             iconUrl: input.iconUrl ?? null,
             permissions: input.permissions,
-            isAdmin: input.isAdmin
+            isAdmin: input.isAdmin,
+            weeklyMinutes: input.weeklyMinutes ?? null
           })
           .returning();
 
@@ -982,6 +990,7 @@ function parseCreateRankBody(body: unknown) {
     iconUrl: optionalUploadedImage(value.iconUrl, "iconUrl"),
     permissions: parseRankPermissions(value.permissions) ?? [],
     isAdmin: parseRankIsAdmin(value.isAdmin) ?? false,
+    weeklyMinutes: parseWeeklyMinutes(value.weeklyMinutes),
     reason: optionalString(value.reason, "reason", 500)
   };
 }
@@ -995,6 +1004,8 @@ function parseUpdateRankBody(body: unknown) {
   assignOptional(values, changedFields, "departmentId", optionalNullableString(value.departmentId, "departmentId", 36));
   assignOptional(values, changedFields, "position", optionalInteger(value.position, "position", 0, 10000));
   assignOptional(values, changedFields, "iconUrl", optionalUploadedImage(value.iconUrl, "iconUrl"));
+
+  assignOptional(values, changedFields, "weeklyMinutes", parseWeeklyMinutes(value.weeklyMinutes));
 
   const permissions = parseRankPermissions(value.permissions);
   if (permissions !== undefined) {

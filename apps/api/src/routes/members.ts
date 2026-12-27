@@ -13,6 +13,8 @@ import {
 import { accessChanged } from "../lib/access-changed";
 import { loadAuthority, lockMembership } from "../lib/authority";
 import { endMemberDuty } from "../lib/cad-duty";
+import { dayAt } from "../lib/days";
+import { loadLeaveUntil } from "../lib/duty-hours";
 import { notifyMemberEvent } from "../lib/discord-notify";
 import { uniqueSlug } from "../lib/slug";
 import { requireRequestContext } from "../lib/context";
@@ -85,7 +87,10 @@ export async function registerMemberRoutes(app: FastifyInstance) {
         .orderBy(desc(schema.communityMemberships.createdAt));
 
       const membershipIds = rows.map((row) => row.membership.id);
-      const departments = await getMemberDepartments(membershipIds);
+      const [departments, leave] = await Promise.all([
+        getMemberDepartments(membershipIds),
+        loadLeaveUntil(db, membershipIds, dayAt(new Date(), access.community.timezone))
+      ]);
 
       return {
         members: rows.map((row) => ({
@@ -93,7 +98,8 @@ export async function registerMemberRoutes(app: FastifyInstance) {
             access,
             serializeMemberSummary(row.membership, row.account, row.imageUrl)
           ),
-          departments: departments.get(row.membership.id) ?? []
+          departments: departments.get(row.membership.id) ?? [],
+          onLeaveUntil: leave.get(row.membership.id) ?? null
         }))
       };
     }
@@ -110,7 +116,11 @@ export async function registerMemberRoutes(app: FastifyInstance) {
       }
 
       const member = await getMemberDetail(request.params.membershipId);
-      return { member: withoutOwnNotes(access, member) };
+      const today = dayAt(new Date(), access.community.timezone);
+      const leave = await loadLeaveUntil(db, [member.id], today);
+      return {
+        member: { ...withoutOwnNotes(access, member), onLeaveUntil: leave.get(member.id) ?? null }
+      };
     }
   );
 

@@ -15,6 +15,8 @@ import { getCommunityAccess, memberIdentity } from "../lib/access";
 import { accessChanged } from "../lib/access-changed";
 import { loadAuthority, lockMembership } from "../lib/authority";
 import { optionalUploadedImage } from "../lib/uploaded-image";
+import { dayAt } from "../lib/days";
+import { loadLeaveUntil } from "../lib/duty-hours";
 import { endDepartmentDuty } from "../lib/cad-duty";
 import { uniqueSlug } from "../lib/slug";
 import { requireRequestContext } from "../lib/context";
@@ -171,7 +173,10 @@ export async function registerDepartmentRoutes(app: FastifyInstance) {
       }
 
       return {
-        department: sanitizeDepartmentDetail(await getDepartmentDetail(department), access.subject)
+        department: sanitizeDepartmentDetail(
+          await getDepartmentDetail(department, dayAt(new Date(), access.community.timezone)),
+          access.subject
+        )
       };
     }
   );
@@ -518,7 +523,10 @@ async function removeDepartmentMember(request: FastifyRequest<{ Params: Departme
 }
 
 
-async function getDepartmentDetail(department: typeof schema.departments.$inferSelect) {
+async function getDepartmentDetail(
+  department: typeof schema.departments.$inferSelect,
+  today: string
+) {
   const [members, ranks, memberRanks] = await Promise.all([
     db
       .select({
@@ -572,11 +580,17 @@ async function getDepartmentDetail(department: typeof schema.departments.$inferS
   ]);
 
   const rankByMembership = new Map(memberRanks.map((row) => [row.membershipId, row.rank]));
+  const leave = await loadLeaveUntil(
+    db,
+    members.map(({ membership }) => membership.id),
+    today
+  );
   const membersWithRank = members.map((member) => ({
     assignment: member.assignment,
     membership: memberIdentity(member.membership),
     account: { ...member.account, imageUrl: member.imageUrl },
-    rank: rankByMembership.get(member.membership.id) ?? null
+    rank: rankByMembership.get(member.membership.id) ?? null,
+    onLeaveUntil: leave.get(member.membership.id) ?? null
   }));
 
   return { ...department, members: membersWithRank, ranks };
