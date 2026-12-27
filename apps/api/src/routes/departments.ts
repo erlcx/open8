@@ -551,7 +551,12 @@ async function getDepartmentDetail(department: typeof schema.departments.$inferS
     db
       .select({
         membershipId: schema.memberRankAssignments.membershipId,
-        rank: { id: schema.ranks.id, name: schema.ranks.name, position: schema.ranks.position }
+        rank: {
+          id: schema.ranks.id,
+          name: schema.ranks.name,
+          position: schema.ranks.position,
+          iconUrl: schema.ranks.iconUrl
+        }
       })
       .from(schema.memberRankAssignments)
       .innerJoin(schema.ranks, eq(schema.memberRankAssignments.rankId, schema.ranks.id))

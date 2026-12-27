@@ -749,12 +749,14 @@ async function getRankDetail(rankId: string) {
         id: schema.platformAccounts.id,
         displayName: schema.platformAccounts.displayName,
         robloxUserId: schema.platformAccounts.robloxUserId,
-        robloxUsername: schema.platformAccounts.robloxUsername
+        robloxUsername: schema.platformAccounts.robloxUsername,
+        imageUrl: schema.user.image
       }
     })
     .from(schema.memberRankAssignments)
     .innerJoin(schema.communityMemberships, eq(schema.memberRankAssignments.membershipId, schema.communityMemberships.id))
     .innerJoin(schema.platformAccounts, eq(schema.communityMemberships.accountId, schema.platformAccounts.id))
+    .leftJoin(schema.user, eq(schema.platformAccounts.userId, schema.user.id))
     .where(
       and(
         eq(schema.memberRankAssignments.rankId, rank.id),

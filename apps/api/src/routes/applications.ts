@@ -104,7 +104,15 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
         )
         .orderBy(desc(schema.applicationForms.createdAt));
 
-      return { forms };
+      const departments = await departmentIdentityMap();
+      return {
+        forms: forms.map((form) => ({
+          ...form,
+          targetDepartment: form.targetDepartmentId
+            ? departments.get(form.targetDepartmentId) ?? null
+            : null
+        }))
+      };
     }
   );
 
@@ -356,12 +364,14 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
         .select({
           response: schema.applicationResponses,
           form: { id: schema.applicationForms.id, title: schema.applicationForms.title, kind: schema.applicationForms.kind },
+          targetDepartment: departmentIdentity,
           account: schema.platformAccounts,
           imageUrl: schema.user.image
         })
         .from(schema.applicationResponses)
         .innerJoin(schema.applicationForms, eq(schema.applicationResponses.formId, schema.applicationForms.id))
         .innerJoin(schema.platformAccounts, eq(schema.applicationResponses.applicantAccountId, schema.platformAccounts.id))
+        .leftJoin(schema.departments, eq(schema.applicationForms.targetDepartmentId, schema.departments.id))
         .leftJoin(schema.user, eq(schema.platformAccounts.userId, schema.user.id))
         .where(
           and(
@@ -381,7 +391,7 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
       return {
         responses: rows.map((row) => ({
           ...row.response,
-          form: row.form,
+          form: { ...row.form, targetDepartment: row.targetDepartment },
           applicant: serializeAccount(row.account, row.imageUrl)
         }))
       };
@@ -522,7 +532,7 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
         return isEligibleToApply(form, membership?.status ?? null, memberDepartmentIds, community.accessMode);
       });
 
-      const departmentNames = await departmentNameMap();
+      const departments = await departmentIdentityMap();
 
       return {
         community: { name: community.name, accessMode: community.accessMode },
@@ -533,7 +543,7 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
           title: form.title,
           description: form.description,
           targetDepartment: form.targetDepartmentId
-            ? departmentNames.get(form.targetDepartmentId) ?? null
+            ? departments.get(form.targetDepartmentId) ?? null
             : null
         }))
       };
@@ -1239,12 +1249,20 @@ async function inFlightFormIdsForAccount(accountId: string) {
   return new Set(rows.filter((row) => inFlightStatuses.includes(row.status)).map((row) => row.formId));
 }
 
-async function departmentNameMap() {
+/** What a department is recognised by, for forms that recruit into one. */
+const departmentIdentity = {
+  name: schema.departments.name,
+  shortName: schema.departments.shortName,
+  color: schema.departments.color,
+  iconUrl: schema.departments.iconUrl
+};
+
+async function departmentIdentityMap() {
   const rows = await db
-    .select({ id: schema.departments.id, name: schema.departments.name })
+    .select({ id: schema.departments.id, ...departmentIdentity })
     .from(schema.departments)
     .where(isNull(schema.departments.archivedAt));
-  return new Map(rows.map((row) => [row.id, row.name] as const));
+  return new Map(rows.map(({ id, ...department }) => [id, department]));
 }
 
 async function assignDepartment(tx: Tx, actorAccountId: string, departmentId: string, membershipId: string) {

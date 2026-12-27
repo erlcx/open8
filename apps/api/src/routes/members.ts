@@ -1,5 +1,5 @@
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from "fastify";
-import { and, desc, eq, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { db, schema } from "@open8/db";
 import { hasCommunityPermission, isCommunityOwner } from "@open8/permissions";
 import type { AuditActionType, MemberStatus } from "@open8/types";
@@ -93,7 +93,7 @@ export async function registerMemberRoutes(app: FastifyInstance) {
         .orderBy(desc(schema.communityMemberships.createdAt));
 
       const membershipIds = rows.map((row) => row.membership.id);
-      const departments = await getMemberDepartmentChips(membershipIds);
+      const departments = await getMemberDepartments(membershipIds);
 
       return {
         members: rows.map((row) => ({
@@ -636,47 +636,65 @@ async function recordMemberAction(
   });
 }
 
-/** Batched department names per membership, for the members list chips. */
-async function getMemberDepartmentChips(membershipIds: string[]) {
-  const departments = new Map<
-    string,
-    { id: string; name: string; shortName: string | null; iconUrl: string | null; color: string }[]
-  >();
-
-  if (membershipIds.length === 0) {
-    return departments;
-  }
-
-  const departmentRows = await db
-    .select({
-      membershipId: schema.memberDepartmentAssignments.membershipId,
-      id: schema.departments.id,
-      name: schema.departments.name,
-      shortName: schema.departments.shortName,
-      color: schema.departments.color,
-      iconUrl: schema.departments.iconUrl
-    })
-    .from(schema.memberDepartmentAssignments)
-    .innerJoin(
-      schema.departments,
-      eq(schema.memberDepartmentAssignments.departmentId, schema.departments.id)
-    )
-    .where(
-      and(
-        inArray(schema.memberDepartmentAssignments.membershipId, membershipIds),
-        isNull(schema.memberDepartmentAssignments.removedAt),
-        isNull(schema.departments.archivedAt)
+/** Where each member serves: their departments, with their callsign and highest rank there. */
+async function getMemberDepartments(membershipIds: string[]) {
+  const [assignments, ranks] = await Promise.all([
+    db
+      .select({
+        membershipId: schema.memberDepartmentAssignments.membershipId,
+        callsign: schema.memberDepartmentAssignments.callsign,
+        id: schema.departments.id,
+        name: schema.departments.name,
+        shortName: schema.departments.shortName,
+        color: schema.departments.color,
+        iconUrl: schema.departments.iconUrl
+      })
+      .from(schema.memberDepartmentAssignments)
+      .innerJoin(
+        schema.departments,
+        eq(schema.memberDepartmentAssignments.departmentId, schema.departments.id)
       )
-    );
+      .where(
+        and(
+          inArray(schema.memberDepartmentAssignments.membershipId, membershipIds),
+          isNull(schema.memberDepartmentAssignments.removedAt),
+          isNull(schema.departments.archivedAt)
+        )
+      )
+      .orderBy(asc(schema.departments.name)),
+    db
+      .select({
+        membershipId: schema.memberRankAssignments.membershipId,
+        departmentId: schema.ranks.departmentId,
+        name: schema.ranks.name,
+        iconUrl: schema.ranks.iconUrl
+      })
+      .from(schema.memberRankAssignments)
+      .innerJoin(schema.ranks, eq(schema.memberRankAssignments.rankId, schema.ranks.id))
+      .where(
+        and(
+          inArray(schema.memberRankAssignments.membershipId, membershipIds),
+          isNull(schema.memberRankAssignments.removedAt),
+          isNull(schema.ranks.archivedAt)
+        )
+      )
+      .orderBy(asc(schema.ranks.position))
+  ]);
 
-  for (const row of departmentRows) {
-    const list = departments.get(row.membershipId) ?? [];
-    const { membershipId, ...department } = row;
-    list.push(department);
-    departments.set(membershipId, list);
+  const highestRank = new Map<string, { name: string; iconUrl: string | null }>();
+  for (const { membershipId, departmentId, ...rank } of ranks) {
+    const key = `${membershipId}:${departmentId}`;
+    if (!highestRank.has(key)) highestRank.set(key, rank);
   }
 
-  return departments;
+  type Assignment = Omit<(typeof assignments)[number], "membershipId">;
+  const byMember = new Map<string, (Assignment & { rank: { name: string; iconUrl: string | null } | null })[]>();
+  for (const { membershipId, ...assignment } of assignments) {
+    const list = byMember.get(membershipId) ?? [];
+    list.push({ ...assignment, rank: highestRank.get(`${membershipId}:${assignment.id}`) ?? null });
+    byMember.set(membershipId, list);
+  }
+  return byMember;
 }
 
 function serializeMemberSummary(

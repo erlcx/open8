@@ -132,8 +132,7 @@ export const COMMUNITY_TEMPLATES: CommunityTemplate[] = [
   {
     key: "full-first-response",
     name: "Full first response",
-    description:
-      "Everything a police + fire/EMS roleplay community needs to start right away.",
+    description: "A police department and a fire and EMS department.",
     communityRanks: [
       { name: "Administrator", isAdmin: true, iconAssetId: "rank-star" },
       {
@@ -150,8 +149,7 @@ export const COMMUNITY_TEMPLATES: CommunityTemplate[] = [
   {
     key: "law-enforcement",
     name: "Law enforcement only",
-    description:
-      "A single police department and civilian records for a LEO-focused server.",
+    description: "One police department.",
     departments: [POLICE_DEPARTMENT],
     recordFieldTemplateKeys: ALL_RECORD_FIELDS,
     datasetTemplateKeys: ALL_DATASETS,
@@ -172,6 +170,7 @@ export function communityTemplateSummaries() {
     departments: template.departments.map((department) => ({
       name: department.name,
       shortName: department.shortName,
+      color: department.color,
       rankCount: department.ranks.length
     })),
     communityRankCount: template.communityRanks?.length ?? 0,
