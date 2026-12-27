@@ -47,13 +47,25 @@ async function check(key: StatusCheck["key"]) {
 }
 
 it("reports working services, and the setting account linking still needs", async () => {
-  for (const key of ["database", "sign_in", "images", "radio"] as const) {
-    expect(await check(key)).toEqual({ key, status: "ok", missing: [], message: null });
+  for (const key of ["sign_in", "images", "radio"] as const) {
+    expect(await check(key)).toMatchObject({ key, status: "ok", missing: [], message: null });
   }
   expect(await check("discord")).toMatchObject({
     status: "not_set_up",
     missing: ["DISCORD_CLIENT_SECRET"]
   });
+});
+
+it("gives the addresses the providers have to know", async () => {
+  expect((await check("sign_in"))?.addresses).toEqual(["http://localhost:4001/callback"]);
+  expect((await check("discord"))?.addresses).toEqual([
+    "http://localhost:4001/link/discord/callback",
+    "http://localhost:4000/v1/discord/installed"
+  ]);
+  const { routes } = api;
+  expect(routes.some(({ url }) => url === "/v1/discord/installed")).toBe(true);
+  expect((await check("radio"))?.addresses).toEqual(["http://localhost:4000/v1/radio/webhook"]);
+  expect(routes.some(({ url }) => url === "/v1/radio/webhook")).toBe(true);
 });
 
 it("passes on what a service says is wrong", async () => {
@@ -97,6 +109,44 @@ it("follows the game server connection", async () => {
 
   await db.update(schema.gameConnections).set({ status: "error", lastError: "Key rejected" });
   expect(await check("game_server")).toMatchObject({ status: "error", message: "Key rejected" });
+});
+
+it("follows the Discord servers once the bot works", async () => {
+  answers["/bot/internal/status"] = healthy;
+  api.authReport.linkMissing = [];
+  expect(await check("discord")).toMatchObject({
+    status: "not_set_up",
+    missing: [],
+    message: expect.stringContaining("isn't in a Discord server")
+  });
+
+  const { db, schema } = await import("@open8/db");
+  await db.insert(schema.discordConnections).values({ guildId: "1", guildName: "Test Guild" });
+  expect(await check("discord")).toMatchObject({ status: "ok" });
+
+  await db.update(schema.discordConnections).set({ status: "error" });
+  expect(await check("discord")).toMatchObject({
+    status: "error",
+    message: expect.stringContaining("Test Guild")
+  });
+});
+
+it("shows people who manage one connection only that one", async () => {
+  await api.must("owner", "PATCH", "/v1/community", { accessMode: "public" });
+  const seen = async (name: string, permission: string) => {
+    await api.signUp(name);
+    const { member } = await api.must(name, "POST", "/v1/join");
+    const { rank } = await api.must("owner", "POST", "/v1/ranks", {
+      name,
+      permissions: [permission]
+    });
+    await api.must("owner", "POST", `/v1/ranks/${rank.id}/members/${member.id}`);
+    const { status, body } = await api.call(name, "GET", "/v1/status");
+    return status === 200 ? body.checks.map(({ key }: StatusCheck) => key) : status;
+  };
+  expect(await seen("discord-helper", "cms.discord.manage")).toEqual(["discord"]);
+  expect(await seen("server-helper", "cms.integrations.manage")).toEqual(["game_server"]);
+  expect(await seen("image-helper", "cms.media.manage")).toBe(403);
 });
 
 it("leaves out products that are turned off", async () => {

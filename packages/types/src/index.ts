@@ -684,8 +684,9 @@ export interface DepartmentTemplate {
   shortName: string;
   callsignFormat: string;
   color: string;
-  /** Rank names, highest first. */
-  ranks: string[];
+  iconUrl: string | null;
+  /** Highest first. */
+  ranks: { name: string; iconUrl: string | null }[];
 }
 
 /** Which first steps a new site has taken. Products that are off have no steps. */
@@ -718,6 +719,8 @@ export interface HomeSummary {
     discordUsername: string | null;
     hasCharacter: boolean;
   };
+  /** Whether linking a Discord account does anything here. */
+  discordConnected: boolean;
   /** Applications waiting for a decision the caller could make. */
   applicationsWaiting: number;
   /** Null for people who don't run the site, and once it's been hidden. */
@@ -739,12 +742,14 @@ export interface ServiceReport {
   problem: string | null;
 }
 
-/** One row of the CMS status page. */
+/** One row of the CMS connections page. */
 export interface StatusCheck {
-  key: "database" | "sign_in" | "images" | "discord" | "game_server" | "radio";
+  key: "sign_in" | "discord" | "game_server" | "radio" | "images";
   status: "ok" | "off" | "not_set_up" | "error" | "unreachable";
   missing: string[];
   message: string | null;
+  /** This site's addresses that the provider has to be told about. */
+  addresses: string[];
 }
 
 export interface CommunityMembership {

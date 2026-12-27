@@ -1,4 +1,5 @@
-import { db, pool, schema } from "@open8/db";
+import { db, schema } from "@open8/db";
+import { publicUrl } from "@open8/service-config";
 import type { ServiceReport, StatusCheck } from "@open8/types";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 
@@ -6,7 +7,8 @@ import { env, livekitConfigured } from "./env";
 import { getRoomService } from "./livekit";
 
 type Community = typeof schema.community.$inferSelect;
-type Result = Omit<StatusCheck, "key">;
+type Key = StatusCheck["key"];
+type Result = Omit<StatusCheck, "key" | "addresses">;
 
 const TIMEOUT_MS = 6_000;
 
@@ -44,9 +46,9 @@ async function ask<Report extends ServiceReport>(
 const askAuth = () =>
   ask<ServiceReport & { linkMissing: string[] }>(`${env.authServiceUrl}/internal/status`);
 
-async function checkDatabase(): Promise<Result> {
-  await pool.query("select 1");
-  return ok;
+async function checkSignIn(auth: ReturnType<typeof askAuth>): Promise<Result> {
+  const answer = await auth;
+  return "result" in answer ? answer.result : resultOf(answer.report);
 }
 
 async function checkImages(): Promise<Result> {
@@ -62,7 +64,19 @@ async function checkDiscord(auth: ReturnType<typeof askAuth>): Promise<Result> {
   const signIn = await auth;
   const linkMissing = "report" in signIn ? signIn.report.linkMissing : [];
   const missing = [...new Set([...answer.report.missing, ...linkMissing])];
-  return resultOf({ missing, problem: answer.report.problem });
+  const service = resultOf({ missing, problem: answer.report.problem });
+  if (service.status !== "ok") return service;
+
+  const servers = await db.query.discordConnections.findMany({
+    where: isNull(schema.discordConnections.archivedAt)
+  });
+  if (servers.length === 0) {
+    return { status: "not_set_up", missing: [], message: "The bot isn't in a Discord server yet." };
+  }
+  const broken = servers.find((server) => server.status === "error");
+  return broken
+    ? failed(`Roles don't sync in ${broken.guildName ?? "one of your Discord servers"}.`)
+    : ok;
 }
 
 async function checkGameServer(community: Community): Promise<Result> {
@@ -87,10 +101,18 @@ async function checkGameServer(community: Community): Promise<Result> {
     : ok;
 }
 
+/** The voice server is part of the Docker setup. Anywhere else it takes all four. */
+const VOICE_SETTINGS = [
+  "LIVEKIT_HOST_URL",
+  "LIVEKIT_WS_URL",
+  "LIVEKIT_API_KEY",
+  "LIVEKIT_API_SECRET"
+];
+
 async function checkRadio(community: Community): Promise<Result> {
   if (!community.radioEnabled) return off;
   if (!livekitConfigured) {
-    return resultOf({ missing: ["LIVEKIT_HOST_URL"], problem: null });
+    return resultOf({ missing: VOICE_SETTINGS.filter((name) => !process.env[name]), problem: null });
   }
 
   let timer: NodeJS.Timeout | undefined;
@@ -112,19 +134,23 @@ async function checkRadio(community: Community): Promise<Result> {
   }
 }
 
-/** Every part of the suite, checked live. */
-export async function checkStatus(community: Community): Promise<StatusCheck[]> {
+const addresses: Partial<Record<Key, string[]>> = {
+  sign_in: [`${publicUrl("auth")}/callback`],
+  discord: [`${publicUrl("auth")}/link/discord/callback`, env.discordInstallRedirectUri],
+  radio: [`${publicUrl("api")}/v1/radio/webhook`]
+};
+
+/** What the site is connected to, checked live. Only the parts in `keys`. */
+export async function checkStatus(community: Community, keys: Key[]): Promise<StatusCheck[]> {
   const auth = askAuth();
-  const signIn = auth.then((answer) =>
-    "result" in answer ? answer.result : resultOf(answer.report)
+  const checks: Record<Key, () => Promise<Result>> = {
+    sign_in: () => checkSignIn(auth),
+    discord: () => checkDiscord(auth),
+    game_server: () => checkGameServer(community),
+    radio: () => checkRadio(community),
+    images: checkImages
+  };
+  return Promise.all(
+    keys.map(async (key) => ({ key, ...(await checks[key]()), addresses: addresses[key] ?? [] }))
   );
-  const checks: [StatusCheck["key"], Promise<Result>][] = [
-    ["database", checkDatabase()],
-    ["sign_in", signIn],
-    ["images", checkImages()],
-    ["discord", checkDiscord(auth)],
-    ["game_server", checkGameServer(community)],
-    ["radio", checkRadio(community)]
-  ];
-  return Promise.all(checks.map(async ([key, result]) => ({ key, ...(await result) })));
 }

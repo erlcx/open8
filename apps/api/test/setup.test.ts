@@ -82,9 +82,14 @@ it("limits each visitor on their own, not the proxy in front", async () => {
 });
 
 it("tells non-members when the community is invite-only", async () => {
+  await api.must("owner", "PATCH", "/v1/community", { discordInviteUrl: "https://discord.gg/test" });
   const { status, body } = await api.call("visitor", "GET", "/v1/community/public");
   expect(status).toBe(200);
-  expect(body.community).toMatchObject({ name: "Test County", accessMode: "private" });
+  expect(body.community).toMatchObject({
+    name: "Test County",
+    accessMode: "private",
+    discordInviteUrl: "https://discord.gg/test"
+  });
   expect(body.viewer.isMember).toBe(false);
   expect((await api.call("visitor", "POST", "/v1/join")).status).toBe(403);
 });

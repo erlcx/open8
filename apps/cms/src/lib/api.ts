@@ -155,7 +155,12 @@ export interface CommunityDetail {
 export type PublicCommunity =
   /** Nobody has set the site up yet. */
   | { community: null; canSetUp: boolean; robloxUserId: string | null }
-  | { community: CommunityProfile; viewer: PublicViewer };
+  | {
+      community: CommunityProfile;
+      /** Whether linking a Discord account does anything here. */
+      discordConnected: boolean;
+      viewer: PublicViewer;
+    };
 
 export interface CommunityProfile {
   name: string;
@@ -165,6 +170,7 @@ export interface CommunityProfile {
   bannerUrl: string | null;
   region: string | null;
   accessMode: CommunityAccessMode;
+  discordInviteUrl: string | null;
 }
 
 export interface PublicViewer {
@@ -982,6 +988,8 @@ export interface MyApplication {
   status: ApplicationResponseStatus;
   submittedAt: string;
   decidedAt: string | null;
+  /** What staff wrote to the applicant. */
+  message: string | null;
   form: { id: string; title: string; kind: ApplicationFormKind };
 }
 

@@ -1,4 +1,4 @@
-import { schema, type DbExecutor } from "@open8/db";
+import { db, schema, type DbExecutor } from "@open8/db";
 import type { PermissionKey } from "@open8/permissions";
 import { departmentColors, type DepartmentTemplate } from "@open8/types";
 
@@ -175,14 +175,22 @@ export const STARTER_TEMPLATE_KEYS = [
   "license-ccw"
 ];
 
-export function departmentTemplates(): DepartmentTemplate[] {
-  return DEPARTMENTS.map(({ key, name, shortName, callsignFormat, color, ranks }) => ({
+/** Finds the address of a built-in crest or insignia. */
+async function loadImages(tx: DbExecutor) {
+  const assets = await tx.select().from(schema.platformImageAssets);
+  return (id?: string) => assets.find((asset) => asset.id === id)?.url ?? null;
+}
+
+export async function departmentTemplates(): Promise<DepartmentTemplate[]> {
+  const image = await loadImages(db);
+  return DEPARTMENTS.map(({ key, name, shortName, callsignFormat, color, icon, ranks }) => ({
     key,
     name,
     shortName,
     callsignFormat,
     color,
-    ranks: ranks.map((rank) => rank.name)
+    iconUrl: image(icon),
+    ranks: ranks.map((rank) => ({ name: rank.name, iconUrl: image(rank.insignia) }))
   }));
 }
 
@@ -194,8 +202,7 @@ async function createStarterDepartments(
   tx: DbExecutor,
   chosen: { template: string; name: string; shortName: string }[]
 ) {
-  const assets = await tx.select().from(schema.platformImageAssets);
-  const image = (id?: string) => assets.find((asset) => asset.id === id)?.url ?? null;
+  const image = await loadImages(tx);
   const rankRow = (rank: StarterRank) => ({
     name: rank.name,
     iconUrl: image(rank.insignia),

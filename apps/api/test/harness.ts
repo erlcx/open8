@@ -9,12 +9,12 @@ type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
  * Stands in for apps/auth's `GET /session`: the cookie `as=<name>` signs the caller
  * in as that user. The API's own session handling runs unchanged.
  */
-async function startAuthStub(signedOut: Set<string>) {
+async function startAuthStub(signedOut: Set<string>, authReport: object) {
   const server = createServer((request, response) => {
     if (request.url === "/internal/status") {
-      response.writeHead(200, { "content-type": "application/json" }).end(
-        JSON.stringify({ missing: [], linkMissing: ["DISCORD_CLIENT_SECRET"], problem: null })
-      );
+      response
+        .writeHead(200, { "content-type": "application/json" })
+        .end(JSON.stringify(authReport));
       return;
     }
     const name = /(?:^|;\s*)as=([\w-]+)/.exec(request.headers.cookie ?? "")?.[1];
@@ -36,7 +36,9 @@ async function startAuthStub(signedOut: Set<string>) {
 /** Boot the API on an empty database. */
 export async function startApi() {
   const signedOut = new Set<string>();
-  const auth = await startAuthStub(signedOut);
+  /** What the auth service says about its settings; tests may change it. */
+  const authReport = { missing: [], linkMissing: ["DISCORD_CLIENT_SECRET"], problem: null };
+  const auth = await startAuthStub(signedOut, authReport);
   process.env.AUTH_SERVICE_URL = `http://127.0.0.1:${(auth.address() as AddressInfo).port}`;
 
   // Imported late: env.ts reads AUTH_SERVICE_URL when it loads.
@@ -115,7 +117,7 @@ export async function startApi() {
     auth.close();
   }
 
-  return { app, routes, signUp, signedOut, call, must, connect, stop };
+  return { app, routes, signUp, signedOut, authReport, call, must, connect, stop };
 }
 
 export type TestApi = Awaited<ReturnType<typeof startApi>>;

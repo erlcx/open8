@@ -34,6 +34,7 @@ import {
 } from "../lib/starter-content";
 import { findTemplate } from "../lib/templates";
 import { createStarterForm } from "./applications";
+import { isDiscordConnected } from "./home";
 import { applyTemplate } from "./templates";
 
 const communityAccessModes = new Set<CommunityAccessMode>(["private", "application", "public"]);
@@ -68,7 +69,7 @@ export async function registerCommunityRoutes(app: FastifyInstance) {
   /** The departments setup offers. There's no community to be a member of yet. */
   app.get("/v1/department-templates", async (request) => {
     await requireRequestContext(request);
-    return { departments: departmentTemplates() };
+    return { departments: await departmentTemplates() };
   });
 
   // First-time setup. The site holds one community, and only the Roblox account named
@@ -252,8 +253,11 @@ export async function registerCommunityRoutes(app: FastifyInstance) {
         logoUrl: community.logoUrl,
         bannerUrl: community.bannerUrl,
         region: community.region,
-        accessMode: community.accessMode
+        accessMode: community.accessMode,
+        // Where people who can't get in find staff to ask.
+        discordInviteUrl: community.discordInviteUrl
       },
+      discordConnected: await isDiscordConnected(),
       viewer: {
         isMember: membership?.status === "active",
         membershipStatus: membership?.status ?? null,

@@ -6,6 +6,7 @@ import type { HomeSummary, SetupChecklist } from "@open8/types";
 
 import { getCommunityAccess, type CommunityAccess } from "../lib/access";
 import { requireRequestContext } from "../lib/context";
+import { discordConfigured } from "../lib/env";
 import { countWaitingApplications } from "./applications";
 import { getMemberDepartments } from "./members";
 
@@ -16,7 +17,7 @@ export async function registerHomeRoutes(app: FastifyInstance) {
     const access = await getCommunityAccess(context);
     const { membership } = access;
 
-    const [departments, [staffRank], character, applicationsWaiting, checklist] = await Promise.all([
+    const [departments, [staffRank], character, discordConnected, applicationsWaiting, checklist] = await Promise.all([
       getMemberDepartments([membership.id]),
       db
         .select({ name: schema.ranks.name, iconUrl: schema.ranks.iconUrl })
@@ -38,6 +39,7 @@ export async function registerHomeRoutes(app: FastifyInstance) {
           isNull(schema.characters.archivedAt)
         )
       }),
+      isDiscordConnected(),
       countWaitingApplications(access),
       loadChecklist(access)
     ]);
@@ -53,10 +55,23 @@ export async function registerHomeRoutes(app: FastifyInstance) {
         discordUsername: context.account.discordUsername,
         hasCharacter: character !== undefined
       },
+      discordConnected,
       applicationsWaiting,
       checklist
     };
   });
+}
+
+/** Whether the bot is on the community's Discord, so that a linked account gets roles and messages. */
+export async function isDiscordConnected() {
+  if (!discordConfigured) return false;
+  const connection = await db.query.discordConnections.findFirst({
+    where: and(
+      isNull(schema.discordConnections.archivedAt),
+      ne(schema.discordConnections.status, "disconnected")
+    )
+  });
+  return Boolean(connection);
 }
 
 /** How far a new site is, from what's actually there. Null for people who don't run it. */
@@ -72,12 +87,7 @@ async function loadChecklist({ community, subject }: CommunityAccess): Promise<S
         ne(schema.communityMemberships.accountId, community.ownerAccountId)
       )
     }),
-    db.query.discordConnections.findFirst({
-      where: and(
-        isNull(schema.discordConnections.archivedAt),
-        ne(schema.discordConnections.status, "disconnected")
-      )
-    }),
+    isDiscordConnected(),
     db.query.gameConnections.findFirst({ where: eq(schema.gameConnections.status, "connected") }),
     db.query.cadUnits.findFirst(),
     db.query.radioConnectionMetadata.findFirst({
@@ -87,7 +97,7 @@ async function loadChecklist({ community, subject }: CommunityAccess): Promise<S
   return {
     departments: Boolean(department),
     members: Boolean(member),
-    discord: Boolean(discord),
+    discord,
     ...(community.cadEnabled ? { gameServer: Boolean(game), onDuty: Boolean(unit) } : {}),
     ...(community.radioEnabled ? { radio: Boolean(radio) } : {})
   };

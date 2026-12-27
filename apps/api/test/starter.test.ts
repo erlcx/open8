@@ -28,7 +28,13 @@ it("refuses departments and ranks it doesn't have, without leaving anything behi
 
 it("starts with the chosen departments, and the owner in theirs", async () => {
   const { body } = await api.call("owner", "GET", "/v1/department-templates");
-  expect(body.departments.map((department: { key: string }) => department.key)).toContain("fire");
+  expect(body.departments).toContainEqual(
+    expect.objectContaining({
+      key: "police",
+      callsignFormat: "1A-NN",
+      ranks: expect.arrayContaining([expect.objectContaining({ name: "Chief of Police" })])
+    })
+  );
 
   const { status } = await setUp({
     accessMode: "application",
