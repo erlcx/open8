@@ -1,5 +1,10 @@
 import { clsx, type ClassValue } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { extendTailwindMerge } from "tailwind-merge";
+
+/** Our own type styles, which would otherwise be dropped next to any text colour. */
+const twMerge = extendTailwindMerge({
+  extend: { classGroups: { "text-style": ["text-label", "text-callsign"] } }
+} as Parameters<typeof extendTailwindMerge>[0]);
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
