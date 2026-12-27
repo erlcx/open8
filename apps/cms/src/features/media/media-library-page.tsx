@@ -26,6 +26,7 @@ import {
   FieldControl,
   FieldLabel,
   Forbidden,
+  Grid,
   IconButton,
   Input,
   LoadingState,
@@ -104,17 +105,13 @@ export function MediaLibraryPage() {
 
   if (!viewer.canManageMedia) {
     return (
-      <Forbidden
-        description="You don't have permission to manage this community's images."
-      />
+      <Forbidden description="Your ranks don't let you manage the images." />
     );
   }
 
   const total = data?.total ?? 0;
   const pageSize = data?.pageSize ?? 60;
   const offset = (page - 1) * pageSize;
-  const from = total === 0 ? 0 : offset + 1;
-  const to = Math.min(total, offset + (data?.images.length ?? 0));
   const filtering = debounced !== "" || scope !== "all";
 
   async function confirmArchive() {
@@ -122,23 +119,23 @@ export function MediaLibraryPage() {
     try {
       await archive.mutateAsync(archiving.id);
       toast({
-        title: "Image archived",
+        title: "Image removed",
         variant: "success"
       });
       setArchiving(null);
     } catch (err) {
-      toast({ title: "Couldn't archive the image", description: errorMessage(err), variant: "destructive" });
+      toast({ title: "Couldn't remove the image", description: errorMessage(err), variant: "destructive" });
     }
   }
 
   return (
     <Stack gap="lg">
-      <PageHeader title="Media library" />
+      <PageHeader title="Images" count={data && !filtering ? total : undefined} />
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="uploads">Uploads</TabsTrigger>
-          <TabsTrigger value="defaults">Built-in images</TabsTrigger>
+          <TabsTrigger value="defaults">Built in</TabsTrigger>
         </TabsList>
 
         <TabsContent value="uploads">
@@ -160,11 +157,11 @@ export function MediaLibraryPage() {
                     setPage(1);
                   }}
                 >
-                  <SelectTrigger className="w-full sm:w-52" aria-label="Used for">
+                  <SelectTrigger className="w-full sm:w-52" aria-label="Show">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">Used for anything</SelectItem>
+                    <SelectItem value="all">All images</SelectItem>
                     {imageScopeCatalog.map((s) => (
                       <SelectItem key={s.key} value={s.key}>
                         {s.label}
@@ -181,7 +178,7 @@ export function MediaLibraryPage() {
               <LoadingState label="Loading images…" />
             ) : query.isError ? (
               <ErrorState
-                title="Couldn't load the media library"
+                title="Couldn't load the images"
                 description={errorMessage(query.error)}
                 onRetry={() => query.refetch()}
               />
@@ -194,7 +191,7 @@ export function MediaLibraryPage() {
               />
             ) : (
               <>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                <Grid minColumnWidth="10rem" gap="sm">
                   {data.images.map((image) => (
                     <UploadCard
                       key={image.id}
@@ -203,17 +200,19 @@ export function MediaLibraryPage() {
                       onArchive={() => setArchiving(image)}
                     />
                   ))}
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-sm text-muted-foreground">
-                    {from} to {to} of {total}
-                  </p>
-                  <Pagination
-                    page={page}
-                    pageCount={Math.max(1, Math.ceil(total / pageSize))}
-                    onPageChange={setPage}
-                  />
-                </div>
+                </Grid>
+                {total > pageSize ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-sm text-muted-foreground">
+                      {offset + 1} to {offset + data.images.length} of {total}
+                    </p>
+                    <Pagination
+                      page={page}
+                      pageCount={Math.ceil(total / pageSize)}
+                      onPageChange={setPage}
+                    />
+                  </div>
+                ) : null}
               </>
             )}
           </Stack>
@@ -241,7 +240,7 @@ export function MediaLibraryPage() {
       <AlertDialog open={Boolean(archiving)} onOpenChange={(open) => !open && setArchiving(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Archive this image?</AlertDialogTitle>
+            <AlertDialogTitle>Remove this image?</AlertDialogTitle>
             <AlertDialogDescription>
               Nobody can pick it any more. Where it's already used, it stays.
             </AlertDialogDescription>
@@ -256,7 +255,7 @@ export function MediaLibraryPage() {
                 void confirmArchive();
               }}
             >
-              {archive.isPending ? "Archiving…" : "Archive image"}
+              {archive.isPending ? "Removing…" : "Remove image"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -274,32 +273,32 @@ function UploadCard({
   onRename: () => void;
   onArchive: () => void;
 }) {
+  const use = scopeLabel.get(image.scope);
+  const name = image.label ?? image.subjectLabel ?? use ?? "Image";
   return (
     <Card>
       <Thumbnail url={image.url} label={image.label} />
-      <div className="flex items-start justify-between gap-2 py-3 pl-4 pr-2">
-        <div className="min-w-0">
-          <p className="truncate text-sm font-semibold">{image.label ?? "Untitled image"}</p>
+      <div className="flex items-start gap-1 py-3 pl-3 pr-1">
+        <div className="min-w-0 flex-1">
+          <p className="line-clamp-2 break-words text-sm font-semibold" title={name}>
+            {name}
+          </p>
           <p className="text-[13px] text-muted-foreground">
-            {[
-              image.subjectLabel ?? scopeLabel.get(image.scope),
-              image.uploadedBy?.displayName,
-              formatDate(image.createdAt)
-            ]
-              .filter(Boolean)
-              .join(" · ")}
+            {name === use ? null : <span className="block">{use}</span>}
+            {image.uploadedBy ? <span className="block truncate">{image.uploadedBy.displayName}</span> : null}
+            {formatDate(image.createdAt)}
           </p>
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <IconButton size="sm" variant="ghost" label={`Actions for ${image.label ?? "untitled image"}`}>
+            <IconButton size="sm" variant="ghost" label={`Actions for ${name}`}>
               <MoreHorizontal aria-hidden />
             </IconButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={onRename}>Edit</DropdownMenuItem>
-            <DropdownMenuItem onSelect={onArchive} className="text-destructive">
-              Archive
+            <DropdownMenuItem onSelect={onArchive} destructive>
+              Remove
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -310,7 +309,7 @@ function UploadCard({
 
 function Thumbnail({ url, label }: { url: string; label: string | null }) {
   return (
-    <div className="aspect-video bg-muted p-3">
+    <div className="aspect-[4/3] bg-muted p-3">
       <img src={withImageSize(url, "md")} alt={label ?? ""} className="size-full object-contain" />
     </div>
   );
@@ -320,14 +319,14 @@ function DefaultsGrid({ defaults, loading }: { defaults: ScopedDefault[]; loadin
   if (loading) return <LoadingState label="Loading images…" />;
   if (defaults.length === 0) return <EmptyState title="No built-in images" />;
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+    <Grid minColumnWidth="10rem" gap="sm">
       {defaults.map((asset) => (
         <Card key={asset.id}>
           <Thumbnail url={asset.url} label={asset.label} />
           <p className="truncate px-4 py-3 text-sm font-semibold">{asset.label}</p>
         </Card>
       ))}
-    </div>
+    </Grid>
   );
 }
 
@@ -351,7 +350,7 @@ function EditImageForm({
   async function save() {
     try {
       await update.mutateAsync({ imageId: image.id, label: label.trim() || null, scope });
-      toast({ title: "Image updated", variant: "success" });
+      toast({ title: "Image saved", variant: "success" });
       onClose();
     } catch (err) {
       toast({ title: "Couldn't save the image", description: errorMessage(err), variant: "destructive" });
