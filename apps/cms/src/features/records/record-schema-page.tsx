@@ -1,10 +1,10 @@
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
-import { ErrorState, Forbidden, LoadingState, PageHeader, Stack } from "@openten8/ui";
+import { ErrorState, Forbidden, LoadingState, PageHeader, Stack } from "@open8/ui";
 
 import { useDatasets } from "../../lib/datasets";
 import { useRecordFields } from "../../lib/record-schemas";
-import { errorMessage, isForbidden } from "@openten8/api-client";
+import { errorMessage, isForbidden } from "@open8/api-client";
 import { useCommunityContext } from "../communities/community-layout";
 import { FieldsEditor } from "./fields-editor";
 import { RECORD_TYPE_BY_KEY, isFirstClassRecordType } from "./record-types";

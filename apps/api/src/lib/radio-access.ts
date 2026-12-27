@@ -1,7 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
-import { db, schema } from "@openten8/db";
-import { holdsPermissionInAnyScope, type PermissionSubject } from "@openten8/permissions";
-import type { RadioChannelAccessSubject } from "@openten8/types";
+import { db, schema } from "@open8/db";
+import { holdsPermissionInAnyScope, type PermissionSubject } from "@open8/permissions";
+import type { RadioChannelAccessSubject } from "@open8/types";
 
 /**
  * A member's radio-relevant global capabilities, derived from their ranks. `hasAccess`

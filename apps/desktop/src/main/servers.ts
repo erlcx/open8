@@ -1,4 +1,4 @@
-import type { CommunityBranding } from "@openten8/types";
+import type { CommunityBranding } from "@open8/types";
 
 import type { ProductId, SavedServer, ServersState } from "../shared/contract";
 import { settings } from "./settings-store";
@@ -9,7 +9,7 @@ export const isDev = Boolean(process.env.ELECTRON_RENDERER_URL);
 /** The CMS dev server, which passes `/api`, `/auth` and `/images` on to the services. */
 const DEV_SERVER_URL = "http://localhost:5174";
 
-/** Where each part of one community's OpenTen8 answers. */
+/** Where each part of one community's Open8 answers. */
 export interface Server {
   /** Its address, without a path. This is what identifies it. */
   url: string;

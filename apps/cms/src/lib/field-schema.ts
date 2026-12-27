@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { FirstClassRecordType } from "@openten8/types";
+import type { FirstClassRecordType } from "@open8/types";
 
 import { api, type CreateFieldInput, type FieldDefinition, type UpdateFieldInput } from "./api";
 import { invalidateCommunity } from "./query-keys";

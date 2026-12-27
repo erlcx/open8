@@ -1,4 +1,4 @@
-import type { DatasetKind } from "@openten8/types";
+import type { DatasetKind } from "@open8/types";
 
 export const DATASET_KIND_LABELS: Record<DatasetKind, string> = {
   penal_code: "Penal code",

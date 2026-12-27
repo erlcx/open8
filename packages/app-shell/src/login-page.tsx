@@ -1,13 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Alert, AlertDescription, AlertTitle, Button, Input, Label, cn, withImageSize } from "@openten8/ui";
-import { errorMessage } from "@openten8/api-client";
+import { Alert, AlertDescription, AlertTitle, Button, Input, Label, cn, withImageSize } from "@open8/ui";
+import { errorMessage } from "@open8/api-client";
 
 import { useAuthActions } from "./auth";
 import { Brand, useBranding } from "./branding";
 import type { ProductKey } from "./products";
 
 /** The source code of the version you run, which the AGPL says its users must be offered. */
-const SOURCE_URL = "https://github.com/erlcx/openten8";
+const SOURCE_URL = "https://github.com/erlcx/open8";
 
 export interface LoginPageProps {
   /** Which product is being signed in to; left out by the launcher and the desktop shell. */
@@ -43,7 +43,7 @@ export interface LoginPageProps {
 
 /**
  * Shared sign-in page for the product apps AND the desktop shell. It carries the
- * community's brand, or the injected OpenTen8 one until there is a community. With no
+ * community's brand, or the injected Open8 one until there is a community. With no
  * handler overrides it drives the web auth flow itself.
  */
 export function LoginPage(props: LoginPageProps) {
@@ -164,7 +164,7 @@ function LoginPageView({
             rel="noreferrer"
             className="underline-offset-4 transition-colors hover:text-foreground hover:underline"
           >
-            Powered by OpenTen8
+            Powered by Open8
           </a>
         </footer>
       </div>

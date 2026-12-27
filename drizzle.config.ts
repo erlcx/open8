@@ -7,6 +7,6 @@ export default defineConfig({
   // The API applies these when it starts outside development.
   out: "./apps/api/migrations",
   dbCredentials: {
-    url: process.env.DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/openten8"
+    url: process.env.DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/open8"
   }
 });

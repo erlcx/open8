@@ -11,7 +11,7 @@ if (!LOCAL_HOSTS.has(server.hostname)) {
   throw new Error("API tests need DATABASE_URL to point at a local PostgreSQL server");
 }
 
-export const testDatabaseName = `openten8_test_${process.pid}`;
+export const testDatabaseName = `open8_test_${process.pid}`;
 
 export function databaseUrl(name: string) {
   const url = new URL(server);

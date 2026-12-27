@@ -2,8 +2,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, Link, RouterProvider } from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { Button, Container, EmptyState, ToastProvider, TooltipProvider } from "@openten8/ui";
-import { AuthProvider, BrandingProvider, LoginPage, RequireAuth, createQueryClient } from "@openten8/app-shell";
+import { Button, Container, EmptyState, ToastProvider, TooltipProvider } from "@open8/ui";
+import { AuthProvider, BrandingProvider, LoginPage, RequireAuth, createQueryClient } from "@open8/app-shell";
 
 import "./index.css";
 

@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ImageScope } from "@openten8/types";
+import type { ImageScope } from "@open8/types";
 
 import { api } from "./api";
 import { invalidateCommunity } from "./query-keys";

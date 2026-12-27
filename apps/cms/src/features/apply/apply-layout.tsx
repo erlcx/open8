@@ -1,5 +1,5 @@
 import { Outlet } from "react-router-dom";
-import { Container } from "@openten8/ui";
+import { Container } from "@open8/ui";
 
 import { AppHeader } from "../../components/app-header";
 

@@ -46,7 +46,7 @@ app.setErrorHandler((error, _request, reply) => {
 /** Public liveness probe. */
 app.get("/health", async () => ({
   ok: true,
-  service: "openten8-integrations"
+  service: "open8-integrations"
 }));
 
 /**
@@ -57,7 +57,7 @@ app.get("/health", async () => ({
  */
 app.get("/internal/health", async () => ({
   ok: true,
-  service: "openten8-integrations"
+  service: "open8-integrations"
 }));
 
 /**

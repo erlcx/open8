@@ -22,12 +22,12 @@ import {
   TabsTrigger,
   Textarea,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import type { LicenseTypeDetail } from "../../lib/api";
 import { useDatasets } from "../../lib/datasets";
 import { useDeleteLicenseType, useLicenseType, useUpdateLicenseType } from "../../lib/licenses";
-import { errorMessage, isForbidden } from "@openten8/api-client";
+import { errorMessage, isForbidden } from "@open8/api-client";
 import { useConfirm } from "../../lib/use-confirm";
 import { useCommunityContext } from "../communities/community-layout";
 import { FieldsEditor } from "../records/fields-editor";

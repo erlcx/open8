@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { EmptyState } from "@openten8/ui";
+import { EmptyState } from "@open8/ui";
 
 /**
  * The one section heading used across every CAD panel and detail float — the

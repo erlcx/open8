@@ -1,12 +1,12 @@
 {
-  "name": "openten8",
+  "name": "open8",
   "private": true,
   "license": "AGPL-3.0-or-later",
   "packageManager": "pnpm@11.1.2",
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
-    "desktop": "pnpm --filter @openten8/desktop dev:electron",
+    "desktop": "pnpm --filter @open8/desktop dev:electron",
     "typecheck": "turbo run typecheck",
     "doctor": "react-doctor --yes --verbose",
     "db:create": "node scripts/create-db.mjs",
@@ -15,7 +15,7 @@
     "db:push": "pnpm db:create && drizzle-kit push",
     "db:reset": "pnpm db:drop && pnpm db:create && drizzle-kit push",
     "db:setup": "pnpm db:push",
-    "db:seed": "pnpm --filter @openten8/api seed"
+    "db:seed": "pnpm --filter @open8/api seed"
   },
   "devDependencies": {
     "@types/node": "^24.0.10",

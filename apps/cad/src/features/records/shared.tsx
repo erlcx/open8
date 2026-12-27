@@ -1,5 +1,5 @@
-import { Badge } from "@openten8/ui";
-import type { MemberStatus } from "@openten8/types";
+import { Badge } from "@open8/ui";
+import type { MemberStatus } from "@open8/types";
 
 import type { LeoRecordType } from "../../lib/api";
 

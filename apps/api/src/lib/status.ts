@@ -1,5 +1,5 @@
-import { db, pool, schema } from "@openten8/db";
-import type { ServiceReport, StatusCheck } from "@openten8/types";
+import { db, pool, schema } from "@open8/db";
+import type { ServiceReport, StatusCheck } from "@open8/types";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 
 import { env, livekitConfigured } from "./env";
@@ -30,7 +30,7 @@ async function ask<Report extends ServiceReport>(
       signal: AbortSignal.timeout(TIMEOUT_MS)
     });
     if (response.status === 401) {
-      return { result: failed("OPENTEN8_SECRET has to be the same for every service.") };
+      return { result: failed("OPEN8_SECRET has to be the same for every service.") };
     }
     if (!response.ok) {
       return { result: failed(`It answered with status ${response.status}. Check the server's logs.`) };

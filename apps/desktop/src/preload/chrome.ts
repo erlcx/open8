@@ -26,7 +26,7 @@ function on<T>(channel: string, handler: (value: T) => void): () => void {
 
 /**
  * `window.shell` — the trusted bridge for our own shell chrome renderer (titlebar,
- * product switcher, radio status strip, local settings). Broader than `window.openten8`
+ * product switcher, radio status strip, local settings). Broader than `window.open8`
  * because the chrome is first-party, but still crosses only these explicit channels;
  * no Node is exposed to the renderer.
  */
@@ -83,7 +83,7 @@ const shell = {
     ipcRenderer.invoke(IPC.authDevLogin, id, username),
   cancelLogin: (): void => ipcRenderer.send(IPC.authCancel),
   logout: (): Promise<void> => ipcRenderer.invoke(IPC.authLogout),
-  /** Re-probe the session after "Can't reach OpenTen8". */
+  /** Re-probe the session after "Can't reach Open8". */
   retryAuth: (): Promise<void> => ipcRenderer.invoke(IPC.authRetry),
 
   // radio strip

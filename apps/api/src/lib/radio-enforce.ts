@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { db, schema } from "@openten8/db";
+import { db, schema } from "@open8/db";
 import type { FastifyBaseLogger } from "fastify";
 
 import { loadMembershipSubject } from "./access";

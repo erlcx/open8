@@ -12,7 +12,7 @@ import {
   Kbd,
   Progress,
   Switch
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { isTypingKey, type NotificationCategory, type UpdateStatus } from "../shared/contract";
 import { usePttStatus, useSettings, useUpdateStatus } from "./hooks";
@@ -85,7 +85,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         <DialogHeader>
           <DialogTitle>Settings</DialogTitle>
           <DialogDescription>
-            These apply to OpenTen8 on this computer only.
+            These apply to Open8 on this computer only.
           </DialogDescription>
         </DialogHeader>
 
@@ -98,8 +98,8 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
               <Alert variant="warning">
                 <AlertTitle>Global push-to-talk is unavailable</AlertTitle>
                 <AlertDescription>
-                  OpenTen8 couldn't load the keyboard hook on this machine. Push-to-talk still works
-                  while the OpenTen8 window is focused.
+                  Open8 couldn't load the keyboard hook on this machine. Push-to-talk still works
+                  while the Open8 window is focused.
                 </AlertDescription>
               </Alert>
             ) : null}
@@ -107,7 +107,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             <ToggleRow
               id="settings-ptt"
               label="Listen for the key globally"
-              description="Off means push-to-talk only works while OpenTen8 is focused."
+              description="Off means push-to-talk only works while Open8 is focused."
               checked={settings.pttEnabled}
               disabled={hookUnavailable}
               onChange={(checked) => void shell.setSettings({ pttEnabled: checked })}
@@ -177,14 +177,14 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
           <Section title="Window and startup">
             <ToggleRow
               id="settings-tray"
-              label="Keep OpenTen8 running when the window is closed"
+              label="Keep Open8 running when the window is closed"
               description="Leaves it in the tray so Radio stays connected. Quit from the tray to close it fully."
               checked={settings.closeToTray}
               onChange={(checked) => void shell.setSettings({ closeToTray: checked })}
             />
             <ToggleRow
               id="settings-startup"
-              label="Launch OpenTen8 at login"
+              label="Launch Open8 at login"
               checked={settings.launchAtStartup}
               onChange={(checked) => void shell.setSettings({ launchAtStartup: checked })}
             />
@@ -213,7 +213,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         </div>
 
         <p className="border-t border-border pt-3 text-xs text-muted-foreground">
-          OpenTen8 {shell.version || "—"}
+          Open8 {shell.version || "—"}
         </p>
       </DialogContent>
     </Dialog>
@@ -316,7 +316,7 @@ function UpdateRow({ update }: { update: UpdateStatus }) {
 function describeUpdate(status: UpdateStatus): string {
   switch (status.state) {
     case "idle":
-      return "OpenTen8 is up to date.";
+      return "Open8 is up to date.";
     case "unavailable":
       return status.reason;
     case "checking":

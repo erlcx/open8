@@ -1,5 +1,5 @@
 import * as React from "react";
-import { sensitiveImageScopes, type ImageScope } from "@openten8/types";
+import { sensitiveImageScopes, type ImageScope } from "@open8/types";
 
 import { IMAGE_ASPECTS, type ImageAspect } from "./image-cropper";
 import { ScopedImagePicker } from "./scoped-image-picker";

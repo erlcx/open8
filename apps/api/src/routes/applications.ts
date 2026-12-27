@@ -1,7 +1,7 @@
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from "fastify";
 import { and, desc, eq, inArray, isNull, ne } from "drizzle-orm";
-import { db, schema } from "@openten8/db";
-import { hasDepartmentPermission, hasCommunityPermission } from "@openten8/permissions";
+import { db, schema } from "@open8/db";
+import { hasDepartmentPermission, hasCommunityPermission } from "@open8/permissions";
 import {
   applicationFormKinds,
   applicationFormStatuses,
@@ -9,7 +9,7 @@ import {
   type ApplicationFormStatus,
   type ApplicationResponseStatus,
   type CommunityAccessMode
-} from "@openten8/types";
+} from "@open8/types";
 
 import { getCommunityAccess, requireCommunity, type CommunityAccess } from "../lib/access";
 import { writeAudit } from "../lib/audit";

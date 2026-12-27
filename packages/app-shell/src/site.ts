@@ -1,5 +1,5 @@
 /**
- * Every part of OpenTen8 answers under the same address, so the web apps need no
+ * Every part of Open8 answers under the same address, so the web apps need no
  * configuration. Under `pnpm dev` Vite passes these paths on to the services
  * (`scripts/vite-services.ts`), and each product has its own dev server.
  */

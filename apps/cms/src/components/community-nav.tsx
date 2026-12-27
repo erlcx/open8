@@ -18,7 +18,7 @@ import {
   ShieldCheck,
   Users
 } from "lucide-react";
-import { SideNav, SideNavItem, SideNavSection } from "@openten8/ui";
+import { SideNav, SideNavItem, SideNavSection } from "@open8/ui";
 
 import type { CommunityRecord, CommunityViewer } from "../lib/api";
 

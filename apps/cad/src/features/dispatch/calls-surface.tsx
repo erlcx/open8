@@ -39,12 +39,12 @@ import {
   TableRow,
   Textarea,
   useToast
-} from "@openten8/ui";
-import type { CallStatus } from "@openten8/types";
+} from "@open8/ui";
+import type { CallStatus } from "@open8/types";
 
 import { api, type CadAccess, type Call, type CallDetail as CallDetailData } from "../../lib/api";
 import type { SurfaceProps } from "../../lib/surfaces";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { useCallPriorities } from "../../lib/cad-options";
 import {
   cadKeys,

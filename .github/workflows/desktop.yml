@@ -23,7 +23,7 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile --filter "@openten8/desktop..."
+      - run: pnpm install --frozen-lockfile --filter "@open8/desktop..."
       - name: Take the version from the tag
         shell: bash
         run: npm pkg set version="${GITHUB_REF_NAME#v}"

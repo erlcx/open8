@@ -3,7 +3,7 @@ import { env } from "./env";
 /**
  * Client for the platform API's `/internal/discord/*` routes. Every slash
  * command and gateway event acts through these — the acting Discord user is
- * authorized API-side against their linked OpenTen8 account.
+ * authorized API-side against their linked Open8 account.
  */
 
 /** An API error with a user-presentable message (shown in ephemeral replies). */
@@ -29,7 +29,7 @@ async function call<T>(path: string, body: Record<string, unknown>): Promise<T> 
       body: JSON.stringify(body)
     });
   } catch {
-    throw new ApiCallError("unreachable", "OpenTen8 is unreachable right now. Try again in a moment.");
+    throw new ApiCallError("unreachable", "Open8 is unreachable right now. Try again in a moment.");
   }
 
   const payload = (await response.json().catch(() => null)) as {

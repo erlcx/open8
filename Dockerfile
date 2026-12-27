@@ -1,4 +1,4 @@
-# Everything OpenTen8 runs, in one image: the services, the web apps, and Caddy in front.
+# Everything Open8 runs, in one image: the services, the web apps, and Caddy in front.
 # `voice` as the command starts the LiveKit voice server instead.
 FROM node:24-bookworm-slim AS base
 RUN npm install --global pnpm@11.1.2
@@ -8,14 +8,14 @@ WORKDIR /repo
 FROM base AS build
 COPY . .
 RUN pnpm install --frozen-lockfile
-RUN pnpm --filter @openten8/api --filter @openten8/auth --filter @openten8/bot \
-      --filter @openten8/cdn --filter @openten8/integrations --filter @openten8/web build
+RUN pnpm --filter @open8/api --filter @open8/auth --filter @open8/bot \
+      --filter @open8/cdn --filter @open8/integrations --filter @open8/web build
 
 # What the services load at run time, at the versions in the lockfile.
 FROM base AS dependencies
 COPY . .
-RUN pnpm install --frozen-lockfile --prod --filter @openten8/api --filter @openten8/auth \
-      --filter @openten8/bot --filter @openten8/cdn --filter @openten8/integrations
+RUN pnpm install --frozen-lockfile --prod --filter @open8/api --filter @open8/auth \
+      --filter @open8/bot --filter @open8/cdn --filter @open8/integrations
 
 FROM node:24-bookworm-slim
 RUN apt-get update && apt-get install --yes --no-install-recommends ca-certificates \

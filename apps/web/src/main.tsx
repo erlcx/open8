@@ -2,8 +2,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { AuthProvider, BrandingProvider, LoginPage, RequireAuth, createQueryClient } from "@openten8/app-shell";
-import { ToastProvider, TooltipProvider, brandAssetUrl } from "@openten8/ui";
+import { AuthProvider, BrandingProvider, LoginPage, RequireAuth, createQueryClient } from "@open8/app-shell";
+import { ToastProvider, TooltipProvider, brandAssetUrl } from "@open8/ui";
 
 import "./index.css";
 
@@ -18,7 +18,7 @@ const router = createBrowserRouter([
     element: (
       <LoginPage
         tagline="One account for your community, live operations, and team communications."
-        logoUrl={brandAssetUrl(env.cdnUrl, "openten8-wordmark", 390)}
+        logoUrl={brandAssetUrl(env.cdnUrl, "open8-wordmark", 390)}
         devLoginEnabled={env.devLoginEnabled}
       />
     )

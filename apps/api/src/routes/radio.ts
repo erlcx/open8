@@ -1,13 +1,13 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
-import { db, schema } from "@openten8/db";
-import { hasCommunityPermission } from "@openten8/permissions";
+import { db, schema } from "@open8/db";
+import { hasCommunityPermission } from "@open8/permissions";
 import {
   radioTransmitModes,
   type AuditActionType,
   type RadioChannelAccessSubject,
   type RadioTransmitMode
-} from "@openten8/types";
+} from "@open8/types";
 
 import { getCommunityAccess } from "../lib/access";
 import { writeAudit } from "../lib/audit";

@@ -14,10 +14,10 @@ import {
   Stack,
   Switch,
   Textarea
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { api, type DatasetEntry, type FieldDefinition } from "../../lib/api";
-import { CommunityImagePicker } from "@openten8/ui";
+import { CommunityImagePicker } from "@open8/ui";
 import { entryDetail, entryLabel, getAutoFillRules, getSelectOptions } from "./field-meta";
 
 export type FieldValues = Record<string, unknown>;

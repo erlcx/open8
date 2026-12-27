@@ -1,4 +1,4 @@
-import type { RadioTransmitMode } from "@openten8/types";
+import type { RadioTransmitMode } from "@open8/types";
 
 /** One participant currently keyed up, as announced over the floor data channel. */
 export interface FloorHolder {

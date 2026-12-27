@@ -1,4 +1,4 @@
-import type { LicenseStatus } from "@openten8/types";
+import type { LicenseStatus } from "@open8/types";
 
 import type { CivilianRecordType } from "../../lib/api";
 

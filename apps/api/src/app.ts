@@ -1,7 +1,7 @@
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
 import cors from "@fastify/cors";
 import websocket from "@fastify/websocket";
-import { pool } from "@openten8/db";
+import { pool } from "@open8/db";
 
 import { env } from "./lib/env";
 import { requireRequestContext } from "./lib/context";
@@ -61,7 +61,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
     origin: env.corsOrigins,
     credentials: true,
     methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization", "x-openten8-view-as"]
+    allowedHeaders: ["Content-Type", "Authorization", "x-open8-view-as"]
   });
 
   await app.register(websocket);
@@ -100,7 +100,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
 
     return {
       ok: true,
-      service: "openten8-api",
+      service: "open8-api",
       database: "ok",
       livekit
     };

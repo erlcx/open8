@@ -1,4 +1,4 @@
-import { internalSecret, serviceUrl, siteOrigins } from "@openten8/service-config";
+import { internalSecret, serviceUrl, siteOrigins } from "@open8/service-config";
 
 export const env = {
   port: Number(process.env.PORT ?? 4002),
@@ -13,9 +13,9 @@ export const env = {
   s3: {
     endpoint: (process.env.S3_ENDPOINT ?? "http://localhost:9000").replace(/\/$/, ""),
     region: process.env.S3_REGION ?? "us-east-1",
-    accessKeyId: process.env.S3_ACCESS_KEY ?? "openten8",
-    secretAccessKey: process.env.S3_SECRET_KEY ?? "openten8secret",
-    bucket: process.env.S3_BUCKET ?? "openten8-cdn",
+    accessKeyId: process.env.S3_ACCESS_KEY ?? "open8",
+    secretAccessKey: process.env.S3_SECRET_KEY ?? "open8secret",
+    bucket: process.env.S3_BUCKET ?? "open8-cdn",
     /** Puts the bucket in the path, not the domain. Self-hosted S3 needs it. */
     forcePathStyle: (process.env.S3_FORCE_PATH_STYLE ?? "true") === "true"
   }

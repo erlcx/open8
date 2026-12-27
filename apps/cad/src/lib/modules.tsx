@@ -10,7 +10,7 @@ import {
   Search,
   Siren
 } from "lucide-react";
-import { cadModuleCatalog, type CadModule, type CadModuleDefinition } from "@openten8/types";
+import { cadModuleCatalog, type CadModule, type CadModuleDefinition } from "@open8/types";
 
 import type { CadAccess, CadCapabilities } from "./api";
 

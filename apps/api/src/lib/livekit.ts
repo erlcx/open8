@@ -3,7 +3,7 @@ import { AccessToken, RoomServiceClient, WebhookReceiver } from "livekit-server-
 import { env, livekitConfigured } from "./env";
 
 /**
- * OpenTen8 Radio's media layer. The API is the sole source of media access: it
+ * Open8 Radio's media layer. The API is the sole source of media access: it
  * permission-checks a join and mints a short-lived LiveKit token whose
  * `canPublish`/`canSubscribe` grants are the speak/join capability. Clients never
  * hold LiveKit credentials beyond their own scoped token, and no audio flows over

@@ -1,5 +1,5 @@
-import { Badge, Tooltip, TooltipContent, TooltipTrigger } from "@openten8/ui";
-import type { DocumentVisibility } from "@openten8/types";
+import { Badge, Tooltip, TooltipContent, TooltipTrigger } from "@open8/ui";
+import type { DocumentVisibility } from "@open8/types";
 
 import type { DocumentAudienceOptions } from "../lib/api";
 

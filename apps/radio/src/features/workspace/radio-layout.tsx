@@ -1,5 +1,5 @@
 import { PowerOff, ShieldX } from "lucide-react";
-import { Button, Container, EmptyState, ErrorState, Forbidden, LoadingState } from "@openten8/ui";
+import { Button, Container, EmptyState, ErrorState, Forbidden, LoadingState } from "@open8/ui";
 
 import { RadioTopBar } from "../../components/radio-top-bar";
 import { useRadioTree } from "../../lib/radio";
@@ -10,7 +10,7 @@ import {
   isForbidden,
   isProductAccessDenied,
   isProductOff
-} from "@openten8/api-client";
+} from "@open8/api-client";
 import { RadioWorkspace } from "./radio-workspace";
 
 /**

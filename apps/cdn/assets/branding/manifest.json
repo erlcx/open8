@@ -3,42 +3,42 @@
   "generatedNote": "Generated from the canonical repo-root assets folder.",
   "assets": [
     {
-      "id": "openten8-wordmark",
-      "label": "OpenTen8 wordmark",
-      "file": "openten8-wordmark.webp",
+      "id": "open8-wordmark",
+      "label": "Open8 wordmark",
+      "file": "open8-wordmark.webp",
       "contentType": "image/webp",
-      "width": 2000,
-      "height": 656,
+      "width": 2108,
+      "height": 640,
       "purposes": [
         "branding"
       ],
-      "version": "2",
-      "hash": "a5b4a347eb58074b",
+      "version": "3",
+      "hash": "5ffab18970af4db6",
       "metadata": {
         "kind": "wordmark",
-        "source": "OpenTen8.png"
+        "source": "Open8.svg"
       }
     },
     {
-      "id": "openten8-mark",
-      "label": "OpenTen8 mark",
-      "file": "openten8-mark.webp",
+      "id": "open8-mark",
+      "label": "Open8 mark",
+      "file": "open8-mark.webp",
       "contentType": "image/webp",
       "width": 1254,
       "height": 1254,
       "purposes": [
         "branding"
       ],
-      "version": "2",
+      "version": "3",
       "hash": "db247c7e19af3b90",
       "metadata": {
         "kind": "mark",
-        "source": "OpenTen8WhiteOnTran.png"
+        "source": "Open8WhiteOnTran.png"
       }
     },
     {
       "id": "cms-wordmark",
-      "label": "OpenTen8 CMS wordmark",
+      "label": "Open8 CMS wordmark",
       "file": "cms-wordmark.webp",
       "contentType": "image/webp",
       "width": 2000,
@@ -46,8 +46,8 @@
       "purposes": [
         "branding"
       ],
-      "version": "2",
-      "hash": "c2b167e1a8d54aba",
+      "version": "3",
+      "hash": "42d3f99581a15ce9",
       "metadata": {
         "kind": "wordmark",
         "source": "8CMS.png"
@@ -55,7 +55,7 @@
     },
     {
       "id": "cms-icon",
-      "label": "OpenTen8 CMS icon",
+      "label": "Open8 CMS icon",
       "file": "cms-icon.webp",
       "contentType": "image/webp",
       "width": 1254,
@@ -63,8 +63,8 @@
       "purposes": [
         "branding"
       ],
-      "version": "2",
-      "hash": "27f626f8340e1941",
+      "version": "3",
+      "hash": "7231ffc930e4af65",
       "metadata": {
         "kind": "icon",
         "source": "8CMSIconTransparent.png"
@@ -72,7 +72,7 @@
     },
     {
       "id": "cad-wordmark",
-      "label": "OpenTen8 CAD wordmark",
+      "label": "Open8 CAD wordmark",
       "file": "cad-wordmark.webp",
       "contentType": "image/webp",
       "width": 2000,
@@ -80,7 +80,7 @@
       "purposes": [
         "branding"
       ],
-      "version": "2",
+      "version": "3",
       "hash": "8a758034a7c946ba",
       "metadata": {
         "kind": "wordmark",
@@ -89,7 +89,7 @@
     },
     {
       "id": "cad-icon",
-      "label": "OpenTen8 CAD icon",
+      "label": "Open8 CAD icon",
       "file": "cad-icon.webp",
       "contentType": "image/webp",
       "width": 1254,
@@ -97,7 +97,7 @@
       "purposes": [
         "branding"
       ],
-      "version": "2",
+      "version": "3",
       "hash": "23c00cd0f6f85249",
       "metadata": {
         "kind": "icon",
@@ -106,7 +106,7 @@
     },
     {
       "id": "radio-wordmark",
-      "label": "OpenTen8 Radio wordmark",
+      "label": "Open8 Radio wordmark",
       "file": "radio-wordmark.webp",
       "contentType": "image/webp",
       "width": 2000,
@@ -114,7 +114,7 @@
       "purposes": [
         "branding"
       ],
-      "version": "2",
+      "version": "3",
       "hash": "33f7ec10f199f66f",
       "metadata": {
         "kind": "wordmark",
@@ -123,7 +123,7 @@
     },
     {
       "id": "radio-icon",
-      "label": "OpenTen8 Radio icon",
+      "label": "Open8 Radio icon",
       "file": "radio-icon.webp",
       "contentType": "image/webp",
       "width": 1254,
@@ -131,8 +131,8 @@
       "purposes": [
         "branding"
       ],
-      "version": "2",
-      "hash": "6d730955c34d4787",
+      "version": "3",
+      "hash": "8e0cfcb169e8798b",
       "metadata": {
         "kind": "icon",
         "source": "8RADIOIconTransparent.png"

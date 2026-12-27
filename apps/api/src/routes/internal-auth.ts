@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { and, eq, gt } from "drizzle-orm";
-import { db, ensurePlatformAccountForAuthUser, recordAuditLog, schema } from "@openten8/db";
+import { db, ensurePlatformAccountForAuthUser, recordAuditLog, schema } from "@open8/db";
 
 import { env } from "../lib/env";
 import { unauthorized, validationError } from "../lib/errors";

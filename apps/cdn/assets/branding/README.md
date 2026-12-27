@@ -7,7 +7,7 @@ repo-root `assets/` folder.
 Regenerate the CDN payload, manifest, and shared TypeScript URL contract with:
 
 ```bash
-pnpm --filter @openten8/cdn assets:branding
+pnpm --filter @open8/cdn assets:branding
 ```
 
 The CDN can derive and cache additional WebP sizes on demand through `?size=`.

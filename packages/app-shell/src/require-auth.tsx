@@ -1,5 +1,5 @@
 import { Navigate, Outlet } from "react-router-dom";
-import { LoadingState } from "@openten8/ui";
+import { LoadingState } from "@open8/ui";
 
 import { useSession } from "./auth";
 

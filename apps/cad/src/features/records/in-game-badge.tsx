@@ -1,5 +1,5 @@
 import { Car, Radio } from "lucide-react";
-import { Badge, Tooltip, TooltipContent, TooltipTrigger } from "@openten8/ui";
+import { Badge, Tooltip, TooltipContent, TooltipTrigger } from "@open8/ui";
 
 import { useLiveState } from "../workspace/live-state";
 

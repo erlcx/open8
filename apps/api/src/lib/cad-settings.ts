@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { db, schema } from "@openten8/db";
+import { db, schema } from "@open8/db";
 import {
   cadModules,
   defaultCadLists,
@@ -9,7 +9,7 @@ import {
   type CadMapConfig,
   type CadMapCalibration,
   type CadModule
-} from "@openten8/types";
+} from "@open8/types";
 
 const DEFAULT_ERLC_MAP_ASSET_ID = "erlc-map-fall";
 

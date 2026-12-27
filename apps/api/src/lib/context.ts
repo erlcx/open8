@@ -1,4 +1,4 @@
-import { ensurePlatformAccountForAuthUser } from "@openten8/db";
+import { ensurePlatformAccountForAuthUser } from "@open8/db";
 import type { FastifyRequest } from "fastify";
 
 import { env } from "./env";
@@ -24,7 +24,7 @@ export interface RequestContext {
   account: Awaited<ReturnType<typeof ensurePlatformAccountForAuthUser>>;
   /**
    * "View as role" preview: the rank id the caller is previewing as (from the
-   * `x-openten8-view-as` header), honored only for eligible owners/admins in
+   * `x-open8-view-as` header), honored only for eligible owners/admins in
    * {@link getCommunityAccess}. `isMutating` is true for non-GET requests and is
    * used to keep preview read-only.
    */
@@ -43,7 +43,7 @@ export type ActorContext = Pick<RequestContext, "account" | "viewAsRankId" | "is
 const READ_ONLY_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 function readViewAsRankId(request: FastifyRequest) {
-  const raw = request.headers["x-openten8-view-as"];
+  const raw = request.headers["x-open8-view-as"];
   const value = (Array.isArray(raw) ? raw[0] : raw)?.trim();
   return value ? value : undefined;
 }

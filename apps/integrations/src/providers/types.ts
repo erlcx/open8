@@ -1,4 +1,4 @@
-import type { GameProvider as GameProviderId, LiveServerState } from "@openten8/types";
+import type { GameProvider as GameProviderId, LiveServerState } from "@open8/types";
 
 /**
  * What a provider adapter needs to talk to one community's game server: the

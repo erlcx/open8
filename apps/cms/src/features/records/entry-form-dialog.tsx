@@ -14,11 +14,11 @@ import {
   DialogTrigger,
   Stack,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import type { DatasetEntry, FieldDefinition } from "../../lib/api";
 import { useCreateDatasetEntry, useUpdateDatasetEntry } from "../../lib/datasets";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { FieldValueForm, type FieldValues } from "./field-value-form";
 
 interface EntryFormDialogProps {

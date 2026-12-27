@@ -14,12 +14,12 @@ import {
   SegmentedControlItem,
   Textarea,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 import { Car, Contact } from "lucide-react";
-import type { BoloType } from "@openten8/types";
+import type { BoloType } from "@open8/types";
 
 import { api, type Bolo, type CivilianSummary, type VehicleSummary } from "../../lib/api";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { CharacterPicker, VehiclePicker } from "./pickers";
 
 /** Format a date for a `datetime-local` input (local time, minute precision). */

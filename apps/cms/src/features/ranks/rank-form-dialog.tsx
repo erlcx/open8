@@ -25,14 +25,14 @@ import {
   Stack,
   Switch,
   useToast
-} from "@openten8/ui";
-import { canRankGrant, permissionDefinitions, type PermissionGroup } from "@openten8/permissions";
+} from "@open8/ui";
+import { canRankGrant, permissionDefinitions, type PermissionGroup } from "@open8/permissions";
 
 import { useCreateRank, useUpdateRank } from "../../lib/ranks";
 import { useDepartments } from "../../lib/departments";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { api, type Rank } from "../../lib/api";
-import { CommunityImagePicker } from "@openten8/ui";
+import { CommunityImagePicker } from "@open8/ui";
 
 const PERMISSION_GROUP_ORDER: PermissionGroup[] = [
   "Department",

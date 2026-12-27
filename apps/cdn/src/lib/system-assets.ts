@@ -104,7 +104,7 @@ export async function listSystemAssets(): Promise<ResolvedSystemAsset[]> {
 }
 
 /** Public first-party branding catalog. Consumers normally construct its
- * versioned URLs synchronously through `@openten8/ui`; this endpoint is useful for
+ * versioned URLs synchronously through `@open8/ui`; this endpoint is useful for
  * inspection and tooling. */
 export async function listBrandingAssets(): Promise<ResolvedSystemAsset[]> {
   return (await load()).resolved.filter((asset) => asset.namespace === "branding");

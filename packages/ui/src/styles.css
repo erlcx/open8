@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 /*
- * OpenTen8 shared design tokens — the editorial system.
+ * Open8 shared design tokens — the editorial system.
  *
  * The whole suite speaks one visual language, lifted from the marketing site:
  * a near-black page, flat surfaces separated by hairline rules rather than
@@ -21,12 +21,12 @@
 :root {
   /*
    * Surface ramp. Three steps, each one derived from a real value in the
-   * marketing language, all on the same 219–223 hue as the OpenTen8 brand dark so
+   * marketing language, all on the same 219–223 hue as the Open8 brand dark so
    * the brand colour still does structural work:
    *
    *   background  #0B0C0E  the page
    *   card        #0F1116  a plate/panel sitting on the page
-   *   popover     #1D222B  the OpenTen8 brand dark — genuinely floating layers
+   *   popover     #1D222B  the Open8 brand dark — genuinely floating layers
    *
    * Steps are deliberately small. Separation is the job of --border, not of
    * contrast between surfaces; the ramp only keeps nested surfaces legible.
@@ -92,7 +92,7 @@
   --sidebar-accent-foreground: 0 0% 98%;
 
   /*
-   * OpenTen8 product brand colours — absolute values. Each app assigns its own to
+   * Open8 product brand colours — absolute values. Each app assigns its own to
    * `--info` in its index.css, which is what tints that app's accents. A community
    * that picks its own accent replaces it at runtime (see lib/accent.ts).
    */

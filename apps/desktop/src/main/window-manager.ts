@@ -479,11 +479,11 @@ export class WindowManager {
   // --- radio commands / ptt ----------------------------------------------
 
   sendRadioCommand(command: RadioCommand): void {
-    this.radioWebContents()?.send(IPC.openTen8RadioCommand, command);
+    this.radioWebContents()?.send(IPC.open8RadioCommand, command);
   }
 
   sendPtt(pressed: boolean): void {
-    this.radioWebContents()?.send(IPC.openTen8Ptt, pressed);
+    this.radioWebContents()?.send(IPC.open8Ptt, pressed);
   }
 
   // --- layout -------------------------------------------------------------
@@ -568,11 +568,11 @@ export class WindowManager {
     // never for something the user is already watching happen on screen.
     const wasLive = prev.connectionState === "connected" || prev.connectionState === "transmitting";
     if (wasLive && next.connectionState === "reconnecting") {
-      notify({ title: "OpenTen8 Radio", body: "Reconnecting…", category: "radio" });
+      notify({ title: "Open8 Radio", body: "Reconnecting…", category: "radio" });
     } else if (prev.connectionState === "reconnecting" && next.connectionState === "connected") {
-      notify({ title: "OpenTen8 Radio", body: "Reconnected.", category: "radio" });
+      notify({ title: "Open8 Radio", body: "Reconnected.", category: "radio" });
     } else if (prev.connected && !next.connected && !this.isForeground()) {
-      notify({ title: "OpenTen8 Radio", body: "Disconnected from voice.", category: "radio" });
+      notify({ title: "Open8 Radio", body: "Disconnected from voice.", category: "radio" });
     }
   }
 
@@ -592,7 +592,7 @@ export class WindowManager {
   /** The chrome's own close button routes here (same policy as the native close). */
   requestClose(): void {
     this.rememberBounds();
-    // "Keep OpenTen8 running in the tray" now means exactly that. It used to apply only
+    // "Keep Open8 running in the tray" now means exactly that. It used to apply only
     // while Radio happened to be connected, so on Windows the same X quit the app
     // outright while the setting read as on.
     if (settings().get().closeToTray) {
@@ -610,7 +610,7 @@ export class WindowManager {
       store.markTrayExplainerSeen();
       if (Notification.isSupported()) {
         new Notification({
-          title: "OpenTen8 is still running",
+          title: "Open8 is still running",
           body: "Radio stays connected in the background. Quit from the tray icon to exit."
         }).show();
       }

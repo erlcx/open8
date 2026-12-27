@@ -5,7 +5,7 @@
  * characters/vehicles/licenses, citations/warrants/arrests, application forms +
  * responses, documents, announcements, and an audit trail.
  *
- * Run with `pnpm db:seed` (root) or `pnpm --filter @openten8/api seed`.
+ * Run with `pnpm db:seed` (root) or `pnpm --filter @open8/api seed`.
  *
  * It generates NO images. Member rosters are filled with synthetic user +
  * platform_account rows; you can dev-login as any of them by their printed id.
@@ -17,9 +17,9 @@ import "./lib/load-env";
 import { stdin, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
 
-import { db, pool, schema } from "@openten8/db";
-import { rankPermissionKeys, type PermissionKey } from "@openten8/permissions";
-import { publicUrl } from "@openten8/service-config";
+import { db, pool, schema } from "@open8/db";
+import { rankPermissionKeys, type PermissionKey } from "@open8/permissions";
+import { publicUrl } from "@open8/service-config";
 import type {
   AuditActionType,
   AuditArea,
@@ -27,7 +27,7 @@ import type {
   FieldType,
   MemberStatus,
   RecordType
-} from "@openten8/types";
+} from "@open8/types";
 
 import { TEMPLATES, type RecordFieldsTemplate, type LicenseTypeTemplate, type DatasetTemplate, type TemplateField } from "./lib/templates";
 import { BUILT_IN_DATASETS } from "./lib/built-in-datasets";

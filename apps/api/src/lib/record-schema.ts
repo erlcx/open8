@@ -8,7 +8,7 @@ import {
   type FieldType,
   type FirstClassRecordType,
   type TextFormat
-} from "@openten8/types";
+} from "@open8/types";
 
 import { validationError } from "./errors";
 

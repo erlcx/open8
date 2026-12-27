@@ -1,13 +1,13 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { and, asc, count, desc, eq, gte, lt } from "drizzle-orm";
-import { db, schema } from "@openten8/db";
-import { hasCommunityPermission } from "@openten8/permissions";
+import { db, schema } from "@open8/db";
+import { hasCommunityPermission } from "@open8/permissions";
 import {
   auditActionTypes,
   auditAreas,
   type AuditActionType,
   type AuditArea
-} from "@openten8/types";
+} from "@open8/types";
 
 import { getCommunityAccess, type CommunityAccess } from "../lib/access";
 import { communityActivity } from "../lib/audit";
@@ -99,7 +99,7 @@ export async function registerAuditRoutes(app: FastifyInstance) {
 
   // Data-driven filter options: the actors and object types that actually appear
   // in this community's audit log. Area and action filters come from the static
-  // catalog (@openten8/types) on the client, so they aren't returned here.
+  // catalog (@open8/types) on the client, so they aren't returned here.
   app.get("/v1/audit-logs/filters", async (request: FastifyRequest) => {
     const context = await requireRequestContext(request);
     const access = await getCommunityAccess(context);

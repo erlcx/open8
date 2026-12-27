@@ -106,7 +106,7 @@ const server = createServer(async (request, response) => {
     response.end(
       request.method === "HEAD"
         ? undefined
-        : JSON.stringify({ ok, service: "openten8-web", bundles: entries.filter(Boolean).length })
+        : JSON.stringify({ ok, service: "open8-web", bundles: entries.filter(Boolean).length })
     );
     return;
   }
@@ -155,5 +155,5 @@ const server = createServer(async (request, response) => {
 });
 
 server.listen(port, "0.0.0.0", () => {
-  console.log(`OpenTen8 combined web host listening on http://localhost:${port}`);
+  console.log(`Open8 combined web host listening on http://localhost:${port}`);
 });

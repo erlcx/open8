@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Badge } from "@openten8/ui";
-import { callStatuses, type CallStatus } from "@openten8/types";
+import { Badge } from "@open8/ui";
+import { callStatuses, type CallStatus } from "@open8/types";
 
 import { useCallPriorities, useUnitStatuses } from "../../lib/cad-options";
 

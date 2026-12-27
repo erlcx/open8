@@ -12,7 +12,7 @@ import {
   PanelHeader,
   PanelHeaderActions,
   PanelTitle
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import type { CadAccess } from "../../lib/api";
 import type { SurfaceDefinition } from "../../lib/surfaces";

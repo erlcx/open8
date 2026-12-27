@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
-import type { CadLists, CadOption, CadOptionColor } from "@openten8/types";
+import type { CadLists, CadOption, CadOptionColor } from "@open8/types";
 
 import type { CadAccess } from "./api";
 

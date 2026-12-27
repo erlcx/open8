@@ -1,4 +1,4 @@
-import { internalSecret, publicUrl, serviceUrl, siteOrigins } from "@openten8/service-config";
+import { internalSecret, publicUrl, serviceUrl, siteOrigins } from "@open8/service-config";
 
 export const env = {
   port: Number(process.env.PORT ?? 4001),
@@ -22,12 +22,12 @@ export const env = {
   discordClientSecret: process.env.DISCORD_CLIENT_SECRET,
   /** Where Discord redirects after a member links their account (this service's callback). */
   discordLinkRedirectUri: `${publicUrl("auth")}/link/discord/callback`,
-  sessionCookieName: "openten8_session",
+  sessionCookieName: "open8_session",
   /**
-   * Where the browser is deep-linked back to after a desktop (openten8://) login, with the
-   * one-time exchange code. The OpenTen8 shell registers this custom protocol.
+   * Where the browser is deep-linked back to after a desktop (open8://) login, with the
+   * one-time exchange code. The Open8 shell registers this custom protocol.
    */
-  desktopAuthCallbackUrl: "openten8://auth/callback",
+  desktopAuthCallbackUrl: "open8://auth/callback",
   /**
    * Dev-only fake login (`GET /dev/login`). Opt-in via `AUTH_DEV_LOGIN=true` and
    * never honored in production — it mints a session for an arbitrary

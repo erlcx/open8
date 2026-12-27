@@ -28,7 +28,7 @@ function base64url(buffer: Buffer): string {
 /**
  * Desktop login always runs in the system browser (never an embedded OAuth window).
  * The shell mints a PKCE verifier, opens the auth service's initiate URL, and waits
- * for an `openten8://auth/callback?code=…` deep link, then redeems code + verifier for the
+ * for an `open8://auth/callback?code=…` deep link, then redeems code + verifier for the
  * session. The verifier never leaves this process; the browser only ever sees the
  * public challenge, so a malicious page can't complete a login it didn't start.
  */
@@ -197,7 +197,7 @@ export class AuthController {
     }
   }
 
-  /** Handle an `openten8://auth/callback?code=…` deep link (cold-start or running). */
+  /** Handle an `open8://auth/callback?code=…` deep link (cold-start or running). */
   async handleDeepLink(rawUrl: string): Promise<void> {
     let parsed: URL;
     try {
@@ -206,7 +206,7 @@ export class AuthController {
       return;
     }
     if (parsed.protocol !== `${APP_PROTOCOL}:`) return;
-    // Accept openten8://auth/callback — host or path may carry "auth/callback".
+    // Accept open8://auth/callback — host or path may carry "auth/callback".
     const isCallback =
       parsed.hostname === "auth" || parsed.pathname.replace(/^\/+/, "").startsWith("auth");
     if (!isCallback) return;

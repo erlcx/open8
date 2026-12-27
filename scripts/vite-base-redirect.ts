@@ -30,7 +30,7 @@ export function baseRedirect(base: string) {
   };
 
   return {
-    name: "openten8:base-redirect",
+    name: "open8:base-redirect",
     // Registering here (rather than in a returned callback) puts the middleware ahead
     // of Vite's own base middleware, which is what emits the 404.
     configureServer(server: MiddlewareServer) {

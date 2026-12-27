@@ -1,5 +1,5 @@
-import { db, schema } from "@openten8/db";
-import type { RadioMetadataActionType } from "@openten8/types";
+import { db, schema } from "@open8/db";
+import type { RadioMetadataActionType } from "@open8/types";
 
 /**
  * Append a Radio connection-metadata event: operational history (join/leave,

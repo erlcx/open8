@@ -1,6 +1,6 @@
-@import "@openten8/ui/styles.css";
+@import "@open8/ui/styles.css";
 
-/* OpenTen8 Radio brand accent — the Radio product color (#01B7D4) drives `--info`. */
+/* Open8 Radio brand accent — the Radio product color (#01B7D4) drives `--info`. */
 :root,
 .dark {
   --info: 188 99% 42%;

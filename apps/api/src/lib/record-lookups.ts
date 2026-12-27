@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { db, schema } from "@openten8/db";
+import { db, schema } from "@open8/db";
 
 import { validationError } from "./errors";
 import { isUuid } from "./parse";

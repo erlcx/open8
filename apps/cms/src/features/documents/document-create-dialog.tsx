@@ -21,10 +21,10 @@ import {
   Stack,
   Textarea,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { useCreateDocument } from "../../lib/documents";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 
 interface DocumentCreateDialogProps {}
 

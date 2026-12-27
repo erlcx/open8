@@ -1,8 +1,8 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
-import { db, schema } from "@openten8/db";
-import { hasCommunityPermission, holdsPermissionInAnyScope } from "@openten8/permissions";
-import { imageScopes, sensitiveImageScopes, type ImageScope } from "@openten8/types";
+import { db, schema } from "@open8/db";
+import { hasCommunityPermission, holdsPermissionInAnyScope } from "@open8/permissions";
+import { imageScopes, sensitiveImageScopes, type ImageScope } from "@open8/types";
 
 import { getCommunityAccess, type CommunityAccess } from "../lib/access";
 import { writeAudit } from "../lib/audit";

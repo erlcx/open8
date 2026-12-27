@@ -31,11 +31,11 @@ import {
   Stack,
   Textarea,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { api, type IncidentDetail } from "../../lib/api";
 import type { SurfaceProps } from "../../lib/surfaces";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { useIncidentTypes } from "../../lib/cad-options";
 import { openCivilian } from "../records/civilians-surface";
 import { PanelHeaderSlot } from "../workspace/panel-header-slot";

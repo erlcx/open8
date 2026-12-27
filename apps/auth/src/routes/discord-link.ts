@@ -12,8 +12,8 @@ import {
 import { resolveSession } from "../lib/auth-session";
 import { updateDiscordLink } from "../lib/internal-api";
 
-const STATE_COOKIE = "openten8_discord_link_state";
-const RETURN_TO_COOKIE = "openten8_discord_link_return";
+const STATE_COOKIE = "open8_discord_link_state";
+const RETURN_TO_COOKIE = "open8_discord_link_return";
 
 interface DiscordProfile {
   id: string;

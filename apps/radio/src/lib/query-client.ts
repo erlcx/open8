@@ -1,4 +1,4 @@
-import { createQueryClient } from "@openten8/app-shell";
+import { createQueryClient } from "@open8/app-shell";
 
 /**
  * The app's shared React Query client. Radio needs a module-level singleton

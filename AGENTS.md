@@ -1,6 +1,6 @@
 # Working with this repo
 
-Guidance for AI agents (Claude Code, etc.) working in OpenTen8.
+Guidance for AI agents (Claude Code, etc.) working in Open8.
 
 ## How to work here (read this first)
 
@@ -22,7 +22,7 @@ Guidance for AI agents (Claude Code, etc.) working in OpenTen8.
 
 ## What this is
 
-OpenTen8 is a self-hosted suite for one ER:LC (Emergency Response: Liberty County) roleplay
+Open8 is a self-hosted suite for one ER:LC (Emergency Response: Liberty County) roleplay
 community: a **CMS** for managing members, departments, ranks, and permissions, plus a
 **CAD/MDT** (in progress). pnpm + Turbo monorepo.
 
@@ -45,19 +45,19 @@ community: a **CMS** for managing members, departments, ranks, and permissions, 
   persistence go through the API, with no direct DB access.
 - `apps/cms` — CMS, React + React Router + React Query + Tailwind (port 5174)
 - `apps/cad` — CAD app (early)
-- `apps/radio` — OpenTen8 Radio voice client, same stack as CMS/CAD (port 5177); voice via
+- `apps/radio` — Open8 Radio voice client, same stack as CMS/CAD (port 5177); voice via
   LiveKit (`docker compose up -d` runs the dev media server)
 
 ### Packages
-- `packages/db` — PostgreSQL + Drizzle schema and client (`@openten8/db`)
-- `packages/types` — shared domain types (`@openten8/types`)
-- `packages/permissions` — permission catalog + checks (`@openten8/permissions`)
+- `packages/db` — PostgreSQL + Drizzle schema and client (`@open8/db`)
+- `packages/types` — shared domain types (`@open8/types`)
+- `packages/permissions` — permission catalog + checks (`@open8/permissions`)
 - `packages/service-config` — site address, secrets, and service addresses every service reads
-  (`@openten8/service-config`)
-- `packages/ui` — shared presentational UI components (`@openten8/ui`)
-- `packages/api` — shared API transport: fetch client + `ApiError` (`@openten8/api-client`)
+  (`@open8/service-config`)
+- `packages/ui` — shared presentational UI components (`@open8/ui`)
+- `packages/api` — shared API transport: fetch client + `ApiError` (`@open8/api-client`)
 - `packages/app-shell` — shared React app glue for the product apps: login page, auth
-  session hooks, `RequireAuth`, query-client factory (`@openten8/app-shell`)
+  session hooks, `RequireAuth`, query-client factory (`@open8/app-shell`)
 
 ## Commands
 
@@ -68,20 +68,20 @@ pnpm typecheck      # turbo run typecheck — the primary check
 pnpm build
 pnpm db:push        # create the DB if needed + push the Drizzle schema
 docker compose up -d   # local S3 for the CDN, LiveKit for Radio
-pnpm --filter @openten8/permissions test   # the permissions unit tests
-pnpm --filter @openten8/api test           # who can reach every API route (needs Postgres)
-pnpm --filter @openten8/radio test         # Radio floor-control/priority arbitration
+pnpm --filter @open8/permissions test   # the permissions unit tests
+pnpm --filter @open8/api test           # who can reach every API route (needs Postgres)
+pnpm --filter @open8/radio test         # Radio floor-control/priority arbitration
 ```
 
 Verify a change with `pnpm typecheck` at minimum; build the affected app and run
-`@openten8/permissions` tests when touching permissions, `@openten8/api` tests when adding or
-changing a route, or `@openten8/radio` tests when
+`@open8/permissions` tests when touching permissions, `@open8/api` tests when adding or
+changing a route, or `@open8/radio` tests when
 touching Radio's floor control (`apps/radio/src/lib/voice/floor.ts`).
 
 ## Conventions & key decisions
 
 - **The API is the sole PostgreSQL owner.** Only `apps/api` and explicit database tooling may
-  import `@openten8/db` or receive `DATABASE_URL`. Auth, bot, integrations, CDN, and frontend
+  import `@open8/db` or receive `DATABASE_URL`. Auth, bot, integrations, CDN, and frontend
   services use secret-gated API contracts for platform persistence.
 
 - **Schema changes.** Change the schema directly, run `pnpm db:push` for your own database, then
@@ -90,8 +90,8 @@ touching Radio's floor control (`apps/radio/src/lib/voice/floor.ts`).
   been released yet, so **no backwards-compat/fallback shims**.
 - **Shared code lives in packages — extract on the second consumer, not before.** The product
   apps (CMS/CAD/Radio) stay thin around the shared packages, each at its own altitude:
-  presentational components in `@openten8/ui`, transport in `@openten8/api-client`, React app glue
-  (login, auth session, query client) in `@openten8/app-shell`. When you're about to copy a
+  presentational components in `@open8/ui`, transport in `@open8/api-client`, React app glue
+  (login, auth session, query client) in `@open8/app-shell`. When you're about to copy a
   component or helper from one app into another, move it to the right package instead — copies
   drift. But don't pre-abstract: code used by a single app stays in that app until a real second
   consumer exists, and app-specific things (each app's endpoint client, nav/top bars) are not
@@ -118,13 +118,13 @@ touching Radio's floor control (`apps/radio/src/lib/voice/floor.ts`).
   **owner is implicitly above everything** in the resolver. **Escalation guards** stop a non-owner
   from putting on (or handing out) a rank with permissions they don't hold. Catalog + tier helpers
   (`permissionTier`, `canRankGrant`, `rankPermissionKeys`) + `canManageDepartment` live in
-  `@openten8/permissions`; the per-route resolver is `apps/api/src/lib/access.ts`.
+  `@open8/permissions`; the per-route resolver is `apps/api/src/lib/access.ts`.
 - **CAD permissions are forward-config.** The granular `cad.*` permissions are real settings the
   CAD app will enforce once built; they're configurable on ranks now.
-- **One address.** Everything is served under `OPENTEN8_URL`: `/cms`, `/cad`, `/radio`, `/api`,
-  `/auth`, `/images`, `/live`. The web apps only use those paths (`site` in `@openten8/app-shell`),
+- **One address.** Everything is served under `OPEN8_URL`: `/cms`, `/cad`, `/radio`, `/api`,
+  `/auth`, `/images`, `/live`. The web apps only use those paths (`site` in `@open8/app-shell`),
   and Vite forwards them to the services in development. Image links are stored as `/images/…`,
-  without the domain. Every service secret is worked out from `OPENTEN8_SECRET`.
+  without the domain. Every service secret is worked out from `OPEN8_SECRET`.
 - **Images** go through the CDN service (`api.uploadImage`); use the `ImageUpload` and
   `EntityIcon` components. `EntityIcon` shows one universal placeholder when there's no image —
   do not invent intent-based fallback icons.

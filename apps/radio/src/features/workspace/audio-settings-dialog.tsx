@@ -21,7 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
   Switch
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { Slider } from "../../components/slider";
 import { updateSettings, useRadioSettings } from "../../lib/settings";

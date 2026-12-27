@@ -1,8 +1,8 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
-import { db, schema } from "@openten8/db";
-import { hasCommunityPermission } from "@openten8/permissions";
-import { licenseStatuses, type AuditActionType, type LicenseStatus } from "@openten8/types";
+import { db, schema } from "@open8/db";
+import { hasCommunityPermission } from "@open8/permissions";
+import { licenseStatuses, type AuditActionType, type LicenseStatus } from "@open8/types";
 
 import { getCommunityAccess, type CommunityAccess } from "../lib/access";
 import { writeAudit } from "../lib/audit";

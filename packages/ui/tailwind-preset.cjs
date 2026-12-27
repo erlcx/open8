@@ -1,15 +1,15 @@
 /**
- * Shared Tailwind preset for OpenTen8 apps.
+ * Shared Tailwind preset for Open8 apps.
  *
  * Consume it from an app's tailwind config:
  *
- *   import uiPreset from "@openten8/ui/tailwind-preset";
+ *   import uiPreset from "@open8/ui/tailwind-preset";
  *   export default {
  *     presets: [uiPreset],
  *     content: [..., "../../packages/ui/src/**\/*.{ts,tsx}"],
  *   } satisfies Config;
  *
- * Color tokens resolve to the CSS variables defined in `@openten8/ui/styles.css`.
+ * Color tokens resolve to the CSS variables defined in `@open8/ui/styles.css`.
  */
 
 const withAlpha = (variable) => `hsl(var(${variable}) / <alpha-value>)`;

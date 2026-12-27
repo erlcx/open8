@@ -21,11 +21,11 @@ import {
   IconButton,
   Textarea,
   useToast
-} from "@openten8/ui";
-import type { MemberStatus } from "@openten8/types";
+} from "@open8/ui";
+import type { MemberStatus } from "@open8/types";
 
 import { useChangeMemberStatus } from "../../lib/members";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { statusActions, type StatusActionMeta } from "./member-status";
 
 interface MemberActionsMenuProps {

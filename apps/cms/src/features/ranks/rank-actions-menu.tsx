@@ -7,7 +7,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   IconButton
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import type { Rank } from "../../lib/api";
 import { useConfirm } from "../../lib/use-confirm";

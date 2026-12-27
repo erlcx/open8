@@ -28,10 +28,10 @@ import {
   CommandList,
   CommandSeparator,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { api, type CadAccess, type UnitSummary } from "../../lib/api";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { useCallPriorities, useUnitStatuses } from "../../lib/cad-options";
 import { invalidateDispatch, openCallsQuery, unitsQuery } from "../../lib/query";
 import { useDebounced } from "../../lib/use-debounced";

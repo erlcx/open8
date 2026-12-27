@@ -1,4 +1,4 @@
-// One-off generator for the OpenTen8 CDN system-asset set.
+// One-off generator for the Open8 CDN system-asset set.
 // Rasterizes clean geometric SVG insignia/glyphs to PNG and converts the
 // fetched official ER:LC map to WebP, then writes a manifest.json.
 import { createRequire } from "node:module";
@@ -200,7 +200,7 @@ manifestAssets.push({
 const manifest = {
   version: 1,
   generatedNote:
-    "OpenTen8 platform system assets. Raster insignia/glyphs are generated from the sibling .svg sources (standard geometric symbols). The ER:LC map is the official PRC map from api.erlc.gg. Regenerate with apps/cdn/assets/system/generate.mjs.",
+    "Open8 platform system assets. Raster insignia/glyphs are generated from the sibling .svg sources (standard geometric symbols). The ER:LC map is the official PRC map from api.erlc.gg. Regenerate with apps/cdn/assets/system/generate.mjs.",
   assets: manifestAssets
 };
 writeFileSync(join(OUT, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");

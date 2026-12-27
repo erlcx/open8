@@ -19,11 +19,11 @@ import {
   SelectValue,
   Textarea,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 import { Radio } from "lucide-react";
 
 import { api, type CallRow } from "../../lib/api";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { useCallPriorities } from "../../lib/cad-options";
 import { invalidateDispatch, unitsQuery } from "../../lib/query";
 import { SectionEmpty } from "../workspace/section";

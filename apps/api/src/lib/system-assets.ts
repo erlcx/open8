@@ -1,5 +1,5 @@
-import { db, schema } from "@openten8/db";
-import { imageScopes, type ImageScope } from "@openten8/types";
+import { db, schema } from "@open8/db";
+import { imageScopes, type ImageScope } from "@open8/types";
 
 import { env } from "./env";
 

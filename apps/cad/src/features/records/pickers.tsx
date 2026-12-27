@@ -12,7 +12,7 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { api, type OwnerSummary, type CivilianSummary, type VehicleSummary } from "../../lib/api";
 

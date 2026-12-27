@@ -14,10 +14,10 @@ import {
   FieldLabel,
   Input,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { useRadioActions } from "../../../lib/actions";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import type { RadioCategory } from "../../../lib/api";
 
 interface CategoryFormDialogProps {

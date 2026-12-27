@@ -12,11 +12,11 @@ import {
   TableHeader,
   TableRow,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import type { DatasetListItem, FieldDefinition } from "../../lib/api";
 import { useDeleteField, useReorderFields, type FieldScopeRef } from "../../lib/field-schema";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { useConfirm } from "../../lib/use-confirm";
 import { FieldFormDialog } from "./field-form-dialog";
 import { FIELD_NOUNS, FIELD_TYPE_LABELS, configSummary, type FieldNoun } from "./field-meta";

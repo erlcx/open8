@@ -107,7 +107,7 @@ export type CallStatus = (typeof callStatuses)[number];
 /**
  * CAD modules a community can run. The owner toggles which tools exist at all;
  * who may *use* an enabled module is still governed by ranks and
- * the `cad.*` permissions (see `@openten8/permissions`). Order is the order shown in
+ * the `cad.*` permissions (see `@open8/permissions`). Order is the order shown in
  * the CMS configuration screen.
  */
 export const cadModules = [
@@ -949,7 +949,7 @@ export interface ParkedModerationEvent {
   detail: Record<string, unknown>;
 }
 
-// --- OpenTen8 Radio (voice) --------------------------------------------------
+// --- Open8 Radio (voice) --------------------------------------------------
 
 /**
  * What a radio channel access rule targets: `everyone` (a channel-wide grant),

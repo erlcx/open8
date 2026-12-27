@@ -1,4 +1,4 @@
-import { PanelStateIndicator, type PanelState } from "@openten8/ui";
+import { PanelStateIndicator, type PanelState } from "@open8/ui";
 
 import { useDispatchLink, type DispatchLinkStatus } from "./dispatch-realtime";
 import { useLiveState, type LiveStatus } from "./live-state";

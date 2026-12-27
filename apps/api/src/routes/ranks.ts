@@ -1,6 +1,6 @@
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from "fastify";
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
-import { db, schema } from "@openten8/db";
+import { db, schema } from "@open8/db";
 import {
   canManageDepartment,
   canRankGrant,
@@ -11,8 +11,8 @@ import {
   rankPermissionKeys,
   type PermissionKey,
   type PermissionSubject
-} from "@openten8/permissions";
-import type { AuditActionType } from "@openten8/types";
+} from "@open8/permissions";
+import type { AuditActionType } from "@open8/types";
 
 import { getCommunityAccess, type CommunityAccess } from "../lib/access";
 import { requireRequestContext } from "../lib/context";

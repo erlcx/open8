@@ -1,5 +1,5 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
-import { db, schema } from "@openten8/db";
+import { db, schema } from "@open8/db";
 
 /**
  * A member's resolved Radio identity — "callsign + name" (e.g. "2L-14 Dan"),

@@ -24,7 +24,7 @@ export interface RadioSettings {
   collapsedCategoryIds: string[];
 }
 
-const STORAGE_KEY = "openten8.radio.settings.v1";
+const STORAGE_KEY = "open8.radio.settings.v1";
 
 const DEFAULTS: RadioSettings = {
   inputDeviceId: "",

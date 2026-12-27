@@ -1,7 +1,7 @@
 import { createContext, useContext, useLayoutEffect, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { CommunityBranding } from "@openten8/types";
-import { applyAccentColor, withImageSize } from "@openten8/ui";
+import type { CommunityBranding } from "@open8/types";
+import { applyAccentColor, withImageSize } from "@open8/ui";
 
 import { PRODUCT_LABEL, type ProductKey } from "./products";
 
@@ -11,14 +11,14 @@ type Branding = CommunityBranding | null | undefined;
 /** Invalidate this after changing the community's name, logo or accent colour. */
 export const brandingQueryKey = ["branding"] as const;
 
-const STORAGE_KEY = "openten8:branding";
+const STORAGE_KEY = "open8:branding";
 
 /** The web apps fill this through `BrandingProvider`, the desktop shell on its own. */
 export const BrandingContext = createContext<Branding>(null);
 
 export const useBranding = () => useContext(BrandingContext);
 
-/** The last branding seen, so a page doesn't open in OpenTen8's colours and then switch. */
+/** The last branding seen, so a page doesn't open in Open8's colours and then switch. */
 function readStored(): CommunityBranding | undefined {
   try {
     return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") ?? undefined;
@@ -66,7 +66,7 @@ export function BrandingProvider({
     // What was stored may be old, so always check.
     initialDataUpdatedAt: 0
   });
-  // Unreachable, and nothing stored: fall back to OpenTen8's own brand.
+  // Unreachable, and nothing stored: fall back to Open8's own brand.
   const branding = query.isError ? (query.data ?? null) : query.data;
 
   useLayoutEffect(() => {
@@ -81,11 +81,11 @@ export function BrandingProvider({
 
 /** The product comes first because a tab cuts off the end. */
 function pageTitle(branding: CommunityBranding | null, product?: ProductKey) {
-  if (!branding) return product ? `OpenTen8 ${PRODUCT_LABEL[product]}` : "OpenTen8";
+  if (!branding) return product ? `Open8 ${PRODUCT_LABEL[product]}` : "Open8";
   return product ? `${PRODUCT_LABEL[product]} · ${branding.name}` : branding.name;
 }
 
-/** The community's logo and name, or OpenTen8's wordmark until the site is set up. */
+/** The community's logo and name, or Open8's wordmark until the site is set up. */
 export function Brand({ product, wordmarkUrl }: { product?: ProductKey; wordmarkUrl: string }) {
   const branding = useBranding();
 

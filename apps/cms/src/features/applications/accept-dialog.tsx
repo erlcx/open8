@@ -24,12 +24,12 @@ import {
   Stack,
   Textarea,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import type { ApplicationFormDetail } from "../../lib/api";
 import { useAcceptApplication } from "../../lib/applications";
 import { useRanks } from "../../lib/ranks";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 
 interface AcceptDialogProps {
   responseId: string;

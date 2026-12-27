@@ -1,5 +1,5 @@
 import { ListChecks } from "lucide-react";
-import { DescriptionItem, DescriptionList } from "@openten8/ui";
+import { DescriptionItem, DescriptionList } from "@open8/ui";
 
 import type { FieldDefinition } from "../../lib/api";
 import { SectionEmpty } from "../workspace/section";

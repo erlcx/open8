@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { FirstClassRecordType } from "@openten8/types";
+import type { FirstClassRecordType } from "@open8/types";
 
 import { api } from "./api";
 

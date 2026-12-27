@@ -45,8 +45,8 @@ import {
   TabsTrigger,
   Textarea,
   useToast
-} from "@openten8/ui";
-import type { ApplicationFormStatus } from "@openten8/types";
+} from "@open8/ui";
+import type { ApplicationFormStatus } from "@open8/types";
 
 import type { ApplicationFormDetail } from "../../lib/api";
 import {
@@ -57,7 +57,7 @@ import {
 } from "../../lib/applications";
 import { useDatasets } from "../../lib/datasets";
 import { useDepartments } from "../../lib/departments";
-import { errorMessage, isForbidden } from "@openten8/api-client";
+import { errorMessage, isForbidden } from "@open8/api-client";
 import { formatDate } from "../../lib/format";
 import { useConfirm } from "../../lib/use-confirm";
 import { useSearchParamState } from "../../lib/use-search-param";
@@ -72,7 +72,7 @@ import {
   responseStatusBadge,
   responseStatusLabel
 } from "./application-meta";
-import { applicationResponseStatuses, type ApplicationResponseStatus } from "@openten8/types";
+import { applicationResponseStatuses, type ApplicationResponseStatus } from "@open8/types";
 
 export function ApplicationFormPage() {
   const { viewer } = useCommunityContext();

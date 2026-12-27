@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2, Zap } from "lucide-react";
-import type { RadioChannelAccessSubject } from "@openten8/types";
+import type { RadioChannelAccessSubject } from "@open8/types";
 import {
   Alert,
   AlertDescription,
@@ -24,12 +24,12 @@ import {
   TooltipContent,
   TooltipTrigger,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { api, type AccessRuleInput, type RadioChannelNode } from "../../../lib/api";
 import { radioKeys } from "../../../lib/radio";
 import { useRadioActions } from "../../../lib/actions";
-import { errorMessage, isForbidden } from "@openten8/api-client";
+import { errorMessage, isForbidden } from "@open8/api-client";
 
 interface AccessRulesDialogProps {
   channel: RadioChannelNode;

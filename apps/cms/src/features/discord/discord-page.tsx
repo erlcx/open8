@@ -33,7 +33,7 @@ import {
   Stack,
   Switch,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import {
   api,
@@ -43,7 +43,7 @@ import {
   type DiscordMappingTarget,
   type DiscordRoleMapping
 } from "../../lib/api";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { useDepartments } from "../../lib/departments";
 import { useRanks } from "../../lib/ranks";
 import {
@@ -124,7 +124,7 @@ export function DiscordPage() {
         <Alert variant="warning">
           <AlertTitle>Discord isn't set up on this platform yet</AlertTitle>
           <AlertDescription>
-            The OpenTen8 Discord application hasn't been configured by the platform operator
+            The Open8 Discord application hasn't been configured by the platform operator
             (DISCORD_CLIENT_ID). Once it is, you'll be able to add the bot to your servers here.
           </AlertDescription>
         </Alert>
@@ -194,7 +194,7 @@ function ServersSection({
       <EmptyState
         icon={<MessageSquare aria-hidden />}
         title="No Discord servers connected"
-        description="Add the OpenTen8 bot to a Discord server to start syncing roles. You'll need Manage Server permission in Discord."
+        description="Add the Open8 bot to a Discord server to start syncing roles. You'll need Manage Server permission in Discord."
         action={<AddServerButton />}
       />
     );

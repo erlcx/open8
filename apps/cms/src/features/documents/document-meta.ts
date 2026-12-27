@@ -1,4 +1,4 @@
-import type { DocumentStatus, DocumentVisibility } from "@openten8/types";
+import type { DocumentStatus, DocumentVisibility } from "@open8/types";
 
 type BadgeVariant = "success" | "warning" | "info" | "neutral" | "destructive";
 

@@ -47,7 +47,7 @@ export function registerIpc(): void {
   });
   ipcMain.handle(IPC.authLogout, () => auth.logout());
   ipcMain.on(IPC.authCancel, () => auth.cancel());
-  /** "Retry" on the can't-reach-OpenTen8 screen: probe the session again. */
+  /** "Retry" on the can't-reach-Open8 screen: probe the session again. */
   ipcMain.handle(IPC.authRetry, () => auth.refresh());
 
   // --- shell chrome: radio strip ---------------------------------------
@@ -82,7 +82,7 @@ export function registerIpc(): void {
   ipcMain.on(IPC.updateCheck, () => void updater.check());
   ipcMain.on(IPC.updateInstall, () => void updater.quitAndInstall());
 
-  // --- product views (window.openten8) -------------------------------------
-  ipcMain.on(IPC.openTen8ReportRadio, (_e, state: RadioBridgeState) => radioState.set(state));
-  ipcMain.on(IPC.openTen8Notify, (_e, request) => notify(request));
+  // --- product views (window.open8) -------------------------------------
+  ipcMain.on(IPC.open8ReportRadio, (_e, state: RadioBridgeState) => radioState.set(state));
+  ipcMain.on(IPC.open8Notify, (_e, request) => notify(request));
 }

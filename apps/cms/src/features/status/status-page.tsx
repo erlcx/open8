@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { RefreshCw } from "lucide-react";
-import type { StatusCheck } from "@openten8/types";
+import type { StatusCheck } from "@open8/types";
 import {
   Badge,
   Button,
@@ -12,8 +12,8 @@ import {
   PageHeader,
   Stack,
   type BadgeProps
-} from "@openten8/ui";
-import { errorMessage } from "@openten8/api-client";
+} from "@open8/ui";
+import { errorMessage } from "@open8/api-client";
 
 import { api } from "../../lib/api";
 import { useCommunityContext } from "../communities/community-layout";

@@ -6,7 +6,7 @@ import { defineConfig, externalizeDepsPlugin } from "electron-vite";
  * electron-vite drives three build contexts:
  *  - main:    the Node/Electron main process (`out/main`)
  *  - preload: the two contextBridge scripts (`out/preload`) — one injected into the
- *             hosted product views (`window.openten8`), one into our own shell chrome
+ *             hosted product views (`window.open8`), one into our own shell chrome
  *             renderer (`window.shell`).
  *  - renderer: the thin React shell chrome (titlebar + product switcher + status strip
  *              + settings). The three PRODUCTS are hosted web apps loaded into managed

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, PhoneCall, Radio, Wrench } from "lucide-react";
-import { EmptyState, EntityIcon, Grid, Skeleton, Stat, StatusDot, type StatusTone } from "@openten8/ui";
+import { EmptyState, EntityIcon, Grid, Skeleton, Stat, StatusDot, type StatusTone } from "@open8/ui";
 
 import { openCallsQuery, unitsQuery } from "../../../lib/query";
 import { canSeeSurface, surfaceRegistry, type SurfaceProps } from "../../../lib/surfaces";

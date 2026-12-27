@@ -274,7 +274,7 @@ describe("view as rank", () => {
     api.app.inject({
       method,
       url: `/v1${path}`,
-      headers: { cookie: `as=${role}`, "x-openten8-view-as": rankId },
+      headers: { cookie: `as=${role}`, "x-open8-view-as": rankId },
       ...(body ? { payload: body } : {})
     });
 

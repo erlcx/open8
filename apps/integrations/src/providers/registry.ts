@@ -1,4 +1,4 @@
-import type { GameProvider as GameProviderId } from "@openten8/types";
+import type { GameProvider as GameProviderId } from "@open8/types";
 
 import { erlcProvider } from "./erlc";
 import type { GameProvider } from "./types";

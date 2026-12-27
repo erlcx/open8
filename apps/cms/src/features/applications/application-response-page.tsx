@@ -36,7 +36,7 @@ import {
   Timeline,
   TimelineItem,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import type { ApplicationResponseDetail, FieldDefinition } from "../../lib/api";
 import {
@@ -46,7 +46,7 @@ import {
   useDenyApplication,
   useSetApplicationStatus
 } from "../../lib/applications";
-import { errorMessage, isForbidden } from "@openten8/api-client";
+import { errorMessage, isForbidden } from "@open8/api-client";
 import { formatDate, formatDateTime } from "../../lib/format";
 import { useCommunityContext } from "../communities/community-layout";
 import { MemberAvatar } from "../members/member-avatar";

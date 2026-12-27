@@ -1,6 +1,6 @@
 import { and, ne, notInArray } from "drizzle-orm";
-import { db, schema } from "@openten8/db";
-import type { AuditActionType, AuditArea } from "@openten8/types";
+import { db, schema } from "@open8/db";
+import type { AuditActionType, AuditArea } from "@open8/types";
 
 export interface AuditInput {
   /** Null for system-originated events (e.g. provider webhooks) with no human actor. */

@@ -1,5 +1,5 @@
 import type { FastifyRequest } from "fastify";
-import type { schema } from "@openten8/db";
+import type { schema } from "@open8/db";
 
 import { findCommunity } from "./access";
 import { forbidden } from "./errors";

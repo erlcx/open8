@@ -20,9 +20,9 @@ import {
   PageHeader,
   Stack,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { CopyInput } from "../../components/copy-input";
 import type { GameConnection, GameServerSummary } from "../../lib/api";
 import {

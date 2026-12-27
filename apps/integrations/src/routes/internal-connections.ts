@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import type { EncryptedSecret, ServiceReport } from "@openten8/types";
+import type { EncryptedSecret, ServiceReport } from "@open8/types";
 
 import { decryptSecret, encryptSecret, maskHint } from "../lib/crypto";
 import { validationError } from "../lib/errors";

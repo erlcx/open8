@@ -1,4 +1,4 @@
-import type { StatusTone } from "@openten8/ui";
+import type { StatusTone } from "@open8/ui";
 
 /**
  * Presentation for the 9 radio connection states. The strip used to collapse all of

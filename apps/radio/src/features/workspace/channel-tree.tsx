@@ -12,7 +12,7 @@ import {
   Users,
   X
 } from "lucide-react";
-import type { RadioParticipant } from "@openten8/types";
+import type { RadioParticipant } from "@open8/types";
 import {
   Badge,
   Button,
@@ -30,7 +30,7 @@ import {
   TooltipTrigger,
   cn,
   type ConfirmDialogState
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { radioKeys, useRadioTree } from "../../lib/radio";
 import { toggleCategoryCollapsed, useRadioSettings } from "../../lib/settings";

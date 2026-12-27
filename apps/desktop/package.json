@@ -1,9 +1,9 @@
 {
-  "name": "@openten8/desktop",
+  "name": "@open8/desktop",
   "version": "0.0.0",
   "private": true,
-  "description": "Desktop shell for OpenTen8 CMS, CAD and Radio.",
-  "author": "OpenTen8",
+  "description": "Desktop shell for Open8 CMS, CAD and Radio.",
+  "author": "Open8",
   "license": "AGPL-3.0-or-later",
   "main": "out/main/index.js",
   "scripts": {
@@ -18,9 +18,9 @@
     "release:win": "electron-vite build && electron-builder --config electron-builder.config.cjs --win nsis --x64 --publish always"
   },
   "dependencies": {
-    "@openten8/app-shell": "workspace:*",
-    "@openten8/types": "workspace:*",
-    "@openten8/ui": "workspace:*",
+    "@open8/app-shell": "workspace:*",
+    "@open8/types": "workspace:*",
+    "@open8/ui": "workspace:*",
     "electron-updater": "^6.8.9",
     "uiohook-napi": "^1.5.5",
     "lucide-react": "^1.18.0"

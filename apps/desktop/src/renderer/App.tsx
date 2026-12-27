@@ -35,8 +35,8 @@ import {
   Spinner,
   StatusDot,
   applyAccentColor
-} from "@openten8/ui";
-import { BrandingContext, LoginPage } from "@openten8/app-shell";
+} from "@open8/ui";
+import { BrandingContext, LoginPage } from "@open8/app-shell";
 
 import {
   PRODUCT_IDS,
@@ -65,7 +65,7 @@ import {
 import { SettingsPanel } from "./Settings";
 import { shell } from "./shell-api";
 import { useOverlay, useReportedBarHeight } from "./overlay";
-import { productIconUrls, openTen8LogoUrl } from "./branding";
+import { productIconUrls, open8LogoUrl } from "./branding";
 
 const PRODUCT_LABEL: Record<ProductId, string> = { cms: "CMS", cad: "CAD", radio: "Radio" };
 const TAGLINE =
@@ -85,7 +85,7 @@ export function App() {
         <TitleBar />
         <div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
           <Spinner size="sm" />
-          Loading OpenTen8…
+          Loading Open8…
         </div>
       </div>
     );
@@ -125,10 +125,10 @@ function TitleBar({ children, onHome }: { children?: React.ReactNode; onHome?: (
             title="CMS overview"
             className="app-region-none px-1.5"
           >
-            <img src={openTen8LogoUrl} alt="Home" className="h-5 w-auto" />
+            <img src={open8LogoUrl} alt="Home" className="h-5 w-auto" />
           </Button>
         ) : (
-          <img src={openTen8LogoUrl} alt="OpenTen8" className="h-5 w-auto" />
+          <img src={open8LogoUrl} alt="Open8" className="h-5 w-auto" />
         )}
       </div>
       <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -187,7 +187,7 @@ function LoginScreen({ auth }: { auth: AuthState }) {
         <BrandingContext.Provider value={active?.branding ?? null}>
           <LoginPage
             tagline={TAGLINE}
-            logoUrl={openTen8LogoUrl}
+            logoUrl={open8LogoUrl}
             devLoginEnabled={shell.devLoginEnabled}
             className="h-full"
             error={error}
@@ -226,7 +226,7 @@ function OfflineScreen() {
         <ErrorState
           className="max-w-md border-0"
           icon={<WifiOff aria-hidden />}
-          title={`Can't reach ${active ? communityName(active) : "OpenTen8"}`}
+          title={`Can't reach ${active ? communityName(active) : "Open8"}`}
           description="Check your connection. Your session is still here — nothing has been signed out."
           retryLabel={retrying ? "Retrying…" : "Retry"}
           onRetry={() => {
@@ -323,7 +323,7 @@ function Chrome({ user }: { user: ShellUser }) {
             <AlertTitle>Push-to-talk needs Accessibility access</AlertTitle>
             <AlertDescription className="flex flex-wrap items-center gap-3">
               <span>
-                macOS blocks the global key hook until OpenTen8 is trusted, so{" "}
+                macOS blocks the global key hook until Open8 is trusted, so{" "}
                 {settings?.pttLabel ?? "your key"} does nothing while another app is focused.
               </span>
               <Button
@@ -468,7 +468,7 @@ function AccountMenu({
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-          OpenTen8 {shell.version}
+          Open8 {shell.version}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem destructive onSelect={() => void shell.logout()}>

@@ -1,6 +1,6 @@
 import { inArray } from "drizzle-orm";
-import { db, schema } from "@openten8/db";
-import type { PermissionKey } from "@openten8/permissions";
+import { db, schema } from "@open8/db";
+import type { PermissionKey } from "@open8/permissions";
 
 import { slugify } from "./slug";
 

@@ -8,7 +8,7 @@ import { useVoice } from "./voice-context";
  *  - reports the single voice connection's state to the shell (status strip + tray), and
  *  - applies mute/deafen/leave commands the shell/tray send back.
  *
- * Entirely desktop-optional: without `window.openten8` every hook is a no-op and the web
+ * Entirely desktop-optional: without `window.open8` every hook is a no-op and the web
  * app behaves identically.
  */
 export function DesktopIntegration() {

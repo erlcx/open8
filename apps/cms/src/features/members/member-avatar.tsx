@@ -1,5 +1,5 @@
 import { ImageOff } from "lucide-react";
-import { Avatar, AvatarFallback, AvatarImage } from "@openten8/ui";
+import { Avatar, AvatarFallback, AvatarImage } from "@open8/ui";
 
 interface MemberAvatarProps {
   /** Minimal account shape — only the linked Roblox avatar URL is needed. */

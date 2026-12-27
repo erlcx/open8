@@ -31,8 +31,8 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger
-} from "@openten8/ui";
-import { errorMessage } from "@openten8/api-client";
+} from "@open8/ui";
+import { errorMessage } from "@open8/api-client";
 
 import { env } from "../../lib/env";
 import { useDepartments } from "../../lib/departments";
@@ -40,7 +40,7 @@ import { useMembers } from "../../lib/members";
 import { formatMonthYear } from "../../lib/format";
 import { MemberAvatar } from "../members/member-avatar";
 import { useCommunityContext } from "./community-layout";
-import { communityAccessModeLabels as accessModeLabel } from "@openten8/types";
+import { communityAccessModeLabels as accessModeLabel } from "@open8/types";
 
 /** An X (formerly Twitter) glyph — lucide dropped its Twitter icon, so inline the mark. */
 function XMark({ className }: { className?: string }) {

@@ -23,7 +23,7 @@ interface ViewAsContextValue extends ViewAsState {
 const ViewAsContext = createContext<ViewAsContextValue | null>(null);
 
 const EMPTY: ViewAsState = { rankId: null, label: null };
-const STORAGE_KEY = "openten8:view-as";
+const STORAGE_KEY = "open8:view-as";
 
 function readStored(): ViewAsState {
   try {

@@ -13,7 +13,7 @@ import {
   TopNav,
   TopNavBrand,
   TopNavSpacer
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { useSession, useSignOut } from "./auth";
 import { Brand } from "./branding";
@@ -69,7 +69,7 @@ const OTHER_PRODUCTS: Record<ProductKey, ProductKey[]> = {
  * actually open the destination. Per-product differences are now just props — the
  * wordmark and the optional centre/status slots.
  *
- * Inside the OpenTen8 desktop shell the native chrome owns the brand, the product
+ * Inside the Open8 desktop shell the native chrome owns the brand, the product
  * switcher and the account menu, so the web bar stands down — but the slots have no
  * other mount point, so they keep a slim row of their own.
  */

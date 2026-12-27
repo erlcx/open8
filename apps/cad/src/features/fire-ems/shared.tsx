@@ -1,5 +1,5 @@
-import { Badge } from "@openten8/ui";
-import type { CadIncidentStatus } from "@openten8/types";
+import { Badge } from "@open8/ui";
+import type { CadIncidentStatus } from "@open8/types";
 
 import { useIncidentTypes } from "../../lib/cad-options";
 

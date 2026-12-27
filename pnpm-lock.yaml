@@ -38,16 +38,16 @@ importers:
       '@fastify/websocket':
         specifier: ^11.3.8
         version: 11.3.8
-      '@openten8/db':
+      '@open8/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@openten8/permissions':
+      '@open8/permissions':
         specifier: workspace:*
         version: link:../../packages/permissions
-      '@openten8/service-config':
+      '@open8/service-config':
         specifier: workspace:*
         version: link:../../packages/service-config
-      '@openten8/types':
+      '@open8/types':
         specifier: workspace:*
         version: link:../../packages/types
       dotenv:
@@ -87,7 +87,7 @@ importers:
       '@fastify/cors':
         specifier: ^11.0.1
         version: 11.2.0
-      '@openten8/service-config':
+      '@open8/service-config':
         specifier: workspace:*
         version: link:../../packages/service-config
       dotenv:
@@ -115,10 +115,10 @@ importers:
       '@fastify/cors':
         specifier: ^11.0.1
         version: 11.2.0
-      '@openten8/service-config':
+      '@open8/service-config':
         specifier: workspace:*
         version: link:../../packages/service-config
-      '@openten8/types':
+      '@open8/types':
         specifier: workspace:*
         version: link:../../packages/types
       discord.js:
@@ -146,16 +146,16 @@ importers:
 
   apps/cad:
     dependencies:
-      '@openten8/api-client':
+      '@open8/api-client':
         specifier: workspace:*
         version: link:../../packages/api
-      '@openten8/app-shell':
+      '@open8/app-shell':
         specifier: workspace:*
         version: link:../../packages/app-shell
-      '@openten8/types':
+      '@open8/types':
         specifier: workspace:*
         version: link:../../packages/types
-      '@openten8/ui':
+      '@open8/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       '@tanstack/react-query':
@@ -210,7 +210,7 @@ importers:
       '@fastify/multipart':
         specifier: ^9.0.3
         version: 9.4.0
-      '@openten8/service-config':
+      '@open8/service-config':
         specifier: workspace:*
         version: link:../../packages/service-config
       dotenv:
@@ -235,19 +235,19 @@ importers:
 
   apps/cms:
     dependencies:
-      '@openten8/api-client':
+      '@open8/api-client':
         specifier: workspace:*
         version: link:../../packages/api
-      '@openten8/app-shell':
+      '@open8/app-shell':
         specifier: workspace:*
         version: link:../../packages/app-shell
-      '@openten8/permissions':
+      '@open8/permissions':
         specifier: workspace:*
         version: link:../../packages/permissions
-      '@openten8/types':
+      '@open8/types':
         specifier: workspace:*
         version: link:../../packages/types
-      '@openten8/ui':
+      '@open8/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       '@tanstack/react-query':
@@ -299,13 +299,13 @@ importers:
 
   apps/desktop:
     dependencies:
-      '@openten8/app-shell':
+      '@open8/app-shell':
         specifier: workspace:*
         version: link:../../packages/app-shell
-      '@openten8/types':
+      '@open8/types':
         specifier: workspace:*
         version: link:../../packages/types
-      '@openten8/ui':
+      '@open8/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       electron-updater:
@@ -372,10 +372,10 @@ importers:
       '@fastify/cors':
         specifier: ^11.0.1
         version: 11.2.0
-      '@openten8/service-config':
+      '@open8/service-config':
         specifier: workspace:*
         version: link:../../packages/service-config
-      '@openten8/types':
+      '@open8/types':
         specifier: workspace:*
         version: link:../../packages/types
       dotenv:
@@ -400,16 +400,16 @@ importers:
 
   apps/radio:
     dependencies:
-      '@openten8/api-client':
+      '@open8/api-client':
         specifier: workspace:*
         version: link:../../packages/api
-      '@openten8/app-shell':
+      '@open8/app-shell':
         specifier: workspace:*
         version: link:../../packages/app-shell
-      '@openten8/types':
+      '@open8/types':
         specifier: workspace:*
         version: link:../../packages/types
-      '@openten8/ui':
+      '@open8/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       '@tanstack/react-query':
@@ -461,16 +461,16 @@ importers:
 
   apps/web:
     dependencies:
-      '@openten8/api-client':
+      '@open8/api-client':
         specifier: workspace:*
         version: link:../../packages/api
-      '@openten8/app-shell':
+      '@open8/app-shell':
         specifier: workspace:*
         version: link:../../packages/app-shell
-      '@openten8/types':
+      '@open8/types':
         specifier: workspace:*
         version: link:../../packages/types
-      '@openten8/ui':
+      '@open8/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       '@tanstack/react-query':
@@ -489,13 +489,13 @@ importers:
         specifier: ^7.18.8
         version: 7.18.8(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
     devDependencies:
-      '@openten8/cad':
+      '@open8/cad':
         specifier: workspace:*
         version: link:../cad
-      '@openten8/cms':
+      '@open8/cms':
         specifier: workspace:*
         version: link:../cms
-      '@openten8/radio':
+      '@open8/radio':
         specifier: workspace:*
         version: link:../radio
       '@types/node':
@@ -537,13 +537,13 @@ importers:
 
   packages/app-shell:
     dependencies:
-      '@openten8/api-client':
+      '@open8/api-client':
         specifier: workspace:*
         version: link:../api
-      '@openten8/types':
+      '@open8/types':
         specifier: workspace:*
         version: link:../types
-      '@openten8/ui':
+      '@open8/ui':
         specifier: workspace:*
         version: link:../ui
       '@tanstack/react-query':
@@ -577,7 +577,7 @@ importers:
 
   packages/db:
     dependencies:
-      '@openten8/types':
+      '@open8/types':
         specifier: workspace:*
         version: link:../types
       drizzle-orm:
@@ -632,7 +632,7 @@ importers:
 
   packages/ui:
     dependencies:
-      '@openten8/types':
+      '@open8/types':
         specifier: workspace:*
         version: link:../types
       '@radix-ui/react-accordion':

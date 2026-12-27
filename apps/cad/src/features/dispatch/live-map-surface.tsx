@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Map as MapIcon, Maximize, ZoomIn, ZoomOut } from "lucide-react";
-import { Badge, EmptyState, IconButton, Tooltip, TooltipContent, TooltipTrigger } from "@openten8/ui";
-import type { CadMapCalibration, LivePlayer } from "@openten8/types";
+import { Badge, EmptyState, IconButton, Tooltip, TooltipContent, TooltipTrigger } from "@open8/ui";
+import type { CadMapCalibration, LivePlayer } from "@open8/types";
 
 import { type Call, type UnitSummary } from "../../lib/api";
 import { env } from "../../lib/env";

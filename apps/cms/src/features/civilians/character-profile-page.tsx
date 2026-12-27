@@ -14,11 +14,11 @@ import {
   TabsList,
   TabsTrigger,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import type { Character, FieldDefinition } from "../../lib/api";
 import { useCharacter, useDeleteCharacter } from "../../lib/characters";
-import { errorMessage, isForbidden } from "@openten8/api-client";
+import { errorMessage, isForbidden } from "@open8/api-client";
 import { useCommunityContext } from "../communities/community-layout";
 import { useConfirm } from "../../lib/use-confirm";
 import { CharacterFormDialog } from "./character-form-dialog";

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import type { RadioParticipant } from "@openten8/types";
+import type { RadioParticipant } from "@open8/types";
 
 import { radioRealtimeUrl, type RadioPresenceEvent } from "../../lib/api";
 import { radioKeys } from "../../lib/radio";

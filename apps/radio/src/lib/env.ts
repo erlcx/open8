@@ -1,1 +1,1 @@
-export { site as env } from "@openten8/app-shell";
+export { site as env } from "@open8/app-shell";

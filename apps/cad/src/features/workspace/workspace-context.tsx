@@ -9,7 +9,7 @@ import {
   type ReactNode
 } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useToast } from "@openten8/ui";
+import { useToast } from "@open8/ui";
 
 import {
   api,

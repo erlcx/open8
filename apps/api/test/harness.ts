@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import type { AddressInfo, Socket } from "node:net";
-import { internalSecret } from "@openten8/service-config";
+import { internalSecret } from "@open8/service-config";
 import type { FastifyInstance, InjectOptions, RouteOptions } from "fastify";
 
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -40,7 +40,7 @@ export async function startApi() {
 
   // Imported late: env.ts reads AUTH_SERVICE_URL when it loads.
   const { buildApp } = await import("../src/app");
-  const { pool } = await import("@openten8/db");
+  const { pool } = await import("@open8/db");
 
   const { rows } = await pool.query("select tablename from pg_tables where schemaname = 'public'");
   await pool.query(`truncate ${rows.map((row) => `"${row.tablename}"`).join(", ")}`);

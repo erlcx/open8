@@ -1,15 +1,15 @@
-import { websocketUrl, type TopBarDetail } from "@openten8/app-shell";
-import { ApiError, type ApiErrorPayload } from "@openten8/api-client";
+import { websocketUrl, type TopBarDetail } from "@open8/app-shell";
+import { ApiError, type ApiErrorPayload } from "@open8/api-client";
 import type {
   RadioChannelAccessSubject,
   RadioPresenceEvent,
   RadioTransmitMode
-} from "@openten8/types";
+} from "@open8/types";
 
 import { env } from "./env";
 
-export { ApiError } from "@openten8/api-client";
-export type { RadioPresenceEvent } from "@openten8/types";
+export { ApiError } from "@open8/api-client";
+export type { RadioPresenceEvent } from "@open8/types";
 
 /**
  * The member's resolved capability for one channel (server-authoritative). `visible`

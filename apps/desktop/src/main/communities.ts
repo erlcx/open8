@@ -1,5 +1,5 @@
 import { dialog, net, type MessageBoxOptions } from "electron";
-import type { CommunityBranding } from "@openten8/types";
+import type { CommunityBranding } from "@open8/types";
 
 import type { AddServerResult } from "../shared/contract";
 import { auth } from "./auth";
@@ -31,7 +31,7 @@ export async function addCommunity(input: string): Promise<AddServerResult> {
     return { ok: false, error: `${typed.host} isn't working right now. Try again later.` };
   }
   const branding = await readBranding(response);
-  if (branding === undefined) return { ok: false, error: `There's no OpenTen8 at ${typed.host}.` };
+  if (branding === undefined) return { ok: false, error: `There's no Open8 at ${typed.host}.` };
 
   // The site may have sent us on, from http to https or to another domain.
   const url = new URL(response.url || typed.origin).origin;
@@ -111,7 +111,7 @@ function parseAddress(input: string): URL | null {
   }
 }
 
-/** `null` is an OpenTen8 that isn't set up yet, `undefined` something else entirely. */
+/** `null` is an Open8 that isn't set up yet, `undefined` something else entirely. */
 async function readBranding(response: Response): Promise<CommunityBranding | null | undefined> {
   if (!response.ok) return undefined;
   const body = (await response.json().catch(() => null)) as {

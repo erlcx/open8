@@ -1,4 +1,4 @@
-import { DescriptionList } from "@openten8/ui";
+import { DescriptionList } from "@open8/ui";
 
 import type { FieldDefinition } from "../../lib/api";
 import { FieldValueDisplay } from "../records/field-value-display";

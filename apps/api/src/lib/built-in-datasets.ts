@@ -1,6 +1,6 @@
 import { and, eq, inArray, max, ne } from "drizzle-orm";
-import { db, schema } from "@openten8/db";
-import type { BuiltInDatasetKind, DatasetKind, FieldType } from "@openten8/types";
+import { db, schema } from "@open8/db";
+import type { BuiltInDatasetKind, DatasetKind, FieldType } from "@open8/types";
 
 import { fieldScopeFilter, type FieldScope } from "./field-definitions";
 import { uniqueSlug } from "./slug";

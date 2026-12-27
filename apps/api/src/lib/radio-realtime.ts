@@ -1,8 +1,8 @@
 import type { WebSocket } from "@fastify/websocket";
-import type { RadioParticipant, RadioPresenceEvent } from "@openten8/types";
+import type { RadioParticipant, RadioPresenceEvent } from "@open8/types";
 
 /**
- * OpenTen8 Radio presence — who is connected where — is IN-MEMORY ONLY (no
+ * Open8 Radio presence — who is connected where — is IN-MEMORY ONLY (no
  * presence in the DB). It's fed by LiveKit webhooks (participant joined/left) and
  * fanned out over the `@fastify/websocket` route, following the `cad-realtime.ts`
  * pattern. Live speaking state is not here; it comes from LiveKit client events.

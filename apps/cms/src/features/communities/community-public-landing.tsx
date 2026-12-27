@@ -14,15 +14,15 @@ import {
   LoadingState,
   Stack,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { AppHeader } from "../../components/app-header";
 import { CopyInput } from "../../components/copy-input";
 import type { CommunityProfile, PublicViewer } from "../../lib/api";
 import { usePublicCommunity, useJoinCommunity } from "../../lib/communities";
 import { invalidateCommunity } from "../../lib/query-keys";
-import { errorMessage } from "@openten8/api-client";
-import { communityAccessModeLabels as accessModeLabel } from "@openten8/types";
+import { errorMessage } from "@open8/api-client";
+import { communityAccessModeLabels as accessModeLabel } from "@open8/types";
 import { CommunitySetupPage } from "./community-setup-page";
 
 /**

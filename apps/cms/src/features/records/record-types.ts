@@ -1,4 +1,4 @@
-import type { FirstClassRecordType } from "@openten8/types";
+import type { FirstClassRecordType } from "@open8/types";
 
 export interface RecordTypeMeta {
   type: FirstClassRecordType;

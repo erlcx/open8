@@ -26,7 +26,7 @@ app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
 
 configureAppIdentity();
 
-// Single-instance lock so the openten8:// deep link reaches the running app instead of
+// Single-instance lock so the open8:// deep link reaches the running app instead of
 // spawning a second one (Windows/Linux path); cold-start URLs are read from argv.
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -88,7 +88,7 @@ if (!gotLock) {
 }
 
 /**
- * Register openten8:// as this app's protocol handler. In dev on Windows the launcher
+ * Register open8:// as this app's protocol handler. In dev on Windows the launcher
  * must be told the exact exec path + script arg so the OS re-invokes electron-vite's
  * entry; packaged builds register the installed binary (electron-builder also writes
  * the registry keys via the NSIS `protocols` config).
@@ -175,8 +175,8 @@ function announceUpdate(status: UpdateStatus): void {
   announcedUpdateVersion = status.version;
   if (!Notification.isSupported()) return;
   const notification = new Notification({
-    title: `OpenTen8 ${status.version} is ready`,
-    body: "Restart OpenTen8 to finish updating."
+    title: `Open8 ${status.version} is ready`,
+    body: "Restart Open8 to finish updating."
   });
   notification.on("click", () => windows.openSettings());
   notification.show();

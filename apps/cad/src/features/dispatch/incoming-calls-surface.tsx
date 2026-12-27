@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, PhoneIncoming, Plus } from "lucide-react";
-import { Badge, Button, TableBody, TableRow } from "@openten8/ui";
-import type { IncomingCall, LivePlayer } from "@openten8/types";
+import { Badge, Button, TableBody, TableRow } from "@open8/ui";
+import type { IncomingCall, LivePlayer } from "@open8/types";
 
 import type { SurfaceProps } from "../../lib/surfaces";
 import { openCallsQuery } from "../../lib/query";

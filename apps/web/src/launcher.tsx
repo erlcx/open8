@@ -1,6 +1,6 @@
 import { ArrowRight, LogOut, Settings2 } from "lucide-react";
-import { Button, brandAssetUrl, type BrandAssetId } from "@openten8/ui";
-import { Brand, useSession, useSignOut } from "@openten8/app-shell";
+import { Button, brandAssetUrl, type BrandAssetId } from "@open8/ui";
+import { Brand, useSession, useSignOut } from "@open8/app-shell";
 
 import { env } from "./env";
 import { useProductAccess } from "./product-access";
@@ -114,7 +114,7 @@ export function Launcher() {
       <div className="relative">
         <header className="border-b border-border/60">
           <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-5 sm:px-8">
-            <Brand wordmarkUrl={brandAssetUrl(env.cdnUrl, "openten8-wordmark", 220)} />
+            <Brand wordmarkUrl={brandAssetUrl(env.cdnUrl, "open8-wordmark", 220)} />
             <div className="flex items-center gap-3">
               <span className="hidden text-sm text-muted-foreground sm:inline">{displayName}</span>
               <Button

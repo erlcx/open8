@@ -41,11 +41,11 @@ import {
   SegmentedControl,
   SegmentedControlItem,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { CadTopBar } from "../../components/cad-top-bar";
 import type { CadAccess, CadDispatchSnapshot, CadLayoutMode, CadLayoutWindow, CadWorkspaceLayout } from "../../lib/api";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { CadOptionsProvider } from "../../lib/cad-options";
 import { canSeeSurface, surfaceRegistry, type SurfaceDefinition } from "../../lib/surfaces";
 import { DutyWidget } from "../dispatch/duty-widget";

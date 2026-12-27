@@ -14,11 +14,11 @@ import {
   Stack,
   Switch,
   Textarea
-} from "@openten8/ui";
-import { isTextFormat, matchesTextFormat, TEXT_VALUE_LIMIT, textFormats } from "@openten8/types";
+} from "@open8/ui";
+import { isTextFormat, matchesTextFormat, TEXT_VALUE_LIMIT, textFormats } from "@open8/types";
 
 import { api, type DatasetEntry, type FieldDefinition } from "../../lib/api";
-import { CommunityImagePicker } from "@openten8/ui";
+import { CommunityImagePicker } from "@open8/ui";
 import { entryDetail, entryLabel } from "./entry-label";
 import { getAutoFillRules, getSelectOptions } from "./field-meta";
 

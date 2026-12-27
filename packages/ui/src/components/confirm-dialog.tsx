@@ -88,7 +88,7 @@ export function ConfirmDialog({ state, onClose }: ConfirmDialogProps) {
 
 /**
  * Read a message off whatever the confirm threw. Kept local rather than importing
- * `@openten8/api-client` so the UI package stays free of transport dependencies; the
+ * `@open8/api-client` so the UI package stays free of transport dependencies; the
  * `ApiError` shape it produces is a plain `Error` with a useful `message`.
  */
 function messageFor(err: unknown): string {

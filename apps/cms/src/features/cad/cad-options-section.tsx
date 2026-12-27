@@ -14,8 +14,8 @@ import {
   SelectTrigger,
   SelectValue,
   Stack
-} from "@openten8/ui";
-import { cadOptionColors, type CadOption, type CadOptionColor } from "@openten8/types";
+} from "@open8/ui";
+import { cadOptionColors, type CadOption, type CadOptionColor } from "@open8/types";
 
 import type { CadOptionInput } from "../../lib/api";
 

@@ -27,12 +27,12 @@ await rm(stagingDir, { recursive: true, force: true });
 await mkdir(stagingDir, { recursive: true });
 
 for (const product of ["cms", "cad", "radio"]) {
-  await run("pnpm", ["--filter", `@openten8/${product}`, "build"]);
+  await run("pnpm", ["--filter", `@open8/${product}`, "build"]);
 }
 
 await run("pnpm", [
   "--filter",
-  "@openten8/web",
+  "@open8/web",
   "exec",
   "vite",
   "build",
@@ -50,4 +50,4 @@ for (const product of ["cms", "cad", "radio"]) {
 await rm(outputDir, { recursive: true, force: true });
 await rename(stagingDir, outputDir);
 
-console.log("Combined OpenTen8 web artifact is ready in apps/web/build.");
+console.log("Combined Open8 web artifact is ready in apps/web/build.");

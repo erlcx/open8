@@ -29,12 +29,12 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger
-} from "@openten8/ui";
-import type { CadModule } from "@openten8/types";
+} from "@open8/ui";
+import type { CadModule } from "@open8/types";
 
 import { api, type CadAccess, type CivilianProfile, type LeoRecordType } from "../../lib/api";
 import type { SurfaceProps } from "../../lib/surfaces";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { canUseModule } from "../../lib/modules";
 import { useDebounced } from "../../lib/use-debounced";
 import { ActivityFeed } from "../workspace/activity-feed";

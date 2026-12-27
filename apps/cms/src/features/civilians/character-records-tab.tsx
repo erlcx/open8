@@ -16,11 +16,11 @@ import {
   TableHead,
   TableHeader,
   TableRow
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import type { CivilianRecord, FieldDefinition } from "../../lib/api";
 import { useRecords } from "../../lib/records";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { customFieldSummary } from "./custom-fields";
 import { CIVILIAN_RECORD_TYPES, recordStatus, type RecordTypeMeta } from "./record-status";
 import { RecordFormDialog } from "./record-form-dialog";

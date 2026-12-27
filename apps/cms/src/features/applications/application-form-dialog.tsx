@@ -26,12 +26,12 @@ import {
   Stack,
   Textarea,
   useToast
-} from "@openten8/ui";
-import type { ApplicationFormKind } from "@openten8/types";
+} from "@open8/ui";
+import type { ApplicationFormKind } from "@open8/types";
 
 import { useDepartments } from "../../lib/departments";
 import { useCreateApplicationForm } from "../../lib/applications";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { useCommunityContext } from "../communities/community-layout";
 
 interface ApplicationFormDialogProps {

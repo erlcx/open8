@@ -20,11 +20,11 @@ import {
   TableHead,
   TableHeader,
   TableRow
-} from "@openten8/ui";
-import { memberStatuses, type MemberStatus } from "@openten8/types";
+} from "@open8/ui";
+import { memberStatuses, type MemberStatus } from "@open8/types";
 
 import { useMembers } from "../../lib/members";
-import { errorMessage, isForbidden } from "@openten8/api-client";
+import { errorMessage, isForbidden } from "@open8/api-client";
 import type { MemberListItem } from "../../lib/api";
 import { formatDate } from "../../lib/format";
 import { useSearchParamState } from "../../lib/use-search-param";

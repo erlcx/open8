@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Mic, MicOff, MoreVertical, SignalLow, SignalZero, Volume2, Zap } from "lucide-react";
-import type { RadioParticipant } from "@openten8/types";
+import type { RadioParticipant } from "@open8/types";
 import {
   Avatar,
   AvatarFallback,
@@ -21,8 +21,8 @@ import {
   TooltipTrigger,
   cn,
   useToast
-} from "@openten8/ui";
-import { errorMessage } from "@openten8/api-client";
+} from "@open8/ui";
+import { errorMessage } from "@open8/api-client";
 
 import { Slider } from "../../components/slider";
 import { useRadioActions } from "../../lib/actions";

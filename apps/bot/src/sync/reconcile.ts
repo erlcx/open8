@@ -1,4 +1,4 @@
-import type { DiscordSyncStatus } from "@openten8/types";
+import type { DiscordSyncStatus } from "@open8/types";
 
 import {
   addGuildMemberRole,

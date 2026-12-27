@@ -37,11 +37,11 @@ import {
   TabsTrigger,
   Textarea,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import type { DatasetDetail } from "../../lib/api";
 import { useDataset, useDatasets, useDeleteDataset, useDeleteDatasetEntry, useUpdateDataset } from "../../lib/datasets";
-import { errorMessage, isForbidden } from "@openten8/api-client";
+import { errorMessage, isForbidden } from "@open8/api-client";
 import { useConfirm } from "../../lib/use-confirm";
 import { useCommunityContext } from "../communities/community-layout";
 import { DATASET_KIND_LABELS } from "./dataset-meta";

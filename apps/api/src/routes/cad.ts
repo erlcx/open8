@@ -1,9 +1,9 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { and, eq, isNull } from "drizzle-orm";
-import { db, schema } from "@openten8/db";
-import { cadCapabilities, hasCommunityPermission } from "@openten8/permissions";
-import { builtInUnitStatuses, cadModuleCatalog } from "@openten8/types";
-import type { CadFireEmsConfig, CadHistoryConfig, CadLists, CadMapConfig, CadModule } from "@openten8/types";
+import { db, schema } from "@open8/db";
+import { cadCapabilities, hasCommunityPermission } from "@open8/permissions";
+import { builtInUnitStatuses, cadModuleCatalog } from "@open8/types";
+import type { CadFireEmsConfig, CadHistoryConfig, CadLists, CadMapConfig, CadModule } from "@open8/types";
 
 import { getCommunityAccess } from "../lib/access";
 import { resolveCadAccess } from "../lib/cad-access";

@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { secretFor } from "@openten8/service-config";
-import type { EncryptedSecret } from "@openten8/types";
+import { secretFor } from "@open8/service-config";
+import type { EncryptedSecret } from "@open8/types";
 
 const ALGORITHM = "aes-256-gcm";
 const IV_BYTES = 12;

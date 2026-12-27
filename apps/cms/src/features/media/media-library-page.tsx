@@ -43,11 +43,11 @@ import {
   TabsTrigger,
   useToast,
   withImageSize
-} from "@openten8/ui";
-import { imageScopeCatalog, type ImageScope } from "@openten8/types";
+} from "@open8/ui";
+import { imageScopeCatalog, type ImageScope } from "@open8/types";
 
 import type { MediaLibraryImage, ScopedDefault } from "../../lib/api";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { useArchiveScopedImage, useMediaLibrary, useUpdateScopedImage } from "../../lib/media";
 import { formatDate } from "../../lib/format";
 import { usePageParam, useSearchParamState } from "../../lib/use-search-param";

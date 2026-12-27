@@ -1,4 +1,4 @@
-import { ApiError, type ApiErrorPayload } from "@openten8/api-client";
+import { ApiError, type ApiErrorPayload } from "@open8/api-client";
 import type {
   AnnouncementStatus,
   AnnouncementVisibility,
@@ -32,11 +32,11 @@ import type {
   RecordType,
   StatusCheck,
   WarrantStatus
-} from "@openten8/types";
+} from "@open8/types";
 
 import { env } from "./env";
 
-export { ApiError } from "@openten8/api-client";
+export { ApiError } from "@open8/api-client";
 
 /** The community's CAD settings. */
 export interface CadModuleSettings extends CadLists {
@@ -1208,7 +1208,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     ...options,
     headers: {
       ...(options?.body ? { "content-type": "application/json" } : {}),
-      ...(viewAsRankId ? { "x-openten8-view-as": viewAsRankId } : {}),
+      ...(viewAsRankId ? { "x-open8-view-as": viewAsRankId } : {}),
       ...options?.headers
     }
   });

@@ -1,11 +1,11 @@
 import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LogOut, MapPin, PhoneCall, Plus, Radio, UserPlus } from "lucide-react";
-import { Badge, Button, EmptyState, ErrorState, Kbd, LoadingState, useToast } from "@openten8/ui";
+import { Badge, Button, EmptyState, ErrorState, Kbd, LoadingState, useToast } from "@open8/ui";
 
 import { api } from "../../lib/api";
 import type { SurfaceProps } from "../../lib/surfaces";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { useUnitStatuses } from "../../lib/cad-options";
 import { invalidateDispatch, unitsQuery } from "../../lib/query";
 import { useLiveState } from "../workspace/live-state";

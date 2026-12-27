@@ -1,5 +1,5 @@
 import { and, eq, isNull } from "drizzle-orm";
-import { db, schema } from "@openten8/db";
+import { db, schema } from "@open8/db";
 import {
   canAccessCommunity,
   canRankGrant,
@@ -9,7 +9,7 @@ import {
   type PermissionKey,
   type PermissionScope,
   type PermissionSubject
-} from "@openten8/permissions";
+} from "@open8/permissions";
 
 import type { ActorContext } from "./context";
 import { forbidden, notFound } from "./errors";

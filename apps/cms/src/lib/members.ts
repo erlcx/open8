@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { MemberStatus } from "@openten8/types";
+import type { MemberStatus } from "@open8/types";
 
 import { api, type InviteMemberInput, type MemberStatusAction } from "./api";
 import { invalidateCommunity } from "./query-keys";

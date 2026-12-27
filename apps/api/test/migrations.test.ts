@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { schema } from "@openten8/db";
+import { schema } from "@open8/db";
 import { generateDrizzleJson } from "drizzle-kit/api";
 import { expect, it } from "vitest";
 

@@ -1,7 +1,7 @@
 import cadIcon from "./assets/cad-icon.webp";
 import cmsIcon from "./assets/cms-icon.webp";
 import radioIcon from "./assets/radio-icon.webp";
-import wordmark from "./assets/openten8-wordmark.webp";
+import wordmark from "./assets/open8-wordmark.webp";
 
 /**
  * The shell's own brand marks, bundled with the renderer.
@@ -11,7 +11,7 @@ import wordmark from "./assets/openten8-wordmark.webp";
  * titlebar and product switcher as broken images. Community logos are still CDN
  * urls: those are user uploads and cannot be bundled.
  */
-export const openTen8LogoUrl = wordmark;
+export const open8LogoUrl = wordmark;
 export const productIconUrls = {
   cms: cmsIcon,
   cad: cadIcon,

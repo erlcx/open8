@@ -13,11 +13,11 @@ import {
   TableHeader,
   TableRow,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import type { FieldDefinition, Vehicle } from "../../lib/api";
 import { useDeleteVehicle, useVehicles } from "../../lib/vehicles";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { useConfirm } from "../../lib/use-confirm";
 import { customFieldSummary } from "./custom-fields";
 import { VehicleFormDialog } from "./vehicle-form-dialog";

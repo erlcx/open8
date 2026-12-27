@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { and, eq, isNotNull, isNull, ne } from "drizzle-orm";
-import { db, schema } from "@openten8/db";
+import { db, schema } from "@open8/db";
 
 import { findCommunity } from "../lib/access";
 import { env } from "../lib/env";

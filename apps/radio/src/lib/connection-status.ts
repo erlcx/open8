@@ -1,4 +1,4 @@
-import type { RadioConnectionState } from "@openten8/types";
+import type { RadioConnectionState } from "@open8/types";
 
 export type StatusTone = "idle" | "pending" | "live" | "transmit" | "warn" | "error";
 

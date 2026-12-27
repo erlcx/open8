@@ -19,7 +19,7 @@ import {
   Stack,
   Switch,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 import {
   builtInUnitStatuses,
   type CadLists,
@@ -27,11 +27,11 @@ import {
   type CadMapConfig,
   type CadMapSource,
   type CadModule
-} from "@openten8/types";
+} from "@open8/types";
 
 import { api, type CadOptionInput } from "../../lib/api";
-import { CommunityImagePicker } from "@openten8/ui";
-import { errorMessage } from "@openten8/api-client";
+import { CommunityImagePicker } from "@open8/ui";
+import { errorMessage } from "@open8/api-client";
 import { useCadSettings, useUpdateCadSettings } from "../../lib/cad";
 import { useCommunityContext } from "../communities/community-layout";
 import { CadOptionsSection } from "./cad-options-section";

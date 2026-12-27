@@ -16,11 +16,11 @@ import {
   TableHeader,
   TableRow,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import type { License, LicenseType } from "../../lib/api";
 import { useLicenses, useLicenseTypes, useRevokeLicense } from "../../lib/licenses";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { formatDate } from "../../lib/format";
 import { useConfirm } from "../../lib/use-confirm";
 import { LicenseFormDialog } from "./license-form-dialog";

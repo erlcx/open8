@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedNote": "OpenTen8 platform system assets. Raster insignia/glyphs are generated from the sibling .svg sources (standard geometric symbols). The ER:LC map is the official PRC map from api.erlc.gg. Regenerate with apps/cdn/assets/system/generate.mjs.",
+  "generatedNote": "Open8 platform system assets. Raster insignia/glyphs are generated from the sibling .svg sources (standard geometric symbols). The ER:LC map is the official PRC map from api.erlc.gg. Regenerate with apps/cdn/assets/system/generate.mjs.",
   "assets": [
     {
       "id": "rank-chevron-1",

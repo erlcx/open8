@@ -25,10 +25,10 @@ import {
   setCookies
 } from "../lib/cookies";
 
-const OAUTH_STATE_COOKIE = "openten8_oauth_state";
-const OAUTH_RETURN_TO_COOKIE = "openten8_oauth_return_to";
-/** Marks an in-flight OAuth round-trip as a desktop (openten8://) login; holds the pending id. */
-const DESKTOP_LOGIN_COOKIE = "openten8_desktop_login";
+const OAUTH_STATE_COOKIE = "open8_oauth_state";
+const OAUTH_RETURN_TO_COOKIE = "open8_oauth_return_to";
+/** Marks an in-flight OAuth round-trip as a desktop (open8://) login; holds the pending id. */
+const DESKTOP_LOGIN_COOKIE = "open8_desktop_login";
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30;
 
 interface RobloxProfile {
@@ -195,7 +195,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
 
       const { account, session } = await loginProfile(profile, request);
 
-      // Desktop (openten8://) branch: this OAuth round-trip was started by the shell. Mint a
+      // Desktop (open8://) branch: this OAuth round-trip was started by the shell. Mint a
       // one-time exchange code bound to the PKCE challenge and deep-link the browser back
       // — do NOT hand the browser the session cookie; the session belongs to the desktop
       // app, redeemed via /desktop/login/redeem. Reuses the same session machinery.
@@ -290,8 +290,8 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     return reply.redirect(returnTo);
   });
 
-  // --- Desktop (openten8://) login ------------------------------------------
-  // The OpenTen8 shell opens this in the system browser with a PKCE code challenge. We
+  // --- Desktop (open8://) login ------------------------------------------
+  // The Open8 shell opens this in the system browser with a PKCE code challenge. We
   // store a short-TTL pending login and run the SAME Roblox OAuth flow; `/callback`
   // detects the desktop cookie and finishes by deep-linking back with an exchange code.
   app.get("/desktop/login/initiate", async (request, reply) => {

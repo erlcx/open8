@@ -12,7 +12,7 @@ import {
   Input,
   PanelFooter,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import {
   api,
@@ -22,7 +22,7 @@ import {
   type LeoRecordType,
   type RecordCharacterRef
 } from "../../lib/api";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { FieldValueForm } from "./field-value-form";
 import { CharacterPicker } from "./pickers";
 

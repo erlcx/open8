@@ -7,7 +7,7 @@ import {
   type Participant,
   type RemoteParticipant
 } from "livekit-client";
-import type { RadioConnectionState, RadioTransmitMode } from "@openten8/types";
+import type { RadioConnectionState, RadioTransmitMode } from "@open8/types";
 
 import { api, ApiError, type JoinResponse } from "../api";
 import { clamp01 } from "../settings";
@@ -21,7 +21,7 @@ import { playBusyTone, playEndTone, playStartTone } from "./tones";
 
 /**
  * The immutable view of the voice engine that React renders. `connectionState` is
- * the single 9-state enum from `@openten8/types`; the extra booleans let the controls
+ * the single 9-state enum from `@open8/types`; the extra booleans let the controls
  * surface modifiers (device missing, poor connection, staff/self mute) without ever
  * rendering "connected" while the media connection is actually down.
  */
@@ -94,7 +94,7 @@ const MAX_TRANSMIT_MS = 30_000;
 /** Reconnect backoff schedule (ms) when the media connection drops unexpectedly. */
 const RECONNECT_BACKOFF = [1_000, 2_000, 4_000, 8_000];
 /** LiveKit data-channel topic carrying the floor protocol (who is keyed up). */
-const FLOOR_TOPIC = "openten8.floor";
+const FLOOR_TOPIC = "open8.floor";
 /** Drop a floor claim we never saw released (sender crashed / left ungracefully). */
 const FLOOR_STALE_MS = MAX_TRANSMIT_MS + 5_000;
 

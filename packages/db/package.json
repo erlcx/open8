@@ -1,5 +1,5 @@
 {
-  "name": "@openten8/db",
+  "name": "@open8/db",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -11,7 +11,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@openten8/types": "workspace:*",
+    "@open8/types": "workspace:*",
     "drizzle-orm": "^0.45.2",
     "pg": "^8.16.3"
   },

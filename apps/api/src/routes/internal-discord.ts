@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { and, asc, eq, ilike, isNull, ne } from "drizzle-orm";
-import { db, schema } from "@openten8/db";
-import { hasCommunityPermission, hasDepartmentPermission } from "@openten8/permissions";
+import { db, schema } from "@open8/db";
+import { hasCommunityPermission, hasDepartmentPermission } from "@open8/permissions";
 
 import { getCommunityAccess, requireCommunity, type CommunityAccess } from "../lib/access";
 import { loadFieldDefinitions, type FieldScope } from "../lib/field-definitions";
@@ -72,7 +72,7 @@ async function requireGuildCommunity(guildId: string): Promise<Community> {
     )
   });
   if (!connection) {
-    throw notFound("This server isn't connected to an OpenTen8 community.");
+    throw notFound("This server isn't connected to an Open8 community.");
   }
   return requireCommunity();
 }
@@ -94,7 +94,7 @@ async function actorAccess(discordUserId: string, isMutating: boolean): Promise<
     where: eq(schema.platformAccounts.discordUserId, discordUserId)
   });
   if (!account) {
-    throw forbidden("Your Discord isn't linked to an OpenTen8 account yet. Run /verify to link it.");
+    throw forbidden("Your Discord isn't linked to an Open8 account yet. Run /verify to link it.");
   }
   return getCommunityAccess({ account, isMutating });
 }
@@ -415,7 +415,7 @@ export async function registerInternalDiscordRoutes(app: FastifyInstance) {
       };
     });
 
-    /** Staff lookup: the OpenTen8 profile behind a Discord user. */
+    /** Staff lookup: the Open8 profile behind a Discord user. */
     internal.post("/internal/discord/commands/whois", async (request) => {
       const body = (request.body ?? {}) as Record<string, unknown>;
       const guildId = requireString(body.guildId, "guildId");

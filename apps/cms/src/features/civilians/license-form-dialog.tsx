@@ -23,13 +23,13 @@ import {
   SelectValue,
   Stack,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
-import type { LicenseStatus } from "@openten8/types";
+import type { LicenseStatus } from "@open8/types";
 
 import type { License, LicenseType } from "../../lib/api";
 import { useIssueLicense, useLicenseType, useUpdateLicense } from "../../lib/licenses";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { FieldValueForm, type FieldValues } from "../records/field-value-form";
 import { licenseStatusLabel } from "./record-status";
 

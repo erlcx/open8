@@ -12,7 +12,7 @@ import {
   uniqueIndex,
   uuid
 } from "drizzle-orm/pg-core";
-import { imageScopes, type ImageScope } from "@openten8/types";
+import { imageScopes, type ImageScope } from "@open8/types";
 import type {
   CadFireEmsConfig,
   CadHistoryConfig,
@@ -21,7 +21,7 @@ import type {
   CadOption,
   EncryptedSecret,
   PatientVitals
-} from "@openten8/types";
+} from "@open8/types";
 
 /**
  * How a community admits members and whether it's publicly discoverable.
@@ -208,7 +208,7 @@ export const gameConnectionStatusEnum = pgEnum("game_connection_status", [
   "disconnected"
 ]);
 
-/** Dispatch call lifecycle (mirrors `callStatuses` in `@openten8/types`). */
+/** Dispatch call lifecycle (mirrors `callStatuses` in `@open8/types`). */
 export const callStatusEnum = pgEnum("call_status", [
   "pending",
   "assigned",
@@ -220,12 +220,12 @@ export const callStatusEnum = pgEnum("call_status", [
 /** Whether a BOLO targets a person (character) or a vehicle. */
 export const boloTypeEnum = pgEnum("bolo_type", ["person", "vehicle"]);
 
-/** Incident-report lifecycle (mirrors `cadIncidentStatuses` in `@openten8/types`). */
+/** Incident-report lifecycle (mirrors `cadIncidentStatuses` in `@open8/types`). */
 export const cadIncidentStatusEnum = pgEnum("cad_incident_status", ["draft", "filed"]);
 
 /**
  * What a radio channel access rule targets (mirrors `radioChannelAccessSubjects`
- * in `@openten8/types`): `everyone` (a channel-wide grant, `subjectId` null), a whole
+ * in `@open8/types`): `everyone` (a channel-wide grant, `subjectId` null), a whole
  * `department`'s membership, or a single `rank`.
  */
 export const radioChannelAccessSubjectEnum = pgEnum("radio_channel_access_subject", [
@@ -236,14 +236,14 @@ export const radioChannelAccessSubjectEnum = pgEnum("radio_channel_access_subjec
 
 /**
  * How a radio channel arbitrates two people keying up at once (mirrors
- * `radioTransmitModes` in `@openten8/types`): `open` lets anyone talk over anyone,
+ * `radioTransmitModes` in `@open8/types`): `open` lets anyone talk over anyone,
  * `single` is trunked-radio floor control — one transmission at a time.
  */
 export const radioTransmitModeEnum = pgEnum("radio_transmit_mode", ["open", "single"]);
 
 /**
  * Radio connection-metadata actions (mirrors `radioMetadataActionTypes` in
- * `@openten8/types`): operational connection-lifecycle events — join/leave, transmit
+ * `@open8/types`): operational connection-lifecycle events — join/leave, transmit
  * start/stop, connection failures. Never audio or transcripts. Distinct from the
  * audit log, which records staff actions via the `radio.*` `audit_action_type`s.
  */
@@ -766,7 +766,7 @@ export const auditLogs = pgTable(
 
 /**
  * CAD configuration. `modules` is a map of CAD module key → enabled
- * (see `cadModules` in `@openten8/types`); a missing key defaults to enabled, so an
+ * (see `cadModules` in `@open8/types`); a missing key defaults to enabled, so an
  * unconfigured community runs the full CAD. The owner toggles which tools exist at
  * all; who may *use* an enabled module is still governed by ranks/permissions.
  * One row, created on first write.
@@ -1668,7 +1668,7 @@ export const announcements = pgTable(
 // --- Media library ------------------------------------------
 
 /** What a stored image is for; drives which picker it appears in. Canonical list
- * lives in `@openten8/types` (`imageScopes`). */
+ * lives in `@open8/types` (`imageScopes`). */
 export const imageScopeEnum = pgEnum("image_scope", imageScopes);
 
 /**
@@ -1740,7 +1740,7 @@ export const communityImages = pgTable(
   })
 );
 
-// --- OpenTen8 Radio (voice) --------------------------------------------------
+// --- Open8 Radio (voice) --------------------------------------------------
 
 /**
  * A community-scoped grouping for radio channels. Organization only — a category

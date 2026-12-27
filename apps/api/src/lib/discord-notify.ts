@@ -1,6 +1,6 @@
 import type { FastifyBaseLogger } from "fastify";
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import { db, schema } from "@openten8/db";
+import { db, schema } from "@open8/db";
 
 import { env } from "./env";
 
@@ -34,7 +34,7 @@ interface DiscordEmbed {
   timestamp?: string;
 }
 
-/** OpenTen8 brand-ish accent for notification embeds. */
+/** Open8 brand-ish accent for notification embeds. */
 const EMBED_COLOR = 0x5865f2;
 
 interface CommunityRef {
@@ -188,7 +188,7 @@ export function notifyAnnouncementPublished(
             description: description || undefined,
             url: `${env.cmsAppUrl}/announcements/${announcement.slug}`,
             color: EMBED_COLOR,
-            footer: { text: `${community.name} • OpenTen8` },
+            footer: { text: `${community.name} • Open8` },
             timestamp: new Date().toISOString()
           }
         ]
@@ -247,7 +247,7 @@ export function notifyMemberEvent(
           title,
           description: lines.join("\n"),
           color: EMBED_COLOR,
-          footer: { text: `${community.name} • OpenTen8` },
+          footer: { text: `${community.name} • Open8` },
           timestamp: new Date().toISOString()
         }
       ]
@@ -294,7 +294,7 @@ export function notifyCadEvent(
           title: event.title,
           description: event.description.slice(0, 3500),
           color: event.color ?? EMBED_COLOR,
-          footer: { text: `${community.name} • OpenTen8 CAD` },
+          footer: { text: `${community.name} • Open8 CAD` },
           timestamp: new Date().toISOString()
         }
       ]
@@ -345,7 +345,7 @@ export function notifyApplicationSubmitted(
           title: `New application: ${input.formTitle}`,
           description: detail,
           color: EMBED_COLOR,
-          footer: { text: `${community.name} • OpenTen8` },
+          footer: { text: `${community.name} • Open8` },
           timestamp: new Date().toISOString()
         }
       ],
@@ -357,13 +357,13 @@ export function notifyApplicationSubmitted(
               type: 2,
               style: 3,
               label: "Accept",
-              custom_id: `openten8:app:accept:${input.responseId}`
+              custom_id: `open8:app:accept:${input.responseId}`
             },
-            { type: 2, style: 4, label: "Deny", custom_id: `openten8:app:deny:${input.responseId}` },
+            { type: 2, style: 4, label: "Deny", custom_id: `open8:app:deny:${input.responseId}` },
             {
               type: 2,
               style: 5,
-              label: "Review in OpenTen8",
+              label: "Review in Open8",
               url: `${env.cmsAppUrl}/applications/${input.formId}/responses/${input.responseId}`
             }
           ]

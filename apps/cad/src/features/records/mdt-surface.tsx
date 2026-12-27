@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Car, Contact, Fingerprint, Gavel, Radio, ReceiptText, Search, Siren } from "lucide-react";
-import { Badge, EmptyState, EntityIcon, ErrorState, Input, Kbd, LoadingState } from "@openten8/ui";
-import type { LivePlayer, LiveVehicle } from "@openten8/types";
+import { Badge, EmptyState, EntityIcon, ErrorState, Input, Kbd, LoadingState } from "@open8/ui";
+import type { LivePlayer, LiveVehicle } from "@open8/types";
 
 import { api, type SearchResults } from "../../lib/api";
 import type { SurfaceProps } from "../../lib/surfaces";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { useDebounced } from "../../lib/use-debounced";
 import { useLiveState } from "../workspace/live-state";
 import { useWorkspace } from "../workspace/workspace-context";

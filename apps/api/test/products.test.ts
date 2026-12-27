@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { internalSecret } from "@openten8/service-config";
+import { internalSecret } from "@open8/service-config";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { startApi, type TestApi } from "./harness";
@@ -41,7 +41,7 @@ beforeAll(async () => {
   api = await startApi();
   world = await createWorld(api);
 
-  const { db, schema } = await import("@openten8/db");
+  const { db, schema } = await import("@open8/db");
   await db.insert(schema.discordConnections).values({ guildId: GUILD_ID });
   await db.insert(schema.gameConnections).values({
     status: "connected",

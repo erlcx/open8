@@ -1,4 +1,4 @@
-import type { IncomingCall, LivePlayer, LiveServerState, LiveVehicle } from "@openten8/types";
+import type { IncomingCall, LivePlayer, LiveServerState, LiveVehicle } from "@open8/types";
 
 import { env } from "../lib/env";
 import { applyErlcEvent } from "./erlc-webhook";

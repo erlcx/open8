@@ -68,7 +68,7 @@ await app.register(multipart, {
   limits: { fileSize: env.maxUploadBytes, files: 1 }
 });
 
-app.get("/health", async () => ({ ok: true, service: "openten8-cdn" }));
+app.get("/health", async () => ({ ok: true, service: "open8-cdn" }));
 
 /** For the CMS status page, asked for by the API. */
 app.get("/v1/internal/status", async (request, reply) => {
@@ -86,7 +86,7 @@ app.get("/v1/system/assets", async () => {
   return { assets };
 });
 
-/** Public read-only catalog of first-party OpenTen8 branding assets. */
+/** Public read-only catalog of first-party Open8 branding assets. */
 app.get("/v1/branding/assets", async () => {
   const assets = await listBrandingAssets();
   return { assets };

@@ -13,12 +13,12 @@ import {
   SelectTrigger,
   SelectValue,
   useToast
-} from "@openten8/ui";
-import { citationStatuses, warrantStatuses } from "@openten8/types";
+} from "@open8/ui";
+import { citationStatuses, warrantStatuses } from "@open8/types";
 
 import { api, type CadAccess, type CadCapabilities, type LeoRecordType } from "../../lib/api";
 import type { SurfaceProps } from "../../lib/surfaces";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { useDebounced } from "../../lib/use-debounced";
 import { PanelHeaderSlot } from "../workspace/panel-header-slot";
 import { PanelEmpty } from "../workspace/section";

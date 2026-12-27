@@ -26,7 +26,7 @@ import {
   type UserContextMenuCommandInteraction
 } from "discord.js";
 
-import type { ServiceReport } from "@openten8/types";
+import type { ServiceReport } from "@open8/types";
 
 import { discordConfigured, env } from "../lib/env";
 import * as api from "../lib/api";
@@ -36,7 +36,7 @@ import { reconcileMember, type MemberSyncResult } from "../sync/reconcile";
 /**
  * The interactive surface of the shared platform bot. Every command resolves
  * and acts through the API's `/internal/discord/*` routes — the acting Discord
- * user is authorized there against their linked OpenTen8 account with the same
+ * user is authorized there against their linked Open8 account with the same
  * permission checks as the CMS. The bot's only direct DB involvement remains
  * the role-sync engine (`sync/reconcile.ts`).
  */
@@ -44,10 +44,10 @@ import { reconcileMember, type MemberSyncResult } from "../sync/reconcile";
 const commands = [
   new SlashCommandBuilder()
     .setName("verify")
-    .setDescription("Link your Discord account to your OpenTen8 community profile"),
+    .setDescription("Link your Discord account to your Open8 community profile"),
   new SlashCommandBuilder()
     .setName("sync")
-    .setDescription("Refresh Discord roles from OpenTen8")
+    .setDescription("Refresh Discord roles from Open8")
     .addUserOption((option) =>
       option
         .setName("member")
@@ -56,7 +56,7 @@ const commands = [
     ),
   new SlashCommandBuilder()
     .setName("whois")
-    .setDescription("Look up a member's OpenTen8 profile (staff)")
+    .setDescription("Look up a member's Open8 profile (staff)")
     .addUserOption((option) =>
       option.setName("member").setDescription("The Discord user to look up").setRequired(true)
     ),
@@ -88,7 +88,7 @@ const commands = [
         .setAutocomplete(true)
     )
     .addStringOption((option) =>
-      option.setName("reason").setDescription("Reason (recorded in OpenTen8)").setRequired(false)
+      option.setName("reason").setDescription("Reason (recorded in Open8)").setRequired(false)
     ),
   new SlashCommandBuilder()
     .setName("demote")
@@ -105,7 +105,7 @@ const commands = [
         .setAutocomplete(true)
     )
     .addStringOption((option) =>
-      option.setName("reason").setDescription("Reason (recorded in OpenTen8)").setRequired(false)
+      option.setName("reason").setDescription("Reason (recorded in Open8)").setRequired(false)
     ),
   new SlashCommandBuilder()
     .setName("suspend")
@@ -115,7 +115,7 @@ const commands = [
       option.setName("member").setDescription("The member to suspend").setRequired(true)
     )
     .addStringOption((option) =>
-      option.setName("reason").setDescription("Reason (recorded in OpenTen8)").setRequired(false)
+      option.setName("reason").setDescription("Reason (recorded in Open8)").setRequired(false)
     ),
   new SlashCommandBuilder()
     .setName("duty")
@@ -281,9 +281,9 @@ export async function startGateway(log: Logger): Promise<void> {
         await handleCommand(interaction);
       } else if (interaction.isUserContextMenuCommand()) {
         await handleUserContextMenu(interaction);
-      } else if (interaction.isButton() && interaction.customId.startsWith("openten8:app:")) {
+      } else if (interaction.isButton() && interaction.customId.startsWith("open8:app:")) {
         await handleApplicationReviewButton(interaction);
-      } else if (interaction.isModalSubmit() && interaction.customId.startsWith("openten8:qc:")) {
+      } else if (interaction.isModalSubmit() && interaction.customId.startsWith("open8:qc:")) {
         await handleQuickCreateSubmit(interaction);
       }
     } catch (err) {
@@ -475,7 +475,7 @@ async function handleUserContextMenu(interaction: UserContextMenuCommandInteract
 async function requireGuild(interaction: CommandLike): Promise<string | null> {
   if (!interaction.guildId) {
     await interaction.reply({
-      content: "Run this command inside a server connected to OpenTen8.",
+      content: "Run this command inside a server connected to Open8.",
       flags: MessageFlags.Ephemeral
     });
     return null;
@@ -488,9 +488,9 @@ async function handleVerify(interaction: ChatInputCommandInteraction) {
     embeds: [
       new EmbedBuilder()
         .setColor(EMBED_COLOR)
-        .setTitle("Link your Discord to OpenTen8")
+        .setTitle("Link your Discord to Open8")
         .setDescription(
-          "Connect your Discord account on your OpenTen8 account page, then run `/sync` " +
+          "Connect your Discord account on your Open8 account page, then run `/sync` " +
             "to pick up your roles."
         )
     ],
@@ -547,7 +547,7 @@ async function syncReply(interaction: CommandLike, guildId: string, target: User
       await interaction.editReply({
         content:
           "Your Discord isn't linked to a member of this community yet. " +
-          `Use **Connect Discord** on your OpenTen8 account page first:\n${env.cmsAppUrl}/account`
+          `Use **Connect Discord** on your Open8 account page first:\n${env.cmsAppUrl}/account`
       });
       return;
     }
@@ -865,8 +865,8 @@ async function handleQuickCreateCommand(
     ? `${QC_TITLES[kind]} — ${schema.characterName}`.slice(0, 45)
     : QC_TITLES[kind];
   const modal = new ModalBuilder()
-    // openten8:qc:<kind>:<characterId|->:<omitted-field-count>
-    .setCustomId(`openten8:qc:${kind}:${schema.characterId ?? "-"}:${schema.omitted}`)
+    // open8:qc:<kind>:<characterId|->:<omitted-field-count>
+    .setCustomId(`open8:qc:${kind}:${schema.characterId ?? "-"}:${schema.omitted}`)
     .setTitle(title);
 
   const rows: ActionRowBuilder<TextInputBuilder>[] = [];
@@ -913,7 +913,7 @@ async function handleQuickCreateCommand(
 
 async function handleQuickCreateSubmit(interaction: ModalSubmitInteraction) {
   if (!interaction.guildId) return;
-  // openten8:qc:<kind>:<characterId|->:<omitted>
+  // open8:qc:<kind>:<characterId|->:<omitted>
   const [, , kind, characterId, omittedRaw] = interaction.customId.split(":");
   const omitted = Number(omittedRaw) || 0;
 
@@ -941,7 +941,7 @@ async function handleQuickCreateSubmit(interaction: ModalSubmitInteraction) {
 
   const extra =
     omitted > 0
-      ? `\n${omitted} more field${omitted === 1 ? "" : "s"} can be filled in OpenTen8.`
+      ? `\n${omitted} more field${omitted === 1 ? "" : "s"} can be filled in Open8.`
       : "";
   await interaction.editReply({
     content: `Created **${result.label}** — ${result.url}${extra}`
@@ -954,7 +954,7 @@ async function handleApplicationReviewButton(interaction: ButtonInteraction) {
   if (!interaction.guildId) {
     return;
   }
-  // customId: openten8:app:<accept|deny>:<responseId>
+  // customId: open8:app:<accept|deny>:<responseId>
   const [, , decision, responseId] = interaction.customId.split(":");
   if ((decision !== "accept" && decision !== "deny") || !responseId) {
     return;

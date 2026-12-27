@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { brandingQueryKey } from "@openten8/app-shell";
+import { brandingQueryKey } from "@open8/app-shell";
 
 import {
   api,

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { ConfirmDialog, type ConfirmDialogState } from "@openten8/ui";
+import { ConfirmDialog, type ConfirmDialogState } from "@open8/ui";
 
 /**
  * One confirmation dialog per page, driven by state.

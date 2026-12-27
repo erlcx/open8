@@ -25,15 +25,15 @@ import {
   Stack,
   Textarea,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { useUpdateCommunity } from "../../lib/communities";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { api, type CommunitySettings, type UpdateCommunityInput } from "../../lib/api";
-import { CommunityImagePicker } from "@openten8/ui";
+import { CommunityImagePicker } from "@open8/ui";
 import { useCommunityContext } from "./community-layout";
 import { AccentColorField, AppSwitch, accessModeDescription, accessModeOptions, type CommunityFieldErrors, type CommunityFieldValues, hasErrors, timezoneOptions, validateCommunityFields } from "./community-form";
-import { communityAccessModeLabels as accessModeLabel } from "@openten8/types";
+import { communityAccessModeLabels as accessModeLabel } from "@open8/types";
 
 function valuesFromCommunity(community: ReturnType<typeof useCommunityContext>["community"]): CommunityFieldValues {
   const settings = community.settings ?? {};

@@ -11,11 +11,11 @@ import {
   Rule,
   Stack,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { useApplyForms, useMyApplications, useWithdrawApplication } from "../../lib/applications";
 import { useJoinCommunity } from "../../lib/communities";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { formatDate } from "../../lib/format";
 import { useConfirm } from "../../lib/use-confirm";
 import { formKindLabel, isResponseInFlight, responseStatusBadge, responseStatusLabel } from "../applications/application-meta";

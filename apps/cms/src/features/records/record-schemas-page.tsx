@@ -11,7 +11,7 @@ import {
   TableHead,
   TableHeader,
   TableRow
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { useRecordFields } from "../../lib/record-schemas";
 import { useCommunityContext } from "../communities/community-layout";

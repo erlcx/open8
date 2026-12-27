@@ -1,4 +1,4 @@
-import type { AuditArea } from "@openten8/types";
+import type { AuditArea } from "@open8/types";
 
 /** Short, nicely-cased labels for each audit area (drives the area filter + badges). */
 export const auditAreaLabel: Record<AuditArea, string> = {

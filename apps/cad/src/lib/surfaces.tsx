@@ -9,8 +9,8 @@ import {
   Radio,
   Siren
 } from "lucide-react";
-import { EmptyState } from "@openten8/ui";
-import { cadModuleCatalog, type CadModule } from "@openten8/types";
+import { EmptyState } from "@open8/ui";
+import { cadModuleCatalog, type CadModule } from "@open8/types";
 
 import type { CadAccess, CadCapabilities } from "./api";
 import { canUseModule, moduleDefinition } from "./modules";

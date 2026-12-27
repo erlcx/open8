@@ -37,14 +37,14 @@ import {
   SelectTrigger,
   SelectValue,
   Stack
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { AppHeader } from "../../components/app-header";
 import { useCreateCommunity } from "../../lib/communities";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { api, type CommunityTemplateSummary, type CreateCommunityInput } from "../../lib/api";
 import { AccentColorField, AppSwitch, type CommunityFieldErrors, type CommunityFieldValues, emptyCommunityValues, accessModeDescription, accessModeOptions, hasErrors, timezoneOptions, validateCommunityFields } from "./community-form";
-import { communityAccessModeLabels as accessModeLabel } from "@openten8/types";
+import { communityAccessModeLabels as accessModeLabel } from "@open8/types";
 
 /** The browser's timezone when the settings page offers it. */
 function localTimezone() {

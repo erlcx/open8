@@ -20,10 +20,10 @@ import {
   Stack,
   Textarea,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { useCreateLicenseType } from "../../lib/licenses";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 
 interface LicenseTypeFormDialogProps {
 }

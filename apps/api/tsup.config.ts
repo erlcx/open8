@@ -5,6 +5,6 @@ export default defineConfig({
   format: ["esm"],
   clean: true,
   skipNodeModulesBundle: true,
-  noExternal: [/^@openten8\//],
+  noExternal: [/^@open8\//],
   env: { NODE_ENV: "production" }
 });

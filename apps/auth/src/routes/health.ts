@@ -5,7 +5,7 @@ import { env } from "../lib/env";
 export async function registerHealthRoutes(app: FastifyInstance) {
   app.get("/health", async () => ({
     ok: true,
-    service: "openten8-auth"
+    service: "open8-auth"
   }));
 
   /** For the CMS status page, asked for by the API. */

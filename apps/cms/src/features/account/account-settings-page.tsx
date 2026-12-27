@@ -14,12 +14,12 @@ import {
   PageHeader,
   Stack,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { AppHeader } from "../../components/app-header";
 import { api, discordLinkUrl } from "../../lib/api";
 import { useConfirm } from "../../lib/use-confirm";
-import { useSession } from "@openten8/app-shell";
+import { useSession } from "@open8/app-shell";
 
 export function AccountSettingsPage() {
   const { data: session, isPending } = useSession();

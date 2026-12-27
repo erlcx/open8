@@ -35,7 +35,7 @@ app.addHook("preHandler", async (request, reply) => {
 
 app.get("/health", async () => ({
   ok: true,
-  service: "openten8-bot",
+  service: "open8-bot",
   discord: discordConfigured ? "configured" : "unconfigured"
 }));
 

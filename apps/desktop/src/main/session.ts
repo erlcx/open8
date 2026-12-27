@@ -3,7 +3,7 @@ import { net, session, type Session } from "electron";
 import type { ShellUser } from "../shared/contract";
 import { imageUrl, type Server } from "./servers";
 
-const SESSION_COOKIE = "openten8_session";
+const SESSION_COOKIE = "open8_session";
 const LOGOUT_TIMEOUT_MS = 5_000;
 
 /** What a community's pages may use. Radio needs the microphone; nothing needs a camera. */

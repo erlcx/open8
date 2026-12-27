@@ -1,6 +1,6 @@
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { cn } from "@openten8/ui";
+import { cn } from "@open8/ui";
 
 /**
  * Render a document body written in (GitHub-flavored) markdown. Each element is

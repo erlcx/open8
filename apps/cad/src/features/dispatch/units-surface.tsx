@@ -30,12 +30,12 @@ import {
   TableBody,
   TableRow,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 import { MapPin, Radio, Search, UserPlus } from "lucide-react";
 
 import { api, type CadAccess, type Call, type UnitSummary } from "../../lib/api";
 import type { SurfaceProps } from "../../lib/surfaces";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { optionEdge, useUnitStatuses, type OptionList } from "../../lib/cad-options";
 import { invalidateDispatch, openCallsQuery, unitsQuery } from "../../lib/query";
 import { useDebounced } from "../../lib/use-debounced";

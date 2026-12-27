@@ -19,11 +19,11 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import type { ApplicationForm, ApplicationResponseListItem } from "../../lib/api";
 import { useApplicationForms, useApplicationResponses } from "../../lib/applications";
-import { errorMessage, isForbidden } from "@openten8/api-client";
+import { errorMessage, isForbidden } from "@open8/api-client";
 import { formatDate } from "../../lib/format";
 import { useSearchParamState } from "../../lib/use-search-param";
 import { useCommunityContext } from "../communities/community-layout";

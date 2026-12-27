@@ -29,12 +29,12 @@ import {
   TableHead,
   TableHeader,
   TableRow
-} from "@openten8/ui";
-import { auditActionTypes, auditAreas, type AuditActionType, type AuditArea } from "@openten8/types";
+} from "@open8/ui";
+import { auditActionTypes, auditAreas, type AuditActionType, type AuditArea } from "@open8/types";
 
 import type { AuditLogEntry, AuditLogQuery } from "../../lib/api";
 import { useAuditLogFilterOptions, useAuditLogs } from "../../lib/audit";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { formatDateTime } from "../../lib/format";
 import { usePageParam } from "../../lib/use-search-param";
 import { MemberAvatar } from "../members/member-avatar";

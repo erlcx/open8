@@ -1,16 +1,16 @@
-import { websocketUrl, type TopBarDetail } from "@openten8/app-shell";
-import { ApiError, type ApiErrorPayload } from "@openten8/api-client";
-import type { BoloType, CadActivityEntry, CadFireEmsConfig, CadHistoryEntityType, CadIncidentStatus, CadLayoutMode, CadLayoutWindow, CadLists, CadMapConfig, CadModule, CadWorkspaceLayout, CallStatus, FieldType, ImageScope, LiveServerState, MemberStatus, PatientVitals } from "@openten8/types";
+import { websocketUrl, type TopBarDetail } from "@open8/app-shell";
+import { ApiError, type ApiErrorPayload } from "@open8/api-client";
+import type { BoloType, CadActivityEntry, CadFireEmsConfig, CadHistoryEntityType, CadIncidentStatus, CadLayoutMode, CadLayoutWindow, CadLists, CadMapConfig, CadModule, CadWorkspaceLayout, CallStatus, FieldType, ImageScope, LiveServerState, MemberStatus, PatientVitals } from "@open8/types";
 
 import { env } from "./env";
 
-export type { LiveServerState, LivePlayer, LiveVehicle, IncomingCall } from "@openten8/types";
-export type { CadMapConfig, CadMapCalibration, CallStatus, BoloType } from "@openten8/types";
-export type { CadIncidentStatus, CadHistoryEntityType } from "@openten8/types";
-export type { CadWorkspaceLayout, CadLayoutWindow, CadWindowState, CadLayoutMode } from "@openten8/types";
-export type { CadActivityEntry, PatientVitals } from "@openten8/types";
+export type { LiveServerState, LivePlayer, LiveVehicle, IncomingCall } from "@open8/types";
+export type { CadMapConfig, CadMapCalibration, CallStatus, BoloType } from "@open8/types";
+export type { CadIncidentStatus, CadHistoryEntityType } from "@open8/types";
+export type { CadWorkspaceLayout, CadLayoutWindow, CadWindowState, CadLayoutMode } from "@open8/types";
+export type { CadActivityEntry, PatientVitals } from "@open8/types";
 
-export { ApiError } from "@openten8/api-client";
+export { ApiError } from "@open8/api-client";
 
 
 /** Per-tool capabilities, derived from the member's ranks/permissions. */
@@ -55,7 +55,7 @@ export interface CadAccess extends CadLists {
 
 // --- Civilian + vehicle records (the CAD operational surface) ----------------
 
-export type { FieldType } from "@openten8/types";
+export type { FieldType } from "@open8/types";
 
 /** An owner-configured field definition (the same engine the CMS configures). */
 export interface FieldDefinition {

@@ -1,5 +1,5 @@
 import { useCallback, useState, type ReactNode } from "react";
-import { ConfirmDialog, type ConfirmDialogState } from "@openten8/ui";
+import { ConfirmDialog, type ConfirmDialogState } from "@open8/ui";
 
 /**
  * The CAD's single confirmation affordance. Destructive actions (cancelling a

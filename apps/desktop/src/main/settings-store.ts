@@ -45,7 +45,7 @@ class SettingsStore {
 
   constructor() {
     const dir = app.getPath("userData");
-    this.file = join(dir, "openten8-settings.json");
+    this.file = join(dir, "open8-settings.json");
     this.cache = this.load(dir);
   }
 

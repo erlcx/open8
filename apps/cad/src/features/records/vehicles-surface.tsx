@@ -19,11 +19,11 @@ import {
   Stack,
   Textarea,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { api, type CadAccess, type VehicleDetail as VehicleDetailData } from "../../lib/api";
 import type { SurfaceProps } from "../../lib/surfaces";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { useDebounced } from "../../lib/use-debounced";
 import { ActivityFeed } from "../workspace/activity-feed";
 import { PanelHeaderSlot } from "../workspace/panel-header-slot";

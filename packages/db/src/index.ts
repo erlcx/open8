@@ -3,20 +3,20 @@ import { eq } from "drizzle-orm";
 import { Pool } from "pg";
 
 import * as schema from "./schema";
-import type { AuditActionType, AuditArea } from "@openten8/types";
+import type { AuditActionType, AuditArea } from "@open8/types";
 
 const globalForDb = globalThis as typeof globalThis & {
-  __openten8Pool?: Pool;
+  __open8Pool?: Pool;
 };
 
 export const pool =
-  globalForDb.__openten8Pool ??
+  globalForDb.__open8Pool ??
   new Pool({
     connectionString: process.env.DATABASE_URL
   });
 
-if (!globalForDb.__openten8Pool) {
-  globalForDb.__openten8Pool = pool;
+if (!globalForDb.__open8Pool) {
+  globalForDb.__open8Pool = pool;
 }
 
 export const db = drizzle(pool, { schema });

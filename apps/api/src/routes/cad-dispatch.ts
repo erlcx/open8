@@ -1,12 +1,12 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { db, schema } from "@openten8/db";
-import { cadCapabilities, type CadCapabilities } from "@openten8/permissions";
+import { db, schema } from "@open8/db";
+import { cadCapabilities, type CadCapabilities } from "@open8/permissions";
 import {
   callStatuses,
   type CallStatus,
   type CadOption
-} from "@openten8/types";
+} from "@open8/types";
 
 import { getCommunityAccess, type CommunityAccess } from "../lib/access";
 import { writeAudit } from "../lib/audit";

@@ -10,10 +10,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { api, type CadAccess } from "../../lib/api";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { useUnitStatuses } from "../../lib/cad-options";
 import { invalidateDispatch, unitsQuery } from "../../lib/query";
 import { useWorkspace } from "../workspace/workspace-context";

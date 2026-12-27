@@ -26,7 +26,7 @@ import {
   TableHeader,
   TableRow,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import type { Rank, RankMemberAssignment } from "../../lib/api";
 import {
@@ -38,7 +38,7 @@ import {
   useReorderRanks
 } from "../../lib/ranks";
 import { useMembers } from "../../lib/members";
-import { errorMessage, isForbidden } from "@openten8/api-client";
+import { errorMessage, isForbidden } from "@open8/api-client";
 import { useConfirm } from "../../lib/use-confirm";
 import { useCommunityContext } from "../communities/community-layout";
 import { RankActionsMenu } from "./rank-actions-menu";

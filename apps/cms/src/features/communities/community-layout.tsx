@@ -11,12 +11,12 @@ import {
   ErrorState,
   IconButton,
   LoadingState
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { AppHeader } from "../../components/app-header";
 import { CommunityNav } from "../../components/community-nav";
 import { useCommunity } from "../../lib/communities";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { ApiError, type CommunityDetail } from "../../lib/api";
 import { CommunityPublicLanding } from "./community-public-landing";
 import { useViewAs } from "./view-as-context";

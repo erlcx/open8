@@ -1,4 +1,4 @@
-import type { MemberStatus } from "@openten8/types";
+import type { MemberStatus } from "@open8/types";
 
 import type { MemberStatusAction } from "../../lib/api";
 

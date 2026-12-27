@@ -12,10 +12,10 @@ import {
   PageHeader,
   Stack,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { useApplyForm, useSubmitApplication } from "../../lib/applications";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { FieldValueForm, type FieldValues } from "../records/field-value-form";
 
 export function ApplyFormPage() {

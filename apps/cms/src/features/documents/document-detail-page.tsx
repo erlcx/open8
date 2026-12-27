@@ -52,8 +52,8 @@ import {
   TabsTrigger,
   Textarea,
   useToast
-} from "@openten8/ui";
-import type { DocumentStatus, DocumentVisibility } from "@openten8/types";
+} from "@open8/ui";
+import type { DocumentStatus, DocumentVisibility } from "@open8/types";
 
 import type { DocumentAudienceOptions, DocumentDetail, DocumentVersion } from "../../lib/api";
 import {
@@ -64,7 +64,7 @@ import {
   useRestoreDocumentVersion,
   useUpdateDocument
 } from "../../lib/documents";
-import { errorMessage, isForbidden } from "@openten8/api-client";
+import { errorMessage, isForbidden } from "@open8/api-client";
 import { AudienceBadge } from "../../components/audience-badge";
 import { Markdown } from "../../components/markdown";
 import { formatDate, formatDateTime } from "../../lib/format";

@@ -1,7 +1,7 @@
-@import "@openten8/ui/styles.css";
+@import "@open8/ui/styles.css";
 
 /*
- * OpenTen8 desktop chrome — styled entirely by the shared design system (the OpenTen8 dark
+ * Open8 desktop chrome — styled entirely by the shared design system (the Open8 dark
  * theme via `.dark` on <html>).
  *
  * The shell hosts all three products, so it can't pin one product's accent: the

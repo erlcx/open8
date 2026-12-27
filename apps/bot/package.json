@@ -1,5 +1,5 @@
 {
-  "name": "@openten8/bot",
+  "name": "@open8/bot",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -10,8 +10,8 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@openten8/service-config": "workspace:*",
-    "@openten8/types": "workspace:*",
+    "@open8/service-config": "workspace:*",
+    "@open8/types": "workspace:*",
     "@fastify/cors": "^11.0.1",
     "discord.js": "^14.16.3",
     "dotenv": "^16.6.1",

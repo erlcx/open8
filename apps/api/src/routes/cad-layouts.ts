@@ -1,8 +1,8 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { and, asc, desc, eq } from "drizzle-orm";
-import { db, schema } from "@openten8/db";
-import { cadCapabilities } from "@openten8/permissions";
-import { cadSeedLayouts, type CadLayoutWindow, type CadWorkspaceLayout } from "@openten8/types";
+import { db, schema } from "@open8/db";
+import { cadCapabilities } from "@open8/permissions";
+import { cadSeedLayouts, type CadLayoutWindow, type CadWorkspaceLayout } from "@open8/types";
 
 import { getCommunityAccess } from "../lib/access";
 import { requireRequestContext } from "../lib/context";

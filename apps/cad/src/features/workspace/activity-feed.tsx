@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, History } from "lucide-react";
-import { Button, ErrorState, LoadingState, Timeline, TimelineItem } from "@openten8/ui";
+import { Button, ErrorState, LoadingState, Timeline, TimelineItem } from "@open8/ui";
 
 import { api } from "../../lib/api";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { SectionEmpty, SectionHeading } from "./section";
 
 /** Humanize an audit action key (`call.unit_assigned` → "Unit assigned"). */

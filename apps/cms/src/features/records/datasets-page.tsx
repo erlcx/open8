@@ -15,10 +15,10 @@ import {
   TableHead,
   TableHeader,
   TableRow
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { useDatasets } from "../../lib/datasets";
-import { errorMessage, isForbidden } from "@openten8/api-client";
+import { errorMessage, isForbidden } from "@open8/api-client";
 import type { DatasetListItem } from "../../lib/api";
 import { useCommunityContext } from "../communities/community-layout";
 import { DATASET_KIND_LABELS } from "./dataset-meta";

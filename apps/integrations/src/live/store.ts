@@ -1,4 +1,4 @@
-import type { IncomingCall, LivePlayer, LiveServerState } from "@openten8/types";
+import type { IncomingCall, LivePlayer, LiveServerState } from "@open8/types";
 
 /**
  * How long an in-game 911 stays in the tray after the game stops reporting it.

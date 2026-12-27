@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { hasCommunityPermission } from "@openten8/permissions";
+import { hasCommunityPermission } from "@open8/permissions";
 
 import { getCommunityAccess } from "../lib/access";
 import { requireRequestContext } from "../lib/context";

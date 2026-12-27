@@ -44,7 +44,7 @@ import {
   Timeline,
   TimelineItem,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import {
   useAssignMemberDepartment,
@@ -57,7 +57,7 @@ import {
 } from "../../lib/members";
 import { useDepartments } from "../../lib/departments";
 import { useRanks } from "../../lib/ranks";
-import { errorMessage, isForbidden } from "@openten8/api-client";
+import { errorMessage, isForbidden } from "@open8/api-client";
 import { api, type Department, type MemberDetail, type Rank } from "../../lib/api";
 import { formatDate, formatDateTime } from "../../lib/format";
 import { invalidateCommunity } from "../../lib/query-keys";

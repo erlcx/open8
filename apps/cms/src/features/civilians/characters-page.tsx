@@ -17,11 +17,11 @@ import {
   TableHead,
   TableHeader,
   TableRow
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import type { Character, FieldDefinition } from "../../lib/api";
 import { useCharacters } from "../../lib/characters";
-import { errorMessage, isForbidden } from "@openten8/api-client";
+import { errorMessage, isForbidden } from "@open8/api-client";
 import { formatDate } from "../../lib/format";
 import { useCommunityContext } from "../communities/community-layout";
 import { MemberAvatar } from "../members/member-avatar";

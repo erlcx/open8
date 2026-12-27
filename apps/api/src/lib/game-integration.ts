@@ -1,4 +1,4 @@
-import type { EncryptedSecret } from "@openten8/types";
+import type { EncryptedSecret } from "@open8/types";
 
 import { env } from "./env";
 

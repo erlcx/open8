@@ -1,11 +1,11 @@
 import { PowerOff, ShieldX } from "lucide-react";
-import { Button, Container, EmptyState, ErrorState, Forbidden, LoadingState } from "@openten8/ui";
+import { Button, Container, EmptyState, ErrorState, Forbidden, LoadingState } from "@open8/ui";
 
 import { CadTopBar } from "../../components/cad-top-bar";
 import { useCadBootstrap } from "../../lib/cad";
 import { ApiError } from "../../lib/api";
 import { env } from "../../lib/env";
-import { errorMessage, isForbidden, isProductOff } from "@openten8/api-client";
+import { errorMessage, isForbidden, isProductOff } from "@open8/api-client";
 import { Workspace } from "./workspace";
 
 /**

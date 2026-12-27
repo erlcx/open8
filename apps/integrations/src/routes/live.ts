@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import type { LiveServerState } from "@openten8/types";
+import type { LiveServerState } from "@open8/types";
 
 import { assertCadAccess } from "../lib/cad-access";
 import { env } from "../lib/env";

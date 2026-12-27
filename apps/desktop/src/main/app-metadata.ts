@@ -1,12 +1,12 @@
 import { join } from "node:path";
 import { app, Menu } from "electron";
 
-export const APP_ID = "openten8.desktop";
-export const APP_NAME = "OpenTen8";
+export const APP_ID = "open8.desktop";
+export const APP_NAME = "Open8";
 /** The link the browser opens after signing in; the auth service sends it there. */
-export const APP_PROTOCOL = "openten8";
-export const APP_DESCRIPTION = "Desktop shell for OpenTen8 CMS, CAD and Radio.";
-export const APP_COPYRIGHT = "Copyright © OpenTen8";
+export const APP_PROTOCOL = "open8";
+export const APP_DESCRIPTION = "Desktop shell for Open8 CMS, CAD and Radio.";
+export const APP_COPYRIGHT = "Copyright © Open8";
 
 export function configureAppIdentity(): void {
   app.setName(APP_NAME);

@@ -1,8 +1,8 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { and, asc, desc, eq, ilike, inArray, isNull, ne, or } from "drizzle-orm";
-import { db, schema } from "@openten8/db";
-import { cadCapabilities, type CadCapabilities } from "@openten8/permissions";
-import { citationStatuses, warrantStatuses, type CivilianRecordStatus } from "@openten8/types";
+import { db, schema } from "@open8/db";
+import { cadCapabilities, type CadCapabilities } from "@open8/permissions";
+import { citationStatuses, warrantStatuses, type CivilianRecordStatus } from "@open8/types";
 
 import { getCommunityAccess, type CommunityAccess } from "../lib/access";
 import { writeAudit } from "../lib/audit";

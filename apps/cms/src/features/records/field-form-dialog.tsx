@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
-import { isTextFormat, textFormats, type FieldType } from "@openten8/types";
+import { isTextFormat, textFormats, type FieldType } from "@open8/types";
 import {
   Alert,
   AlertDescription,
@@ -29,12 +29,12 @@ import {
   Switch,
   Textarea,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { api, type AutoFillRule, type FieldDefinition, type SelectOption } from "../../lib/api";
 import { useDatasets } from "../../lib/datasets";
 import { useCreateField, useUpdateField, type FieldScopeRef } from "../../lib/field-schema";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import {
   FIELD_NOUNS,
   FIELD_TYPE_LABELS,

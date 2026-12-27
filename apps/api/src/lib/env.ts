@@ -4,7 +4,7 @@ import {
   secretFor,
   serviceUrl,
   siteOrigins
-} from "@openten8/service-config";
+} from "@open8/service-config";
 
 function required(name: string) {
   const value = process.env[name];
@@ -42,7 +42,7 @@ export const env = {
   /** Where Discord redirects after the owner installs the bot (handled by the API callback). */
   discordInstallRedirectUri: `${publicUrl("api")}/v1/discord/installed`,
   /**
-   * OpenTen8 Radio media server (LiveKit). `livekitHostUrl` is the server-side HTTP
+   * Open8 Radio media server (LiveKit). `livekitHostUrl` is the server-side HTTP
    * endpoint the API uses for the room service client; leaving it unset turns voice off.
    * `livekitWsUrl` is the client-facing WS URL handed back in the join response so
    * browsers connect directly. The key/secret sign the short-lived access tokens and
@@ -52,7 +52,7 @@ export const env = {
     process.env.LIVEKIT_HOST_URL || (production ? "" : "http://localhost:7880")
   ).replace(/\/$/, ""),
   livekitWsUrl: process.env.LIVEKIT_WS_URL || publicUrl("voice").replace(/^http/, "ws"),
-  livekitApiKey: process.env.LIVEKIT_API_KEY || (production ? "openten8" : "devkey"),
+  livekitApiKey: process.env.LIVEKIT_API_KEY || (production ? "open8" : "devkey"),
   livekitApiSecret:
     process.env.LIVEKIT_API_SECRET ||
     (production ? secretFor("livekit").toString("hex") : "devsecret_livekit_local_only_32chars")

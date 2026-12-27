@@ -1,5 +1,5 @@
 {
-  "name": "@openten8/api",
+  "name": "@open8/api",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -12,10 +12,10 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@openten8/db": "workspace:*",
-    "@openten8/permissions": "workspace:*",
-    "@openten8/service-config": "workspace:*",
-    "@openten8/types": "workspace:*",
+    "@open8/db": "workspace:*",
+    "@open8/permissions": "workspace:*",
+    "@open8/service-config": "workspace:*",
+    "@open8/types": "workspace:*",
     "@fastify/cors": "^11.0.1",
     "@fastify/websocket": "^11.3.8",
     "dotenv": "^16.6.1",

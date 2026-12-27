@@ -4,7 +4,7 @@ import {
   radioTransmitModeLabels,
   radioTransmitModes,
   type RadioTransmitMode
-} from "@openten8/types";
+} from "@open8/types";
 import {
   Alert,
   AlertDescription,
@@ -29,10 +29,10 @@ import {
   Switch,
   Textarea,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { useRadioActions } from "../../../lib/actions";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import type { RadioCategory, RadioChannelNode } from "../../../lib/api";
 
 const NO_CATEGORY = "__none__";

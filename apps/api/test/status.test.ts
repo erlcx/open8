@@ -1,7 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { internalSecret } from "@openten8/service-config";
-import type { StatusCheck } from "@openten8/types";
+import { internalSecret } from "@open8/service-config";
+import type { StatusCheck } from "@open8/types";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { startApi, type TestApi } from "./harness";
@@ -81,14 +81,14 @@ it("passes on what a service says is wrong", async () => {
   // Secrets that don't match, and rejected voice credentials.
   answers["/bot/internal/status"] = { status: 401, body: {} };
   answers.livekit = { status: 401, body: { code: "unauthenticated", msg: "invalid token" } };
-  expect(await check("discord")).toMatchObject({ status: "error", message: expect.stringContaining("OPENTEN8_SECRET") });
+  expect(await check("discord")).toMatchObject({ status: "error", message: expect.stringContaining("OPEN8_SECRET") });
   expect(await check("radio")).toMatchObject({ status: "error", message: expect.stringContaining("LIVEKIT_API_KEY") });
 });
 
 it("follows the game server connection", async () => {
   expect(await check("game_server")).toMatchObject({ status: "not_set_up", missing: [] });
 
-  const { db, schema } = await import("@openten8/db");
+  const { db, schema } = await import("@open8/db");
   await db.insert(schema.gameConnections).values({
     status: "connected",
     credentials: { ciphertext: "x", iv: "x", authTag: "x" }

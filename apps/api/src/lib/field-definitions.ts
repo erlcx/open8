@@ -1,8 +1,8 @@
 import { and, asc, eq, isNull, max } from "drizzle-orm";
-import { db, schema } from "@openten8/db";
-import type { RecordType } from "@openten8/types";
+import { db, schema } from "@open8/db";
+import type { RecordType } from "@open8/types";
 
-import type { FieldType } from "@openten8/types";
+import type { FieldType } from "@open8/types";
 
 import { notFound, validationError } from "./errors";
 import {

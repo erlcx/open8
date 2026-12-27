@@ -10,12 +10,12 @@ import {
   FieldLabel,
   Input,
   LoadingState
-} from "@openten8/ui";
-import { cadHistoryEntityTypes, type CadHistoryEntityType } from "@openten8/types";
+} from "@open8/ui";
+import { cadHistoryEntityTypes, type CadHistoryEntityType } from "@open8/types";
 
 import { api, type HistoryEntry } from "../../lib/api";
 import type { SurfaceProps } from "../../lib/surfaces";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { PanelEmpty } from "../workspace/section";
 import { useWorkspace } from "../workspace/workspace-context";
 import { openBolo } from "../records/bolos-surface";

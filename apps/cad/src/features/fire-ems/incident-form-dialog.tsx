@@ -17,10 +17,10 @@ import {
   SelectValue,
   Textarea,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { api, type CadAccess, type IncidentReport } from "../../lib/api";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { useIncidentTypes } from "../../lib/cad-options";
 import { callStatusLabel } from "../dispatch/shared";
 

@@ -20,12 +20,12 @@ import {
   Stack,
   Textarea,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { useCreateDepartment, useUpdateDepartment } from "../../lib/departments";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { api, type Department } from "../../lib/api";
-import { CommunityImagePicker } from "@openten8/ui";
+import { CommunityImagePicker } from "@open8/ui";
 
 interface DepartmentFormDialogProps {
   /** When provided, the dialog edits this department instead of creating one. */

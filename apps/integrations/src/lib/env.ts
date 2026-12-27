@@ -1,4 +1,4 @@
-import { internalSecret, serviceUrl, siteOrigins } from "@openten8/service-config";
+import { internalSecret, serviceUrl, siteOrigins } from "@open8/service-config";
 
 export const env = {
   port: Number(process.env.PORT ?? 4004),

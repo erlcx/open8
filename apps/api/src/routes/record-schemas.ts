@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { db, schema } from "@openten8/db";
-import { hasCommunityPermission } from "@openten8/permissions";
-import type { AuditActionType } from "@openten8/types";
+import { db, schema } from "@open8/db";
+import { hasCommunityPermission } from "@open8/permissions";
+import type { AuditActionType } from "@open8/types";
 
 import { getCommunityAccess } from "../lib/access";
 import { requireRequestContext } from "../lib/context";

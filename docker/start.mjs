@@ -33,7 +33,7 @@ process.on("SIGTERM", () => stop(0));
 process.on("SIGINT", () => stop(0));
 
 if (process.argv[2] === "voice") {
-  const key = process.env.LIVEKIT_API_KEY || "openten8";
+  const key = process.env.LIVEKIT_API_KEY || "open8";
   const secret = process.env.LIVEKIT_API_SECRET || config.secretFor("livekit").toString("hex");
   const address = process.env.VOICE_IP;
   run("LiveKit", "livekit-server", [], {
@@ -46,7 +46,7 @@ if (process.argv[2] === "voice") {
         ...(address ? { node_ip: address } : { use_external_ip: true })
       },
       keys: { [key]: secret },
-      webhook: { api_key: key, urls: ["http://openten8:4000/v1/radio/webhook"] }
+      webhook: { api_key: key, urls: ["http://open8:4000/v1/radio/webhook"] }
     })
   });
 } else {
@@ -68,9 +68,9 @@ if (process.argv[2] === "voice") {
   run("web", "node", ["apps/web/scripts/serve.mjs"], { PORT: "4173" });
 
   // PORT means something in front already handles HTTPS: Railway, nginx, a tunnel.
-  const { PORT, OPENTEN8_URL } = process.env;
+  const { PORT, OPEN8_URL } = process.env;
   run("Caddy", "caddy", ["run", "--config", "docker/Caddyfile", "--adapter", "caddyfile"], {
-    SITE_ADDRESS: PORT ? `:${PORT}` : new URL(OPENTEN8_URL).origin,
+    SITE_ADDRESS: PORT ? `:${PORT}` : new URL(OPEN8_URL).origin,
     // Only then is the visitor's address taken from X-Forwarded-For. 100.64.0.0/10 is Railway.
     TRUSTED_PROXIES: PORT ? "private_ranges 100.64.0.0/10" : "127.0.0.1/32",
     VOICE_SERVER: process.env.LIVEKIT_HOST_URL || "http://127.0.0.1:7880"

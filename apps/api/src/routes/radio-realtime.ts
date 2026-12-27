@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { isNull } from "drizzle-orm";
-import { db, schema } from "@openten8/db";
-import type { RadioParticipant } from "@openten8/types";
+import { db, schema } from "@open8/db";
+import type { RadioParticipant } from "@open8/types";
 
 import { getCommunityAccess } from "../lib/access";
 import { requireRequestContext } from "../lib/context";

@@ -9,7 +9,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle
-} from "@openten8/ui";
+} from "@open8/ui";
 
 /**
  * Guards an editor with unsaved changes.

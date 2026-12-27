@@ -1,4 +1,4 @@
-import { brandAssetUrl } from "@openten8/ui";
+import { brandAssetUrl } from "@open8/ui";
 
 import { env } from "./env";
 

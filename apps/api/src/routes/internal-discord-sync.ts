@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
-import { db, schema } from "@openten8/db";
-import type { DiscordSyncStatus } from "@openten8/types";
+import { db, schema } from "@open8/db";
+import type { DiscordSyncStatus } from "@open8/types";
 
 import { env } from "../lib/env";
 import { unauthorized, validationError } from "../lib/errors";

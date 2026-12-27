@@ -1,5 +1,5 @@
 import type { Config } from "tailwindcss";
-import uiPreset from "@openten8/ui/tailwind-preset";
+import uiPreset from "@open8/ui/tailwind-preset";
 
 export default {
   presets: [uiPreset],

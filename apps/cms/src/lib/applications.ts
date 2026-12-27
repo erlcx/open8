@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ApplicationResponseStatus } from "@openten8/types";
+import type { ApplicationResponseStatus } from "@open8/types";
 
 import {
   api,

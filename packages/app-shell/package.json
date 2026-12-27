@@ -1,5 +1,5 @@
 {
-  "name": "@openten8/app-shell",
+  "name": "@open8/app-shell",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -11,9 +11,9 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@openten8/api-client": "workspace:*",
-    "@openten8/types": "workspace:*",
-    "@openten8/ui": "workspace:*",
+    "@open8/api-client": "workspace:*",
+    "@open8/types": "workspace:*",
+    "@open8/ui": "workspace:*",
     "lucide-react": "^1.18.0"
   },
   "peerDependencies": {

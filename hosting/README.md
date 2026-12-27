@@ -1,4 +1,4 @@
-# Hosting OpenTen8
+# Hosting Open8
 
 Everything runs on one address, for example `https://cad.example.com`. There are two ways to host it:
 
@@ -29,13 +29,13 @@ https://cad.example.com/api/v1/discord/installed
 ## Your own server
 
 You need an x86-64 Linux server with [Docker](https://docs.docker.com/engine/install/) and a domain pointing
-at it. OpenTen8 uses about 700 MB of memory when idle, so get at least 2 GB.
+at it. Open8 uses about 700 MB of memory when idle, so get at least 2 GB.
 
 Open these ports in the firewall:
 
 | Port | For |
 | --- | --- |
-| 80 and 443, TCP | The site. OpenTen8 gets its own HTTPS certificate. |
+| 80 and 443, TCP | The site. Open8 gets its own HTTPS certificate. |
 | 7882 UDP and 7881 TCP | Radio voice. The rest works without them. |
 
 1. Copy [`docker-compose.yml`](docker-compose.yml) and [`.env.example`](.env.example) into an empty
@@ -65,7 +65,7 @@ docker compose up -d
 ### Backing up
 
 ```bash
-docker compose exec -T database pg_dump -U openten8 -Fc openten8 > database.dump
+docker compose exec -T database pg_dump -U open8 -Fc open8 > database.dump
 docker compose cp storage:/data ./images
 ```
 
@@ -74,12 +74,12 @@ folder before the next backup, or the copy goes inside it.
 
 ### Restoring
 
-In a folder with the backup, its `.env` and `docker-compose.yml`, on a server where OpenTen8 hasn't
+In a folder with the backup, its `.env` and `docker-compose.yml`, on a server where Open8 hasn't
 run yet:
 
 ```bash
 docker compose up -d --wait database storage
-docker compose exec -T database pg_restore -U openten8 -d openten8 < database.dump
+docker compose exec -T database pg_restore -U open8 -d open8 < database.dump
 docker compose cp ./images/. storage:/data
 docker compose up -d
 ```
@@ -102,7 +102,7 @@ uploaded don't move with the setting.
 
 ### Your own reverse proxy
 
-If nginx, Traefik or a tunnel already handles HTTPS, add `PORT=8080` to `.env`. OpenTen8 then serves
+If nginx, Traefik or a tunnel already handles HTTPS, add `PORT=8080` to `.env`. Open8 then serves
 plain HTTP on that port. Replace its two `ports` in `docker-compose.yml` with:
 
 ```yaml
@@ -124,8 +124,8 @@ in [`docker-compose.yml`](docker-compose.yml). Give the service these variables,
 and `Bucket` if yours have other names:
 
 ```env
-OPENTEN8_URL=https://cad.example.com
-OPENTEN8_SECRET=<a long random value: openssl rand -hex 32>
+OPEN8_URL=https://cad.example.com
+OPEN8_SECRET=<a long random value: openssl rand -hex 32>
 OWNER_ROBLOX_ID=
 ROBLOX_CLIENT_ID=
 ROBLOX_CLIENT_SECRET=
@@ -140,7 +140,7 @@ S3_FORCE_PATH_STYLE=false
 ```
 
 Add the three `DISCORD_` ones from [`.env.example`](.env.example) if you use Discord. Under the
-service's networking settings, add your domain with 8080 as the port. `OPENTEN8_URL` has to match it.
+service's networking settings, add your domain with 8080 as the port. `OPEN8_URL` has to match it.
 
 Run one replica only. Live updates only reach people connected to the same one.
 
@@ -163,7 +163,7 @@ Without them, voice is off. You can turn Radio off in the CMS settings.
 ## The desktop app
 
 Members on Windows can install the app from
-[the releases page](https://github.com/erlcx/openten8/releases). It has the CMS, CAD and Radio in one
+[the releases page](https://github.com/erlcx/open8/releases). It has the CMS, CAD and Radio in one
 window, and push-to-talk that works while the game is focused. On first launch it asks for your
 address. It updates itself.
 
@@ -171,8 +171,8 @@ The installer isn't signed yet, so Windows may warn about it.
 
 ## Changing the address or the secret
 
-Images and accounts keep working on a new address. Update `OPENTEN8_URL` and the redirect URLs in the
+Images and accounts keep working on a new address. Update `OPEN8_URL` and the redirect URLs in the
 Roblox and Discord apps, and paste the new webhook URL into your ER:LC server if you use it.
 
-`OPENTEN8_SECRET` encrypts the stored ER:LC server key. If you change it, connect the game server
+`OPEN8_SECRET` encrypts the stored ER:LC server key. If you change it, connect the game server
 again in the CMS.

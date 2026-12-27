@@ -1,5 +1,5 @@
 import { useId } from "react";
-import type { CommunityAccessMode } from "@openten8/types";
+import type { CommunityAccessMode } from "@open8/types";
 import {
   Field,
   FieldControl,
@@ -8,7 +8,7 @@ import {
   Input,
   Switch,
   accentChannels
-} from "@openten8/ui";
+} from "@open8/ui";
 
 export const accessModeDescription: Record<CommunityAccessMode, string> = {
   private: "Invite only. Staff add members directly.",

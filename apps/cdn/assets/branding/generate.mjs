@@ -8,17 +8,17 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "../../../..");
 const originals = join(repoRoot, "assets");
 const generatedContract = join(repoRoot, "packages/ui/src/lib/branding.generated.ts");
-const VERSION = "2";
+const VERSION = "3";
 
 const sources = [
-  ["openten8-wordmark", "OpenTen8 wordmark", "OpenTen8.png", "wordmark"],
-  ["openten8-mark", "OpenTen8 mark", "OpenTen8WhiteOnTran.png", "mark"],
-  ["cms-wordmark", "OpenTen8 CMS wordmark", "8CMS.png", "wordmark"],
-  ["cms-icon", "OpenTen8 CMS icon", "8CMSIconTransparent.png", "icon"],
-  ["cad-wordmark", "OpenTen8 CAD wordmark", "8CAD.png", "wordmark"],
-  ["cad-icon", "OpenTen8 CAD icon", "8CADIconTransparent.png", "icon"],
-  ["radio-wordmark", "OpenTen8 Radio wordmark", "8RADIO.png", "wordmark"],
-  ["radio-icon", "OpenTen8 Radio icon", "8RADIOIconTransparent.png", "icon"]
+  ["open8-wordmark", "Open8 wordmark", "Open8.svg", "wordmark"],
+  ["open8-mark", "Open8 mark", "Open8WhiteOnTran.png", "mark"],
+  ["cms-wordmark", "Open8 CMS wordmark", "8CMS.png", "wordmark"],
+  ["cms-icon", "Open8 CMS icon", "8CMSIconTransparent.png", "icon"],
+  ["cad-wordmark", "Open8 CAD wordmark", "8CAD.png", "wordmark"],
+  ["cad-icon", "Open8 CAD icon", "8CADIconTransparent.png", "icon"],
+  ["radio-wordmark", "Open8 Radio wordmark", "8RADIO.png", "wordmark"],
+  ["radio-icon", "Open8 Radio icon", "8RADIOIconTransparent.png", "icon"]
 ];
 
 mkdirSync(here, { recursive: true });

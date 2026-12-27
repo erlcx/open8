@@ -1,5 +1,5 @@
 {
-  "name": "@openten8/web",
+  "name": "@open8/web",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -11,10 +11,10 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@openten8/api-client": "workspace:*",
-    "@openten8/app-shell": "workspace:*",
-    "@openten8/types": "workspace:*",
-    "@openten8/ui": "workspace:*",
+    "@open8/api-client": "workspace:*",
+    "@open8/app-shell": "workspace:*",
+    "@open8/types": "workspace:*",
+    "@open8/ui": "workspace:*",
     "@tanstack/react-query": "^5.81.5",
     "lucide-react": "^1.18.0",
     "react": "^19.1.0",
@@ -22,9 +22,9 @@
     "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
-    "@openten8/cad": "workspace:*",
-    "@openten8/cms": "workspace:*",
-    "@openten8/radio": "workspace:*",
+    "@open8/cad": "workspace:*",
+    "@open8/cms": "workspace:*",
+    "@open8/radio": "workspace:*",
     "@types/node": "^24.0.10",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",

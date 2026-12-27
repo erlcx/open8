@@ -1,12 +1,12 @@
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
-import { cn, Table, TableCell, TableHead, TableHeader, TableRow } from "@openten8/ui";
+import { cn, Table, TableCell, TableHead, TableHeader, TableRow } from "@open8/ui";
 
 /**
  * The dense dispatch-board table shell, shared by the calls board, the units
  * board and the 911 tray — which each used to hand-roll the same sticky header
  * row with the same class string.
  *
- * Entirely the shared `@openten8/ui` table parts, so compact density and the cell
+ * Entirely the shared `@open8/ui` table parts, so compact density and the cell
  * rhythm come from the design system. `scroll={false}` leaves the scrollport to the
  * surrounding panel, which is what lets the sticky header these boards depend on
  * actually stick.

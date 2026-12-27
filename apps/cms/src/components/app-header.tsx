@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { AppTopBar } from "@openten8/app-shell";
+import { AppTopBar } from "@open8/app-shell";
 
 import { useCommunity } from "../lib/communities";
 import { env } from "../lib/env";

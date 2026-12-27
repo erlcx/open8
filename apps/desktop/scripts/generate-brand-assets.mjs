@@ -21,7 +21,7 @@ mkdirSync(out, { recursive: true });
 // Generated at ~2x the largest rendered size: the wordmark shows at 20px in the
 // titlebar and 64px on the sign-in page; the product icons at 16px.
 const sources = [
-  ["OpenTen8.png", "openten8-wordmark.webp", { height: 160 }],
+  ["Open8.svg", "open8-wordmark.webp", { height: 160 }],
   ["8CMSIconTransparent.png", "cms-icon.webp", { height: 64, width: 64 }],
   ["8CADIconTransparent.png", "cad-icon.webp", { height: 64, width: 64 }],
   ["8RADIOIconTransparent.png", "radio-icon.webp", { height: 64, width: 64 }]

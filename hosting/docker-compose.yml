@@ -1,18 +1,18 @@
-# Runs OpenTen8 on a server with Docker. Put your settings in a .env file next to this
+# Runs Open8 on a server with Docker. Put your settings in a .env file next to this
 # one, then: docker compose up -d
-name: openten8
+name: open8
 
 services:
-  openten8:
-    image: &image ghcr.io/erlcx/openten8:latest
+  open8:
+    image: &image ghcr.io/erlcx/open8:latest
     restart: unless-stopped
     env_file: .env
     environment:
-      DATABASE_URL: postgres://openten8:openten8@database:5432/openten8
+      DATABASE_URL: postgres://open8:open8@database:5432/open8
       S3_ENDPOINT: ${S3_ENDPOINT:-http://storage:7070}
-      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-openten8}
-      S3_SECRET_KEY: ${S3_SECRET_KEY:-openten8secret}
-      S3_BUCKET: ${S3_BUCKET:-openten8}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-open8}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-open8secret}
+      S3_BUCKET: ${S3_BUCKET:-open8}
       LIVEKIT_HOST_URL: ${LIVEKIT_HOST_URL:-http://voice:7880}
     ports:
       - "80:80"
@@ -38,12 +38,12 @@ services:
     image: postgres:18-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: openten8
-      POSTGRES_PASSWORD: openten8
+      POSTGRES_USER: open8
+      POSTGRES_PASSWORD: open8
     volumes:
       - database:/var/lib/postgresql
     healthcheck:
-      test: pg_isready -U openten8
+      test: pg_isready -U open8
       interval: 2s
       retries: 30
 
@@ -51,10 +51,10 @@ services:
   storage:
     image: versity/versitygw:v1.12.0
     restart: unless-stopped
-    entrypoint: ["sh", "-c", "mkdir -p /data/files/openten8 /data/metadata && exec docker-entrypoint.sh"]
+    entrypoint: ["sh", "-c", "mkdir -p /data/files/open8 /data/metadata && exec docker-entrypoint.sh"]
     environment:
-      ROOT_ACCESS_KEY_ID: openten8
-      ROOT_SECRET_ACCESS_KEY: openten8secret
+      ROOT_ACCESS_KEY_ID: open8
+      ROOT_SECRET_ACCESS_KEY: open8secret
       VGW_BACKEND: posix
       VGW_BACKEND_ARG: /data/files
       # Image types in files of their own, so a plain copy of /data is a complete backup.

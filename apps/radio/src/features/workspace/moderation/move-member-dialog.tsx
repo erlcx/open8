@@ -16,11 +16,11 @@ import {
   SelectTrigger,
   SelectValue,
   useToast
-} from "@openten8/ui";
-import type { RadioParticipant } from "@openten8/types";
+} from "@open8/ui";
+import type { RadioParticipant } from "@open8/types";
 
 import { useRadioActions } from "../../../lib/actions";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import type { RadioChannelNode } from "../../../lib/api";
 import { usePresence } from "../presence-context";
 import { ParticipantAvatar } from "../participant";

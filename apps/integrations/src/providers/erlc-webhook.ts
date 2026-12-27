@@ -1,5 +1,5 @@
 import { createPublicKey, verify as cryptoVerify } from "node:crypto";
-import type { IncomingCall, LivePlayer, LiveServerState } from "@openten8/types";
+import type { IncomingCall, LivePlayer, LiveServerState } from "@open8/types";
 
 import { asArray, asNumber, asRecord, asString, splitNameId } from "./normalize";
 

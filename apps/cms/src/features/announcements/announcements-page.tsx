@@ -10,7 +10,7 @@ import {
   PageHeader,
   Stack,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import type { AnnouncementAudienceOptions, AnnouncementListItem } from "../../lib/api";
 import {
@@ -18,7 +18,7 @@ import {
   useAnnouncements,
   useUpdateAnnouncement
 } from "../../lib/announcements";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { AudienceBadge } from "../../components/audience-badge";
 import { formatDate } from "../../lib/format";
 import { useCommunityContext } from "../communities/community-layout";

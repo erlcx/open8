@@ -101,7 +101,7 @@ class UpdateController {
         cancelId: 1,
         title: "Leave voice?",
         message: "You're connected to Radio.",
-        detail: "Installing the update restarts OpenTen8 and disconnects you from the current channel."
+        detail: "Installing the update restarts Open8 and disconnects you from the current channel."
       };
       const result = window
         ? await dialog.showMessageBox(window, options)

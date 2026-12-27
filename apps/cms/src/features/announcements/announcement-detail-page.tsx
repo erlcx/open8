@@ -41,8 +41,8 @@ import {
   TabsTrigger,
   Textarea,
   useToast
-} from "@openten8/ui";
-import type { AnnouncementStatus, AnnouncementVisibility } from "@openten8/types";
+} from "@open8/ui";
+import type { AnnouncementStatus, AnnouncementVisibility } from "@open8/types";
 
 import { api, type AnnouncementAudienceOptions, type AnnouncementDetail } from "../../lib/api";
 import {
@@ -51,7 +51,7 @@ import {
   useDeleteAnnouncement,
   useUpdateAnnouncement
 } from "../../lib/announcements";
-import { errorMessage, isForbidden } from "@openten8/api-client";
+import { errorMessage, isForbidden } from "@open8/api-client";
 import { AudienceBadge } from "../../components/audience-badge";
 import { Markdown } from "../../components/markdown";
 import { formatDate, formatDateTime } from "../../lib/format";

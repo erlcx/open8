@@ -25,10 +25,10 @@ import {
   TableHeader,
   TableRow,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { useArchiveDepartment, useDepartments } from "../../lib/departments";
-import { errorMessage, isForbidden } from "@openten8/api-client";
+import { errorMessage, isForbidden } from "@open8/api-client";
 import type { DepartmentListItem } from "../../lib/api";
 import { useConfirm } from "../../lib/use-confirm";
 import { useSearchParamState } from "../../lib/use-search-param";

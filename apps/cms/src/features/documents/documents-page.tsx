@@ -18,12 +18,12 @@ import {
   TableHead,
   TableHeader,
   TableRow
-} from "@openten8/ui";
-import { documentStatuses, type DocumentStatus } from "@openten8/types";
+} from "@open8/ui";
+import { documentStatuses, type DocumentStatus } from "@open8/types";
 
 import type { DocumentAudienceOptions, DocumentListItem } from "../../lib/api";
 import { useDocuments, useDocumentAudienceOptions } from "../../lib/documents";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { AudienceBadge } from "../../components/audience-badge";
 import { formatDate } from "../../lib/format";
 import { useSearchParamState } from "../../lib/use-search-param";

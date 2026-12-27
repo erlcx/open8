@@ -1,4 +1,4 @@
-import type { PermissionKey } from "@openten8/permissions";
+import type { PermissionKey } from "@open8/permissions";
 
 import type { TestApi } from "./harness";
 

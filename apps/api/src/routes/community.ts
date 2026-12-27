@@ -1,13 +1,13 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { and, count, eq, inArray, isNull } from "drizzle-orm";
-import { db, schema } from "@openten8/db";
+import { db, schema } from "@open8/db";
 import {
   canAccessCommunity,
   hasCommunityPermission,
   holdsPermissionInAnyScope,
   isCommunityOwner
-} from "@openten8/permissions";
-import type { CommunityAccessMode, CommunityBranding, MemberStatus } from "@openten8/types";
+} from "@open8/permissions";
+import type { CommunityAccessMode, CommunityBranding, MemberStatus } from "@open8/types";
 
 import { findCommunity, getCommunityAccess, type CommunityAccess } from "../lib/access";
 import { requireRequestContext, type RequestContext } from "../lib/context";

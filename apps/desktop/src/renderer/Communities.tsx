@@ -17,10 +17,10 @@ import {
   FieldControl,
   FieldLabel,
   Input
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import type { SavedServer } from "../shared/contract";
-import { openTen8LogoUrl } from "./branding";
+import { open8LogoUrl } from "./branding";
 import { useServers } from "./hooks";
 import { useOverlay } from "./overlay";
 import { shell } from "./shell-api";
@@ -100,7 +100,7 @@ export function WelcomeScreen() {
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-8">
       <div className="w-full max-w-sm">
-        <img src={openTen8LogoUrl} alt="OpenTen8" className="h-8 w-auto" />
+        <img src={open8LogoUrl} alt="Open8" className="h-8 w-auto" />
         <h1 className="mt-8 text-3xl font-semibold tracking-heading">Add your community</h1>
         <p className="mb-6 mt-2 text-sm text-muted-foreground">
           Use the address you open in your browser. Your staff can tell you what it is.

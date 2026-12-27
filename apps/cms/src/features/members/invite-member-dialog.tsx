@@ -20,10 +20,10 @@ import {
   Stack,
   Textarea,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { useInviteMember } from "../../lib/members";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 
 interface InviteMemberDialogProps {
 }
@@ -86,7 +86,7 @@ export function InviteMemberDialog({}: InviteMemberDialogProps) {
             <DialogHeader>
               <DialogTitle>Invite a member</DialogTitle>
               <DialogDescription>
-                Invite a player by their Roblox username. They must have signed in to OpenTen8 at least once, and
+                Invite a player by their Roblox username. They must have signed in to Open8 at least once, and
                 will join as an active member right away.
               </DialogDescription>
             </DialogHeader>

@@ -1,4 +1,4 @@
-import { cadOptionColors, type CadOption, type CadOptionColor } from "@openten8/types";
+import { cadOptionColors, type CadOption, type CadOptionColor } from "@open8/types";
 
 import { validationError } from "./errors";
 import { parseObject, requiredString } from "./parse";

@@ -95,7 +95,7 @@ export async function addGuildMemberRole(
   roleId: string
 ): Promise<void> {
   await rest().put(Routes.guildMemberRole(guildId, userId, roleId), {
-    reason: "OpenTen8 role sync"
+    reason: "Open8 role sync"
   });
 }
 
@@ -105,7 +105,7 @@ export async function removeGuildMemberRole(
   roleId: string
 ): Promise<void> {
   await rest().delete(Routes.guildMemberRole(guildId, userId, roleId), {
-    reason: "OpenTen8 role sync"
+    reason: "Open8 role sync"
   });
 }
 
@@ -134,7 +134,7 @@ export async function setGuildMemberNickname(
 ): Promise<void> {
   await rest().patch(Routes.guildMember(guildId, userId), {
     body: { nick },
-    reason: "OpenTen8 nickname sync"
+    reason: "Open8 nickname sync"
   });
 }
 

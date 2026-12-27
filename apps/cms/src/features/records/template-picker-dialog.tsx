@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Sparkles } from "lucide-react";
-import type { BuiltInDatasetKind, FirstClassRecordType } from "@openten8/types";
+import type { BuiltInDatasetKind, FirstClassRecordType } from "@open8/types";
 import {
   Badge,
   Button,
@@ -16,7 +16,7 @@ import {
   LoadingState,
   Stack,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import type {
   ApplyTemplateResult,
@@ -24,7 +24,7 @@ import type {
   TemplateCategory,
   TemplateFieldPreview
 } from "../../lib/api";
-import { errorMessage, isForbidden } from "@openten8/api-client";
+import { errorMessage, isForbidden } from "@open8/api-client";
 import { useApplyTemplate, useTemplates } from "../../lib/templates";
 import { DATASET_KIND_LABELS } from "./dataset-meta";
 import { FIELD_TYPE_LABELS } from "./field-meta";

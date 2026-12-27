@@ -1,8 +1,8 @@
 import { Link } from "react-router-dom";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Stack, useToast } from "@openten8/ui";
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Stack, useToast } from "@open8/ui";
 
 import { type MemberDetail } from "../../lib/api";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { useDiscordMemberStates, useResyncDiscordMember } from "../../lib/discord";
 import { formatDateTime } from "../../lib/format";
 import { useCommunityContext } from "../communities/community-layout";

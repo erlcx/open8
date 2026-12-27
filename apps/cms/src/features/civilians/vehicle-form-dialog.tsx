@@ -18,11 +18,11 @@ import {
   Input,
   Stack,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import type { FieldDefinition, Vehicle } from "../../lib/api";
 import { useCreateVehicle, useUpdateVehicle } from "../../lib/vehicles";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { FieldValueForm, type FieldValues } from "../records/field-value-form";
 
 interface VehicleFormDialogProps {

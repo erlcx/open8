@@ -59,7 +59,7 @@ import {
   TabsTrigger,
   Textarea,
   useToast
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import {
   useArchiveDepartment,
@@ -80,7 +80,7 @@ import {
   useRanks,
   useReorderRanks
 } from "../../lib/ranks";
-import { errorMessage, isForbidden } from "@openten8/api-client";
+import { errorMessage, isForbidden } from "@open8/api-client";
 import {
   api,
   type DepartmentDetail,
@@ -89,7 +89,7 @@ import {
   type Rank,
   type RankMemberAssignment
 } from "../../lib/api";
-import { CommunityImagePicker } from "@openten8/ui";
+import { CommunityImagePicker } from "@open8/ui";
 import { useConfirm } from "../../lib/use-confirm";
 import { useSearchParamState } from "../../lib/use-search-param";
 import { useCommunityContext } from "../communities/community-layout";

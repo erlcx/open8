@@ -1,5 +1,5 @@
 {
-  "name": "@openten8/auth",
+  "name": "@open8/auth",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -10,7 +10,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@openten8/service-config": "workspace:*",
+    "@open8/service-config": "workspace:*",
     "@fastify/cors": "^11.0.1",
     "dotenv": "^16.6.1",
     "fastify": "^5.4.0"

@@ -1,5 +1,5 @@
 import { Copy } from "lucide-react";
-import { FieldControl, IconButton, Input, useToast } from "@openten8/ui";
+import { FieldControl, IconButton, Input, useToast } from "@open8/ui";
 
 /** A read-only value with a copy button, for use inside a `Field`. */
 export function CopyInput({ value, name }: { value: string; name: string }) {

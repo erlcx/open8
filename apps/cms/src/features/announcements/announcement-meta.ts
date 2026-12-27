@@ -1,4 +1,4 @@
-import type { AnnouncementStatus, AnnouncementVisibility } from "@openten8/types";
+import type { AnnouncementStatus, AnnouncementVisibility } from "@open8/types";
 
 type BadgeVariant = "success" | "warning" | "info" | "neutral" | "destructive";
 

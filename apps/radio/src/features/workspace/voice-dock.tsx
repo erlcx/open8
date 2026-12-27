@@ -21,7 +21,7 @@ import {
   TooltipContent,
   TooltipTrigger,
   cn
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { CONNECTION_STATUS, statusDotClass } from "../../lib/connection-status";
 import { useRadioSettings } from "../../lib/settings";

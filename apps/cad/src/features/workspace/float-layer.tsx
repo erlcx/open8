@@ -7,7 +7,7 @@ import {
   PanelHeader,
   PanelHeaderActions,
   PanelTitle
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { useWorkspace, type FloatWindow } from "./workspace-context";
 

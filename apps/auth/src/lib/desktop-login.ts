@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 /**
- * Server-side state for the desktop (openten8://) login flow. Two short-lived, in-memory
+ * Server-side state for the desktop (open8://) login flow. Two short-lived, in-memory
  * stores — the auth service is a single instance and these live for minutes, matching
  * the codebase's in-memory-transient-state pattern (cad/radio realtime). If auth ever
  * scales horizontally, move these to Redis/DB (documented blocker).

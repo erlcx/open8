@@ -23,12 +23,12 @@ import {
   SelectValue,
   Stack,
   useToast
-} from "@openten8/ui";
-import { citationStatuses, warrantStatuses } from "@openten8/types";
+} from "@open8/ui";
+import { citationStatuses, warrantStatuses } from "@open8/types";
 
 import type { CivilianRecord, FieldDefinition } from "../../lib/api";
 import { useCreateRecord, useUpdateRecord } from "../../lib/records";
-import { errorMessage } from "@openten8/api-client";
+import { errorMessage } from "@open8/api-client";
 import { FieldValueForm, type FieldValues } from "../records/field-value-form";
 import { recordStatus, type RecordTypeMeta } from "./record-status";
 

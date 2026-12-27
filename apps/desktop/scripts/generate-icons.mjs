@@ -6,13 +6,13 @@ import sharp from "sharp";
 
 /**
  * Generate the desktop app + tray icons from the shared brand assets.
- *  - build/icon.png (1024): app icon — a dark brand tile with the white OpenTen8 logo,
+ *  - build/icon.png (1024): app icon — a dark brand tile with the white Open8 logo,
  *    inset per Apple's icon grid (artwork ≈824/1024 with margin around it; a
  *    full-bleed icon looks oversized in the macOS dock). electron-builder derives
  *    .icns from it on mac.
  *  - build/icon.ico:        Windows app/installer icon. It uses the same artwork
  *    without Apple's transparent outer inset so it fills the Windows icon box.
- *  - resources/tray[@2x].png: menu-bar/tray icon from OpenTen8WhiteOnTran.png — white
+ *  - resources/tray[@2x].png: menu-bar/tray icon from Open8WhiteOnTran.png — white
  *    on TRANSPARENT, because macOS template images render from the alpha channel
  *    only; an opaque tile becomes a solid blob.
  */
@@ -24,7 +24,7 @@ mkdirSync(join(root, "build"), { recursive: true });
 mkdirSync(join(root, "resources"), { recursive: true });
 
 const transparent = { r: 0, g: 0, b: 0, alpha: 0 };
-const logoSource = join(assets, "OpenTen8WhiteOnTran.png");
+const logoSource = join(assets, "Open8WhiteOnTran.png");
 
 /** Compose a rounded dark tile + centered logo at a platform-specific inset. */
 async function appIcon(canvas, tileScale, radiusScale) {
@@ -48,7 +48,7 @@ async function appIcon(canvas, tileScale, radiusScale) {
 await (await appIcon(1024, 824 / 1024, 185 / 824)).toFile(join(root, "build/icon.png"));
 
 // Windows already provides spacing around taskbar/start-menu icons. Fill the
-// source canvas so the OpenTen8 tile does not look undersized beside native apps.
+// source canvas so the Open8 tile does not look undersized beside native apps.
 writeFileSync(
   join(root, "build/icon.ico"),
   await pngToIco(await (await appIcon(256, 1, 48 / 256)).toBuffer())

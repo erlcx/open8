@@ -2,7 +2,7 @@ import type {
   ApplicationFormKind,
   ApplicationFormStatus,
   ApplicationResponseStatus
-} from "@openten8/types";
+} from "@open8/types";
 
 type BadgeVariant = "success" | "warning" | "info" | "neutral" | "destructive";
 

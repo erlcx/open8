@@ -1,4 +1,4 @@
-import type { FieldType } from "@openten8/types";
+import type { FieldType } from "@open8/types";
 
 import type { AutoFillRule, DatasetListItem, FieldDefinition, SelectOption } from "../../lib/api";
 

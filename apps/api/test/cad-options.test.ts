@@ -1,4 +1,4 @@
-import { internalSecret } from "@openten8/service-config";
+import { internalSecret } from "@open8/service-config";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -21,7 +21,7 @@ let api: TestApi;
 beforeAll(async () => {
   api = await startApi();
   await createWorld(api);
-  const { db, schema } = await import("@openten8/db");
+  const { db, schema } = await import("@open8/db");
   await db.insert(schema.discordConnections).values({ guildId: GUILD_ID });
   await db
     .update(schema.platformAccounts)

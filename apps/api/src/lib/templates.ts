@@ -1,4 +1,4 @@
-import type { BuiltInDatasetKind, FieldType, FirstClassRecordType } from "@openten8/types";
+import type { BuiltInDatasetKind, FieldType, FirstClassRecordType } from "@open8/types";
 
 /**
  * The curated, opt-in starter template library. Real, versioned seed content in

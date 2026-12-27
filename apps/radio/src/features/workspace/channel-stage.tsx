@@ -10,8 +10,8 @@ import {
   Volume2,
   Zap
 } from "lucide-react";
-import type { RadioParticipant } from "@openten8/types";
-import { radioTransmitModeDescriptions, radioTransmitModeLabels } from "@openten8/types";
+import type { RadioParticipant } from "@open8/types";
+import { radioTransmitModeDescriptions, radioTransmitModeLabels } from "@open8/types";
 import {
   Alert,
   AlertDescription,
@@ -23,7 +23,7 @@ import {
   TooltipContent,
   TooltipTrigger,
   cn
-} from "@openten8/ui";
+} from "@open8/ui";
 
 import { useRadioTree } from "../../lib/radio";
 import type { RadioChannelNode } from "../../lib/api";

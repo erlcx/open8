@@ -4,7 +4,7 @@
  * Nothing here imports Electron — it is plain data.
  */
 
-import type { CommunityBranding } from "@openten8/types";
+import type { CommunityBranding } from "@open8/types";
 
 /** The three hosted products the shell can show. */
 export type ProductId = "cms" | "cad" | "radio";
@@ -43,7 +43,7 @@ export type AuthState =
  * the identity the strip needs.
  */
 export interface RadioBridgeState {
-  /** The 9-state RadioConnectionState string from @openten8/types (or "disconnected"). */
+  /** The 9-state RadioConnectionState string from @open8/types (or "disconnected"). */
   connectionState: string;
   connected: boolean;
   channelId: string | null;
@@ -97,9 +97,9 @@ export interface DesktopSettings {
   pttKeycode: number | null;
   /** Human-readable label for the bound key, shown in settings. */
   pttLabel: string | null;
-  /** Keep OpenTen8 running in the tray when the window is closed. */
+  /** Keep Open8 running in the tray when the window is closed. */
   closeToTray: boolean;
-  /** Launch OpenTen8 on OS login. */
+  /** Launch Open8 on OS login. */
   launchAtStartup: boolean;
   /** Per-category native notification toggles (quiet-ish defaults). */
   notifications: Record<NotificationCategory, boolean>;
@@ -194,7 +194,7 @@ export type UpdateStatus =
 
 /** A community saved on this computer. */
 export interface SavedServer {
-  /** The address of its OpenTen8, without a path. */
+  /** The address of its Open8, without a path. */
   url: string;
   /** Null until the community is set up. The logo's address is complete here. */
   branding: CommunityBranding | null;
@@ -275,9 +275,9 @@ export const IPC = {
   firstRunGet: "shell:first-run:get",
   firstRunAck: "shell:first-run:ack",
 
-  // product views (window.openten8 ↔ main)
-  openTen8ReportRadio: "openten8:radio:report",
-  openTen8RadioCommand: "openten8:radio:command", // main → radio renderer
-  openTen8Ptt: "openten8:ptt", // main → radio renderer
-  openTen8Notify: "openten8:notify"
+  // product views (window.open8 ↔ main)
+  open8ReportRadio: "open8:radio:report",
+  open8RadioCommand: "open8:radio:command", // main → radio renderer
+  open8Ptt: "open8:ptt", // main → radio renderer
+  open8Notify: "open8:notify"
 } as const;
