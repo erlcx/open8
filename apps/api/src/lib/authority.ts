@@ -7,7 +7,11 @@ import { forbidden } from "./errors";
 
 type Rank = typeof schema.ranks.$inferSelect;
 type Membership = typeof schema.communityMemberships.$inferSelect;
-type ManageKey = "cms.members.manage" | "cms.ranks.manage";
+type ManageKey =
+  | "cms.members.manage"
+  | "cms.ranks.manage"
+  | "cms.activity.manage"
+  | "cms.warnings.manage";
 
 /** Where a member stands. Positions count down: 0 is the top, Infinity is no rank. */
 async function loadStanding(

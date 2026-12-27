@@ -531,6 +531,9 @@ function buildViewerCapabilities({ community, subject }: CommunityAccess) {
       hasCommunityPermission(subject, "cms.members.read") ||
       hasCommunityPermission(subject, "cms.members.manage"),
     canManageMembers: hasCommunityPermission(subject, "cms.members.manage"),
+    // These two reach at least one department; the lists have only who they may see.
+    canManageActivity: holdsPermissionInAnyScope(subject, "cms.activity.manage"),
+    canManageWarnings: holdsPermissionInAnyScope(subject, "cms.warnings.manage"),
     canReadDepartments: hasCommunityPermission(subject, "cms.departments.read"),
     /** At least their own; the list has the ones they may see. */
     canSeeDepartments: holdsPermissionInAnyScope(subject, "cms.departments.read"),

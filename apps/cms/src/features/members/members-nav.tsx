@@ -7,9 +7,9 @@ import { useMembers } from "../../lib/members";
 import { useCommunityContext } from "../communities/community-layout";
 import { isFormer } from "./member-status";
 
-export type MembersView = "current" | "former" | "invited" | "characters";
+export type MembersView = "current" | "former" | "invited" | "characters" | "hours" | "leave" | "warnings";
 
-/** The lists of people, beside each other: members, who left, who's invited, and who they play. */
+/** Everything about the members, beside each other. People see the tabs their ranks let them use. */
 export function MembersNav({ view }: { view: MembersView }) {
   const { viewer } = useCommunityContext();
   const members = useMembers({}, { enabled: viewer.canReadMembers });
@@ -36,6 +36,21 @@ export function MembersNav({ view }: { view: MembersView }) {
       {viewer.canReadRecords ? (
         <Entry to="/characters" active={view === "characters"}>
           Characters
+        </Entry>
+      ) : null}
+      {viewer.canManageActivity ? (
+        <>
+          <Entry to="/hours" active={view === "hours"}>
+            Hours
+          </Entry>
+          <Entry to="/leave" active={view === "leave"}>
+            Leave
+          </Entry>
+        </>
+      ) : null}
+      {viewer.canManageWarnings ? (
+        <Entry to="/warnings" active={view === "warnings"}>
+          Warnings
         </Entry>
       ) : null}
     </nav>

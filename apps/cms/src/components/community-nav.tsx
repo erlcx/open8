@@ -22,18 +22,31 @@ interface CommunityNavProps {
   viewer: CommunityViewer;
 }
 
+/** The first of the Members tabs this person may open. */
+function membersEntry(viewer: CommunityViewer) {
+  if (viewer.canReadMembers) return "/members";
+  return viewer.canManageActivity ? "/hours" : "/warnings";
+}
+
 export function CommunityNav({ community, viewer }: CommunityNavProps) {
   const { pathname } = useLocation();
   const waiting = useHome().data?.applicationsWaiting;
 
   const entries: NavEntry[] = [
-    { label: "Home", to: "/", icon: <Home /> },
+    { label: "Home", to: "/", icon: <Home />, covers: ["/standing"] },
     {
       label: "Members",
-      to: "/members",
+      to: membersEntry(viewer),
       icon: <Users />,
-      covers: ["/add-members", ...(viewer.canReadRecords ? ["/characters"] : [])],
-      show: viewer.canReadMembers
+      covers: [
+        "/members",
+        "/add-members",
+        "/hours",
+        "/leave",
+        "/warnings",
+        ...(viewer.canReadRecords ? ["/characters"] : [])
+      ],
+      show: viewer.canReadMembers || viewer.canManageActivity || viewer.canManageWarnings
     },
     // Staff who can read everyone's characters find them beside the members instead.
     { label: "My characters", to: "/characters", icon: <Contact />, show: !viewer.canReadRecords },
@@ -58,8 +71,9 @@ export function CommunityNav({ community, viewer }: CommunityNavProps) {
   const settings: NavEntry = { label: "Settings", to: "/settings", icon: <Settings /> };
 
   function item({ to, icon, label, covers = [], badge }: NavEntry) {
-    const active =
-      to === "/" ? pathname === "/" : [to, ...covers].some((path) => pathname.startsWith(path));
+    const active = [to, ...covers].some((path) =>
+      path === "/" ? pathname === "/" : pathname.startsWith(path)
+    );
     return (
       <SideNavItem key={to} asChild active={active} icon={icon} badge={badge}>
         <Link to={to}>{label}</Link>

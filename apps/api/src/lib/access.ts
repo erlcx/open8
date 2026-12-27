@@ -3,6 +3,7 @@ import { db, schema, type DbExecutor } from "@open8/db";
 import {
   canAccessCommunity,
   canRankGrant,
+  hasCommunityPermission,
   isCommunityOwner,
   rankPermissionKeys,
   type PermissionAssignment,
@@ -200,6 +201,15 @@ export async function loadActiveRanks(tx: DbExecutor, membershipId: string) {
         or(isNull(schema.ranks.departmentId), isNotNull(schema.memberDepartmentAssignments.id))
       )
     );
+}
+
+/** The departments a permission reaches: every one ("all"), or those where a rank gives it. */
+export function departmentsWith(subject: PermissionSubject, key: PermissionKey): "all" | string[] {
+  if (hasCommunityPermission(subject, key)) return "all";
+  if (!canAccessCommunity(subject)) return [];
+  return (subject.permissions ?? []).flatMap((permission) =>
+    permission.key === key && permission.departmentId ? [permission.departmentId] : []
+  );
 }
 
 /** What anyone who can see a member may know: no staff notes, warnings, or history. */

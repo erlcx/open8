@@ -34,6 +34,7 @@ import { usePageTitle } from "../../lib/use-page-title";
 import { useUnsavedChanges } from "../../lib/use-unsaved-changes";
 import { responseStatusLabel } from "../applications/application-meta";
 import { useCommunityContext } from "../communities/community-layout";
+import { MemberWarningsCard } from "../warnings/member-warnings-card";
 import { MemberActionsMenu } from "./member-actions";
 import { MemberAvatar } from "./member-avatar";
 import { MemberDepartmentsCard } from "./member-departments-card";
@@ -119,6 +120,7 @@ function MemberFile({ member }: { member: MemberDetail }) {
         <Stack gap="lg">
           {viewer.canReadRecords || isSelf ? <CharactersCard membershipId={member.id} /> : null}
           <ApplicationsCard member={member} />
+          <MemberWarningsCard member={member} />
           <MemberHistoryCard membershipId={member.id} accountId={member.accountId} />
         </Stack>
       </div>

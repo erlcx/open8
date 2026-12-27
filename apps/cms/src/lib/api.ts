@@ -97,6 +97,10 @@ export interface CommunityViewer {
   canUpdate: boolean;
   canReadMembers: boolean;
   canManageMembers: boolean;
+  /** Hours and leave, of everyone or of one department. */
+  canManageActivity: boolean;
+  /** Warnings, of everyone or of one department. */
+  canManageWarnings: boolean;
   canReadDepartments: boolean;
   /** At least their own department. */
   canSeeDepartments: boolean;

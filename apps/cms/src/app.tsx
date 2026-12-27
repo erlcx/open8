@@ -16,6 +16,10 @@ import { CommunitySettingsPage } from "./features/communities/community-settings
 import { MembersPage } from "./features/members/members-page";
 import { AddMembersPage } from "./features/members/add-members-page";
 import { MemberDetailPage } from "./features/members/member-detail-page";
+import { HoursPage } from "./features/activity/hours-page";
+import { LeavePage } from "./features/activity/leave-page";
+import { StandingPage } from "./features/standing/standing-page";
+import { WarningsPage } from "./features/warnings/warnings-page";
 import { DepartmentsPage } from "./features/departments/departments-page";
 import { DepartmentDetailPage } from "./features/departments/department-detail-page";
 import { RecordSchemasPage } from "./features/records/record-schemas-page";
@@ -118,6 +122,10 @@ const router = createBrowserRouter([
           { path: "members", element: page("Members", <MembersPage />) },
           { path: "members/:membershipId", element: <MemberDetailPage /> },
           { path: "add-members", element: page("Add members", <AddMembersPage />) },
+          { path: "hours", element: page("Hours", <HoursPage />) },
+          { path: "leave", element: page("Leave", <LeavePage />) },
+          { path: "warnings", element: page("Warnings", <WarningsPage />) },
+          { path: "standing", element: page("Your standing", <StandingPage />) },
           { path: "departments", element: page("Departments", <DepartmentsPage />) },
           { path: "departments/:departmentId", element: <DepartmentDetailPage /> },
           { path: "departments/:departmentId/ranks/:rankId", element: <DepartmentRankPage /> },
