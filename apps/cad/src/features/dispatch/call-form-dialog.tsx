@@ -1,277 +1,158 @@
-import { useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import {
   Alert,
   AlertDescription,
-  AlertTitle,
   Button,
-  Checkbox,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   Field,
   FieldControl,
   FieldLabel,
   Input,
-  LoadingState,
-  PanelFooter,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Textarea,
-  useToast
+  Textarea
 } from "@open8/ui";
+import { errorMessage } from "@open8/api-client";
 
 import { api, type CallRow } from "../../lib/api";
-import { errorMessage } from "@open8/api-client";
 import { useCallPriorities } from "../../lib/cad-options";
-import { invalidateDispatch, unitsQuery } from "../../lib/query";
-import { SectionEmpty } from "../../components/section";
-import { UnitStatus } from "./shared";
+import { CallTypeInput } from "../board/call-type-input";
+import { useRefreshBoard } from "../board/use-board-actions";
 
-export interface CallFormInitial {
-  type?: string;
-  priority?: string;
-  description?: string;
-  location?: string;
-  postal?: string;
-  /** The in-game 911 externalId, when converting one into a real call. */
-  externalRef?: string;
-}
-
-/**
- * The call create/edit form — plain content, no modal. Rendered inside a floating
- * window (the CAD popup model): docked widgets never swap their own content; a
- * "New call" spawns this in a draggable, minimizable float.
- */
-export function CallForm({
-  call,
-  initial,
-  assignUnits = false,
-  onSaved,
-  onCancel
-}: {
-  /** Edit mode when set; otherwise creates a new call. */
-  call?: CallRow;
-  /** Starting values (e.g. converting an in-game 911). Ignored in edit mode. */
-  initial?: CallFormInitial;
-  /** Show an on-duty unit picker (dispatchers) and attach the picks on create. */
-  assignUnits?: boolean;
-  onSaved: (call: CallRow) => void;
-  onCancel: () => void;
-}) {
-  const isEdit = Boolean(call);
-  const { toast } = useToast();
-  const queryClient = useQueryClient();
-
+/** Change what an open call says. New ones are typed in on the board itself. */
+export function CallFormDialog({ call, onClose }: { call: CallRow; onClose: () => void }) {
+  const refresh = useRefreshBoard();
   const priorities = useCallPriorities();
-  const [type, setType] = useState(call?.type ?? initial?.type ?? "");
-  const [priority, setPriority] = useState(
-    () =>
-      call?.priority ??
-      initial?.priority ??
-      priorities.offered.find((option) => option.isDefault)!.key
-  );
-  const [description, setDescription] = useState(call?.description ?? initial?.description ?? "");
-  const [location, setLocation] = useState(call?.location ?? initial?.location ?? "");
-  const [postal, setPostal] = useState(call?.postal ?? initial?.postal ?? "");
-  const [selectedUnits, setSelectedUnits] = useState<string[]>([]);
+  const [type, setType] = useState(call.type);
+  const [priority, setPriority] = useState(call.priority);
+  const [description, setDescription] = useState(call.description);
+  const [location, setLocation] = useState(call.location ?? "");
+  const [postal, setPostal] = useState(call.postal ?? "");
+  const [plate, setPlate] = useState(call.plate ?? "");
 
-  const showUnitPicker = assignUnits && !isEdit;
-  const units = useQuery({ ...unitsQuery(), enabled: showUnitPicker });
-  // Available units first, then by callsign — the pool a dispatcher assigns from.
-  const pickableUnits = useMemo(() => {
-    const list = (units.data ?? []).filter((unit) => unit.status !== "off_duty");
-    return list.sort(
-      (a, b) =>
-        (a.status === "available" ? 0 : 1) - (b.status === "available" ? 0 : 1) ||
-        (a.callsign ?? a.memberName).localeCompare(b.callsign ?? b.memberName)
-    );
-  }, [units.data]);
-
-  const mutation = useMutation({
-    mutationFn: async (): Promise<{ call: CallRow; assigned: number; failures: unknown[] }> => {
-      const body = {
+  const save = useMutation({
+    mutationFn: () =>
+      api.updateCall(call.id, {
         type: type.trim(),
         priority,
         description: description.trim(),
         location: location.trim() || null,
-        postal: postal.trim() || null
-      };
-      if (isEdit && call) {
-        return { call: await api.updateCall(call.id, body), assigned: 0, failures: [] };
-      }
-      const saved = await api.createCall({ ...body, externalRef: initial?.externalRef ?? null });
-      if (selectedUnits.length === 0) return { call: saved, assigned: 0, failures: [] };
-      // Attaching is best-effort — a failed attach must never lose the call — but
-      // the result has to be counted, not assumed: reporting "3 assigned" when
-      // every assignment failed is a lie the dispatcher acts on.
-      const results = await Promise.allSettled(
-        selectedUnits.map((unitId) => api.assignUnit(saved.id, unitId))
-      );
-      const failures = results.filter((result) => result.status === "rejected").map((result) => result.reason);
-      return { call: saved, assigned: results.length - failures.length, failures };
-    },
-    onSuccess: ({ call: saved, assigned, failures }) => {
-      invalidateDispatch(queryClient);
-      if (failures.length > 0) {
-        toast({
-          title:
-            assigned > 0
-              ? `Call created with ${assigned} of ${assigned + failures.length} units`
-              : "Call created, but no units could be assigned",
-          description: errorMessage(failures[0]),
-          variant: "destructive"
-        });
-      } else {
-        toast({
-          title: isEdit
-            ? "Call updated"
-            : assigned > 0
-              ? `Call created with ${assigned} unit${assigned === 1 ? "" : "s"}`
-              : "Call created",
-          variant: "success"
-        });
-      }
-      onSaved(saved);
+        postal: postal.trim() || null,
+        plate: plate.trim() || null
+      }),
+    onSuccess: () => {
+      refresh();
+      onClose();
     }
   });
 
-  const toggleUnit = (unitId: string) =>
-    setSelectedUnits((prev) => (prev.includes(unitId) ? prev.filter((id) => id !== unitId) : [...prev, unitId]));
-
-  const canSubmit = type.trim().length > 0 && description.trim().length > 0;
-
   return (
-    <form
-      className="flex h-full flex-col"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (canSubmit) mutation.mutate();
-      }}
-    >
-      <div className="min-h-0 flex-1 space-y-4 overflow-auto px-4 pb-4 pt-1">
-        {mutation.isError ? (
-          <Alert variant="destructive">
-            <AlertTitle>Couldn't save call</AlertTitle>
-            <AlertDescription>{errorMessage(mutation.error)}</AlertDescription>
-          </Alert>
-        ) : null}
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field required>
-            <FieldLabel>Type</FieldLabel>
-            <FieldControl>
-              <Input
-                value={type}
-                onChange={(event) => setType(event.target.value)}
-                placeholder="Traffic stop"
-                maxLength={120}
-                autoFocus
-                required
-              />
-            </FieldControl>
-          </Field>
-          <Field required>
-            <FieldLabel>Priority</FieldLabel>
-            <Select value={priority} onValueChange={setPriority}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {priorities.offeredWith(call?.priority ?? priority).map(({ key, label }) => (
-                  <SelectItem key={key} value={key}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-        </div>
-
-        <Field required>
-          <FieldLabel>Description</FieldLabel>
-          <FieldControl>
-            <Textarea
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              placeholder="Caller reports a black sedan speeding on the highway."
-              rows={3}
-              maxLength={2000}
-              required
-            />
-          </FieldControl>
-        </Field>
-
-        <div className="grid gap-4 sm:grid-cols-2">
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent aria-describedby={undefined}>
+        <DialogHeader>
+          <DialogTitle>Edit call #{call.callNumber}</DialogTitle>
+        </DialogHeader>
+        <form
+          noValidate
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (type.trim()) save.mutate();
+          }}
+        >
+          {save.isError ? (
+            <Alert variant="destructive">
+              <AlertDescription>{errorMessage(save.error)}</AlertDescription>
+            </Alert>
+          ) : null}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field required>
+              <FieldLabel>Type</FieldLabel>
+              <FieldControl>
+                <CallTypeInput value={type} onValueChange={setType} placeholder="Traffic stop" required />
+              </FieldControl>
+            </Field>
+            <Field required>
+              <FieldLabel>Priority</FieldLabel>
+              <Select value={priority} onValueChange={setPriority}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {priorities.offeredWith(call.priority).map(({ key, label, removed }) => (
+                    <SelectItem key={key} value={key}>
+                      {removed ? label : `${priorities.position(key) + 1}, ${label}`}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          </div>
           <Field>
-            <FieldLabel>Location</FieldLabel>
+            <FieldLabel>Place</FieldLabel>
             <FieldControl>
               <Input
                 value={location}
                 onChange={(event) => setLocation(event.target.value)}
-                placeholder="Park Street"
+                placeholder="Liberty Gas, Freedom Avenue"
                 maxLength={240}
               />
             </FieldControl>
           </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field>
+              <FieldLabel>Postal</FieldLabel>
+              <FieldControl>
+                <Input
+                  value={postal}
+                  onChange={(event) => setPostal(event.target.value)}
+                  placeholder="218"
+                  maxLength={40}
+                />
+              </FieldControl>
+            </Field>
+            <Field>
+              <FieldLabel>Plate</FieldLabel>
+              <FieldControl>
+                <Input
+                  value={plate}
+                  onChange={(event) => setPlate(event.target.value.toUpperCase())}
+                  placeholder="XFL809"
+                  maxLength={20}
+                />
+              </FieldControl>
+            </Field>
+          </div>
           <Field>
-            <FieldLabel>Postal</FieldLabel>
+            <FieldLabel>Note</FieldLabel>
             <FieldControl>
-              <Input
-                value={postal}
-                onChange={(event) => setPostal(event.target.value)}
-                placeholder="218"
-                maxLength={40}
+              <Textarea
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                placeholder="Caller heard three shots."
+                rows={3}
+                maxLength={2000}
               />
             </FieldControl>
           </Field>
-        </div>
-
-        {showUnitPicker ? (
-          <Field>
-            <FieldLabel>
-              Assign units
-              {selectedUnits.length > 0 ? (
-                <span className="ml-1 font-normal text-muted-foreground">{selectedUnits.length} picked</span>
-              ) : null}
-            </FieldLabel>
-            {units.isPending ? (
-              <LoadingState label="Loading units…" className="py-6" />
-            ) : pickableUnits.length === 0 ? (
-              <SectionEmpty>No units on duty.</SectionEmpty>
-            ) : (
-              <div className="max-h-40 space-y-1 overflow-auto ">
-                {pickableUnits.map((unit) => {
-                  const active = selectedUnits.includes(unit.id);
-                  return (
-                    <label
-                      key={unit.id}
-                      className={`-mx-2 flex cursor-pointer items-center gap-3 rounded px-2 py-1.5 text-sm ${
-                        active ? "bg-accent text-accent-foreground" : "hover:bg-accent/50"
-                      }`}
-                    >
-                      <Checkbox checked={active} onCheckedChange={() => toggleUnit(unit.id)} />
-                      {unit.callsign ? <span className="text-callsign">{unit.callsign}</span> : null}
-                      <span className="min-w-0 flex-1 truncate">{unit.memberName}</span>
-                      <UnitStatus status={unit.status} />
-                    </label>
-                  );
-                })}
-              </div>
-            )}
-          </Field>
-        ) : null}
-      </div>
-
-      <PanelFooter className="justify-end">
-        <Button type="button" variant="outline" onClick={onCancel} disabled={mutation.isPending}>
-          Cancel
-        </Button>
-        <Button type="submit" loading={mutation.isPending} disabled={!canSubmit}>
-          {isEdit ? "Save changes" : "Create call"}
-        </Button>
-      </PanelFooter>
-    </form>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={save.isPending} disabled={!type.trim()}>
+              Save changes
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

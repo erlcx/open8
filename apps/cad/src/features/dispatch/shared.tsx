@@ -68,7 +68,16 @@ export function useIsAlarm() {
 }
 
 /** A unit's status: a dot and the word, or a solid red block for an alarm. */
-export function UnitStatus({ status, className }: { status: string; className?: string }) {
+export function UnitStatus({
+  status,
+  name,
+  className
+}: {
+  status: string;
+  /** The unit's callsign, to read as one: "● S-635 En route". */
+  name?: string;
+  className?: string;
+}) {
   const { label, color } = useUnitStatuses().get(status);
   if (color === "destructive") {
     return (
@@ -78,6 +87,7 @@ export function UnitStatus({ status, className }: { status: string; className?: 
           className
         )}
       >
+        {name ? <span className="text-callsign mr-1.5">{name}</span> : null}
         {label}
       </span>
     );
@@ -85,6 +95,7 @@ export function UnitStatus({ status, className }: { status: string; className?: 
   return (
     <span className={cn("inline-flex items-center gap-2 whitespace-nowrap", className)}>
       <span className={cn("size-2 shrink-0 rounded-full", optionFill[color])} aria-hidden />
+      {name ? <span className="text-callsign">{name}</span> : null}
       {label}
     </span>
   );
