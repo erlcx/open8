@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { useNavigate, useParams } from "react-router-dom";
 import {
   Alert,
   AlertDescription,
@@ -14,6 +13,7 @@ import {
   useToast
 } from "@open8/ui";
 
+import { BackLink } from "../../components/back-link";
 import { useApplyForm, useSubmitApplication } from "../../lib/applications";
 import { errorMessage } from "@open8/api-client";
 import { usePageTitle } from "../../lib/use-page-title";
@@ -42,43 +42,36 @@ export function ApplyFormPage() {
 
   return (
     <Stack gap="lg">
-      <div>
-        <Link
-          to="/apply"
-          className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft aria-hidden className="size-4" />
-          Back
-        </Link>
-        {query.data ? <PageHeader title={query.data.title} description={query.data.description ?? undefined} /> : null}
-      </div>
+      <PageHeader
+        breadcrumb={<BackLink to="/apply">All forms</BackLink>}
+        title={query.data?.title ?? "Application"}
+        description={query.data?.description}
+      />
 
       {query.isPending ? (
         <LoadingState label="Loading form…" />
       ) : query.isError ? (
-        <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
+        <ErrorState title="You can't use this form right now" description={errorMessage(query.error)} onRetry={() => query.refetch()} />
       ) : (
         <Card className="p-5">
           <form onSubmit={handleSubmit}>
             <Stack gap="lg">
               {submit.isError ? (
                 <Alert variant="destructive">
-                  <AlertTitle>Couldn't submit application</AlertTitle>
+                  <AlertTitle>Couldn't submit your application</AlertTitle>
                   <AlertDescription>{errorMessage(submit.error)}</AlertDescription>
                 </Alert>
               ) : null}
 
               {query.data.fields.length === 0 ? (
-                <p className="text-sm text-muted-foreground">This form has no questions — just submit to apply.</p>
+                <p className="text-sm text-muted-foreground">This form has no questions. Submit it to apply.</p>
               ) : (
                 <FieldValueForm fields={query.data.fields} values={values} onChange={setValues} />
               )}
 
-              <div className="flex justify-end">
-                <Button type="submit" loading={submit.isPending}>
-                  Submit application
-                </Button>
-              </div>
+              <Button type="submit" loading={submit.isPending} className="self-start">
+                Submit application
+              </Button>
             </Stack>
           </form>
         </Card>

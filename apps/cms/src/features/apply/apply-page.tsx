@@ -3,6 +3,7 @@ import {
   Badge,
   Button,
   Card,
+  DepartmentPlate,
   EmptyState,
   ErrorState,
   LoadingState,
@@ -16,7 +17,7 @@ import { useJoinCommunity } from "../../lib/communities";
 import { errorMessage } from "@open8/api-client";
 import { formatDate } from "../../lib/format";
 import { useConfirm } from "../../lib/use-confirm";
-import { formKindLabel, isResponseInFlight, responseStatusBadge, responseStatusLabel } from "../applications/application-meta";
+import { isResponseInFlight, responseStatusBadge, responseStatusLabel } from "../applications/application-meta";
 
 export function ApplyPage() {
   const forms = useApplyForms();
@@ -34,47 +35,35 @@ export function ApplyPage() {
 
   return (
     <Stack gap="lg">
-      <PageHeader
-        breadcrumb={isPublic ? "Join" : "Apply"}
-        title={community.name}
-        description={
-          isPublic
-            ? "This is a public community — join instantly to get access."
-            : "Pick a form to apply. We'll let you track each application's status here."
-        }
-      />
+      <PageHeader title={`${isPublic ? "Join" : "Apply to"} ${community.name}`} />
 
       {isPublic ? (
         <JoinCommunityCard communityName={community.name} />
       ) : forms.data.forms.length === 0 ? (
-        <EmptyState
-          title="Nothing open to apply for"
-          description="There are no open forms you're eligible for right now. Check back later."
-        />
+        <EmptyState title="There's nothing you can apply for right now" />
       ) : (
-        <Stack gap="sm">
-          {forms.data.forms.map((form) => (
-            <Card key={form.id} className="p-4">
-              <div className="flex items-center justify-between gap-4">
+        <Card>
+          <ul className="divide-y divide-border">
+            {forms.data.forms.map((form) => (
+              <li key={form.id} className="flex items-center justify-between gap-4 px-5 py-4">
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="font-medium text-foreground">{form.title}</span>
-                    <Badge variant="neutral">{formKindLabel[form.kind]}</Badge>
-                  </div>
-                  {form.targetDepartment ? (
-                    <span className="block text-xs text-muted-foreground">{form.targetDepartment}</span>
-                  ) : null}
+                  <p className="flex flex-wrap items-center gap-x-3 gap-y-1 font-semibold">
+                    {form.title}
+                    {form.targetDepartment ? <DepartmentPlate department={form.targetDepartment} /> : null}
+                  </p>
                   {form.description ? (
-                    <span className="mt-1 block text-sm text-muted-foreground">{form.description}</span>
+                    <p className="mt-0.5 text-sm text-muted-foreground">{form.description}</p>
                   ) : null}
                 </div>
-                <Button asChild className="shrink-0">
-                  <Link to={`/apply/${form.slug}`}>Apply</Link>
+                <Button asChild variant="secondary" className="shrink-0">
+                  <Link to={`/apply/${form.slug}`} aria-label={`Apply: ${form.title}`}>
+                    Apply
+                  </Link>
                 </Button>
-              </div>
-            </Card>
-          ))}
-        </Stack>
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
 
       <MyApplicationsSection mine={mine} />
@@ -98,18 +87,11 @@ function JoinCommunityCard({ communityName }: { communityName: string }) {
   }
 
   return (
-    <Card className="p-4">
-      <div className="flex items-center justify-between gap-4">
-        <div className="min-w-0">
-          <span className="font-medium text-foreground">Join this community</span>
-          <span className="mt-1 block text-sm text-muted-foreground">
-            You'll become an active member right away.
-          </span>
-        </div>
-        <Button className="shrink-0" loading={join.isPending} onClick={handleJoin}>
-          Join
-        </Button>
-      </div>
+    <Card className="flex items-center justify-between gap-4 px-5 py-4">
+      <p className="text-sm">Anyone can join. You'll be a member right away.</p>
+      <Button className="shrink-0" loading={join.isPending} onClick={handleJoin}>
+        Join
+      </Button>
     </Card>
   );
 }
@@ -123,11 +105,7 @@ function MyApplicationsSection({
   const { confirm, dialog } = useConfirm();
   const withdraw = useWithdrawApplication();
 
-  /*
-    A failed fetch used to be folded in with "nothing here" and hid the section
-    outright, so an applicant whose list failed to load was told, silently, that
-    they had never applied. Loading and failure are separate answers.
-  */
+  // Loading and failure are not the same answer as "you never applied".
   if (mine.isPending) {
     return <LoadingState label="Loading your applications…" />;
   }
@@ -153,42 +131,47 @@ function MyApplicationsSection({
   return (
     <Stack gap="sm">
       <h2 className="text-[17px] font-semibold leading-6">Your applications</h2>
-      {mine.data.map((application) => (
-        <Card key={application.id} className="p-4">
-          <div className="flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <span className="font-medium text-foreground">{application.form.title}</span>
-              <span className="block text-xs text-muted-foreground">
-                Submitted {formatDate(application.submittedAt)}
-              </span>
-            </div>
-            <div className="flex shrink-0 items-center gap-3">
-              <Badge variant={responseStatusBadge[application.status]}>
-                {responseStatusLabel[application.status]}
-              </Badge>
-              {isResponseInFlight(application.status) ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  loading={withdraw.isPending && withdraw.variables === application.id}
-                  onClick={() =>
-                    confirm({
-                      title: `Withdraw your ${application.form.title} application?`,
-                      description:
-                        "It stops being reviewed and can't be reopened — you'd have to apply again while the form is open.",
-                      confirmLabel: "Withdraw application",
-                      destructive: true,
-                      onConfirm: () => handleWithdraw(application.id)
-                    })
-                  }
-                >
-                  Withdraw
-                </Button>
-              ) : null}
-            </div>
-          </div>
-        </Card>
-      ))}
+      <Card>
+        <ul className="divide-y divide-border">
+          {mine.data.map((application) => (
+            <li
+              key={application.id}
+              className="flex min-h-16 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3"
+            >
+              <div className="min-w-0">
+                <p className="text-sm font-semibold">{application.form.title}</p>
+                <p className="text-[13px] text-muted-foreground">
+                  Submitted {formatDate(application.submittedAt)}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-3">
+                <Badge variant={responseStatusBadge[application.status]}>
+                  {responseStatusLabel[application.status]}
+                </Badge>
+                {isResponseInFlight(application.status) ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    loading={withdraw.isPending && withdraw.variables === application.id}
+                    onClick={() =>
+                      confirm({
+                        title: `Withdraw your ${application.form.title} application?`,
+                        description:
+                          "It won't be reviewed any more. You can apply again while the form is open.",
+                        confirmLabel: "Withdraw",
+                        destructive: true,
+                        onConfirm: () => handleWithdraw(application.id)
+                      })
+                    }
+                  >
+                    Withdraw
+                  </Button>
+                ) : null}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Card>
       {dialog}
     </Stack>
   );

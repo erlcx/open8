@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import {
   Badge,
   Card,
+  DepartmentPlate,
   EmptyState,
   ErrorState,
   Forbidden,
@@ -20,7 +21,7 @@ import {
   TabsTrigger
 } from "@open8/ui";
 
-import type { ApplicationForm, ApplicationResponseListItem } from "../../lib/api";
+import type { ApplicationFormListItem, ApplicationResponseListItem } from "../../lib/api";
 import { useApplicationForms, useApplicationResponses } from "../../lib/applications";
 import { errorMessage, isForbidden } from "@open8/api-client";
 import { formatDate } from "../../lib/format";
@@ -29,7 +30,6 @@ import { useCommunityContext } from "../communities/community-layout";
 import { ApplicantIdentity } from "./applicant-identity";
 import { ApplicationFormDialog } from "./application-form-dialog";
 import {
-  formKindLabel,
   formStatusBadge,
   formStatusLabel,
   responseStatusBadge,
@@ -38,66 +38,66 @@ import {
 } from "./application-meta";
 
 export function ApplicationsPage() {
-  const { community, viewer } = useCommunityContext();
+  const { viewer } = useCommunityContext();
   const [tab, setTab] = useSearchParamState("tab", "pending");
   const query = useApplicationForms({ enabled: viewer.canReadApplications });
+  const responses = useApplicationResponses({}, { enabled: viewer.canReadApplications });
+  const undecided = responses.data && undecidedResponses(responses.data);
 
-  if (!viewer.canReadApplications) {
+  if (!viewer.canReadApplications || (query.isError && isForbidden(query.error))) {
     return (
       <Forbidden
         requiredPermission="cms.applications.read"
-        description="You don't have permission to view this community's applications."
+        description="You don't have permission to see applications."
       />
     );
   }
+
+  const canCreate = viewer.canManageApplications || viewer.applicationEditDepartmentIds.length > 0;
 
   return (
     <Stack gap="lg">
       <PageHeader
         title="Applications"
-        description="Build the forms people use to join your community or its departments, and review who applies."
-        actions={
-          viewer.canManageApplications || viewer.applicationEditDepartmentIds.length > 0 ? (
-            <ApplicationFormDialog />
-          ) : null
-        }
+        actions={tab === "forms" && canCreate ? <ApplicationFormDialog /> : null}
       />
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
-          <TabsTrigger value="pending">Needs a decision</TabsTrigger>
+          <TabsTrigger value="pending">
+            Needs a decision
+            {undecided ? <span className="font-normal text-muted-foreground">{undecided.length}</span> : null}
+          </TabsTrigger>
           <TabsTrigger value="forms">Forms</TabsTrigger>
         </TabsList>
 
         <TabsContent value="pending">
-          <PendingTab />
+          {responses.isPending ? (
+            <LoadingState label="Loading applications…" />
+          ) : responses.isError ? (
+            <ErrorState description={errorMessage(responses.error)} onRetry={() => responses.refetch()} />
+          ) : (
+            <PendingTable responses={undecided ?? []} />
+          )}
         </TabsContent>
 
         <TabsContent value="forms">
           {query.isPending ? (
             <LoadingState label="Loading forms…" />
           ) : query.isError ? (
-            isForbidden(query.error) ? (
-              <Forbidden requiredPermission="cms.applications.read" />
-            ) : (
-              <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
-            )
+            <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
           ) : query.data.length === 0 ? (
             <EmptyState
               title="No application forms yet"
-              description={
-                viewer.canManageApplications
-                  ? "Create a community or department form, add its questions, then open it for submissions."
-                  : "Application forms will appear here once they're created."
-              }
+              description="People can't apply until there's an open form."
             />
           ) : (
-            <Card className="overflow-hidden p-0">
+            <Card>
               <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Form</TableHead>
-                    <TableHead>Type</TableHead>
+                    <TableHead>For joining</TableHead>
                     <TableHead>Status</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -121,39 +121,50 @@ export function ApplicationsPage() {
  * Includes applications under review or at interview: they're still somebody's to
  * finish, and a queue of only new submissions loses them.
  */
-function PendingTab() {
-  const query = useApplicationResponses();
-
-  if (query.isPending) {
-    return <LoadingState label="Loading applications…" />;
-  }
-  if (query.isError) {
-    return <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />;
-  }
-  const undecided = undecidedResponses(query.data);
-  if (undecided.length === 0) {
-    return (
-      <EmptyState
-        title="Nothing waiting"
-        description="New submissions across all of your forms show up here."
-      />
-    );
+function PendingTable({ responses }: { responses: ApplicationResponseListItem[] }) {
+  if (responses.length === 0) {
+    return <EmptyState title="Nobody is waiting for a decision" />;
   }
 
   return (
-    <Card className="overflow-hidden p-0">
+    <Card>
       <Table>
         <TableHeader>
           <TableRow>
             <TableHead>Applicant</TableHead>
-            <TableHead>Form</TableHead>
-            <TableHead>Status</TableHead>
+            <TableHead>Applied to</TableHead>
             <TableHead>Submitted</TableHead>
+            <TableHead>Status</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {undecided.map((response) => (
-            <PendingRow key={response.id} response={response} />
+          {responses.map((response) => (
+            <TableRow key={response.id}>
+              <TableCell>
+                <Link
+                  to={`/applications/${response.form.id}/responses/${response.id}`}
+                  className="group block rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <ApplicantIdentity applicant={response.applicant} />
+                </Link>
+              </TableCell>
+              <TableCell>
+                <span className="flex items-center gap-3 whitespace-nowrap">
+                  {response.form.title}
+                  {response.form.targetDepartment ? (
+                    <DepartmentPlate department={response.form.targetDepartment} />
+                  ) : null}
+                </span>
+              </TableCell>
+              <TableCell className="whitespace-nowrap text-muted-foreground">
+                {formatDate(response.submittedAt)}
+              </TableCell>
+              <TableCell>
+                <Badge variant={responseStatusBadge[response.status]} className="whitespace-nowrap">
+                  {responseStatusLabel[response.status]}
+                </Badge>
+              </TableCell>
+            </TableRow>
           ))}
         </TableBody>
       </Table>
@@ -161,53 +172,22 @@ function PendingTab() {
   );
 }
 
-function PendingRow({
-  response
-}: {
-  response: ApplicationResponseListItem;
-}) {
-  const href = `/applications/${response.form.id}/responses/${response.id}`;
+function FormRow({ form }: { form: ApplicationFormListItem }) {
   return (
     <TableRow>
-      <TableCell>
-        <Link to={href} className="rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <ApplicantIdentity applicant={response.applicant} />
-        </Link>
-      </TableCell>
-      <TableCell>
-        <span className="flex items-center gap-2">
-          <span className="text-sm text-foreground">{response.form.title}</span>
-          <Badge variant="neutral">{formKindLabel[response.form.kind]}</Badge>
-        </span>
-      </TableCell>
-      <TableCell>
-        <Badge variant={responseStatusBadge[response.status]}>
-          {responseStatusLabel[response.status]}
-        </Badge>
-      </TableCell>
-      <TableCell className="text-sm text-muted-foreground">
-        {formatDate(response.submittedAt)}
-      </TableCell>
-    </TableRow>
-  );
-}
-
-function FormRow({ form }: { form: ApplicationForm; }) {
-  return (
-    <TableRow>
-      <TableCell>
+      <TableCell className="w-full">
         <Link
           to={`/applications/${form.slug}`}
-          className="min-w-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="group block min-w-40 rounded-sm leading-[18px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <span className="font-medium text-foreground hover:underline">{form.title}</span>
+          <span className="font-semibold group-hover:underline">{form.title}</span>
           {form.description ? (
-            <span className="block truncate text-xs text-muted-foreground">{form.description}</span>
+            <span className="line-clamp-1 text-[13px] text-muted-foreground">{form.description}</span>
           ) : null}
         </Link>
       </TableCell>
-      <TableCell>
-        <Badge variant="neutral">{formKindLabel[form.kind]}</Badge>
+      <TableCell className="whitespace-nowrap">
+        {form.targetDepartment ? <DepartmentPlate department={form.targetDepartment} /> : "The community"}
       </TableCell>
       <TableCell>
         <Badge variant={formStatusBadge[form.status]}>{formStatusLabel[form.status]}</Badge>

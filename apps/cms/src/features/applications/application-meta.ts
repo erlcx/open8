@@ -1,5 +1,4 @@
 import type {
-  ApplicationFormKind,
   ApplicationFormStatus,
   ApplicationResponseStatus
 } from "@open8/types";
@@ -7,11 +6,6 @@ import type {
 import type { ApplicationResponseListItem } from "../../lib/api";
 
 type BadgeVariant = "success" | "warning" | "info" | "neutral" | "destructive";
-
-export const formKindLabel: Record<ApplicationFormKind, string> = {
-  community: "Community",
-  department: "Department"
-};
 
 export const formStatusLabel: Record<ApplicationFormStatus, string> = {
   draft: "Draft",
@@ -22,7 +16,7 @@ export const formStatusLabel: Record<ApplicationFormStatus, string> = {
 export const formStatusBadge: Record<ApplicationFormStatus, BadgeVariant> = {
   draft: "neutral",
   open: "success",
-  closed: "warning"
+  closed: "neutral"
 };
 
 export const responseStatusLabel: Record<ApplicationResponseStatus, string> = {
@@ -35,9 +29,9 @@ export const responseStatusLabel: Record<ApplicationResponseStatus, string> = {
 };
 
 export const responseStatusBadge: Record<ApplicationResponseStatus, BadgeVariant> = {
-  submitted: "info",
-  under_review: "warning",
-  interview: "warning",
+  submitted: "warning",
+  under_review: "info",
+  interview: "info",
   accepted: "success",
   denied: "destructive",
   withdrawn: "neutral"

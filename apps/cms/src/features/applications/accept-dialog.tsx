@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Check } from "lucide-react";
 import {
   Alert,
   AlertDescription,
@@ -16,6 +15,7 @@ import {
   FieldControl,
   FieldDescription,
   FieldLabel,
+  RankInsignia,
   Select,
   SelectContent,
   SelectItem,
@@ -94,10 +94,7 @@ export function AcceptDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button>
-          <Check aria-hidden />
-          Accept
-        </Button>
+        <Button>Accept</Button>
       </DialogTrigger>
       <DialogContent>
         <Stack gap="md">
@@ -106,15 +103,15 @@ export function AcceptDialog({
             <DialogDescription>
               {isDepartment
                 ? canAssignRank
-                  ? "They'll be assigned to this form's department with the rank you choose."
-                  : "They'll be assigned to this form's department. Someone who manages its members can give them a rank."
-                : "They'll be added to your community as an active member."}
+                  ? "They join this form's department with the rank you choose."
+                  : "They join this form's department. Someone who manages its members can give them a rank."
+                : "They become a member of the community right away."}
             </DialogDescription>
           </DialogHeader>
 
           {accept.isError ? (
             <Alert variant="destructive">
-              <AlertTitle>Couldn't accept application</AlertTitle>
+              <AlertTitle>Couldn't accept the application</AlertTitle>
               <AlertDescription>{errorMessage(accept.error)}</AlertDescription>
             </Alert>
           ) : null}
@@ -123,14 +120,18 @@ export function AcceptDialog({
             <Field>
               <FieldLabel>Starting rank</FieldLabel>
               <Select value={rankId} onValueChange={setChosenRankId} disabled={!ranks.isSuccess}>
-                <SelectTrigger>
+                {/* The chosen one has nothing to line up with. */}
+                <SelectTrigger className="[&_span[aria-hidden]]:hidden">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NO_RANK}>No rank</SelectItem>
                   {(ranks.data ?? []).map((rank) => (
                     <SelectItem key={rank.id} value={rank.id}>
-                      {rank.name}
+                      <span className="flex min-w-0 items-center gap-2">
+                        {ranks.data?.some((other) => other.iconUrl) ? <RankInsignia src={rank.iconUrl} /> : null}
+                        <span className="truncate">{rank.name}</span>
+                      </span>
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -151,7 +152,7 @@ export function AcceptDialog({
                 onChange={(event) => setReason(event.target.value)}
                 rows={2}
                 maxLength={1000}
-                placeholder="Welcome aboard — see you out there."
+                placeholder="Good interview. Start with FTO ride-alongs."
               />
             </FieldControl>
           </Field>

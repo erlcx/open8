@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus } from "lucide-react";
 import {
   Alert,
   AlertDescription,
   AlertTitle,
   Button,
   Combobox,
+  DepartmentCrest,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -34,11 +34,8 @@ import { useCreateApplicationForm } from "../../lib/applications";
 import { errorMessage } from "@open8/api-client";
 import { useCommunityContext } from "../communities/community-layout";
 
-interface ApplicationFormDialogProps {
-}
-
 /** Create an application form, then configure its questions on the detail page. */
-export function ApplicationFormDialog({}: ApplicationFormDialogProps) {
+export function ApplicationFormDialog() {
   const { viewer } = useCommunityContext();
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -105,38 +102,33 @@ export function ApplicationFormDialog({}: ApplicationFormDialogProps) {
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button>
-          <Plus aria-hidden />
-          New form
-        </Button>
+        <Button>New form</Button>
       </DialogTrigger>
       <DialogContent>
         <form onSubmit={handleSubmit} noValidate>
           <Stack gap="md">
             <DialogHeader>
-              <DialogTitle>New application form</DialogTitle>
-              <DialogDescription>
-                Pick what the form recruits into, then add its questions.
-              </DialogDescription>
+              <DialogTitle>New form</DialogTitle>
+              <DialogDescription>You add the questions next. Nobody sees it until you open it.</DialogDescription>
             </DialogHeader>
 
             {create.isError ? (
               <Alert variant="destructive">
-                <AlertTitle>Couldn't create form</AlertTitle>
+                <AlertTitle>Couldn't create the form</AlertTitle>
                 <AlertDescription>{errorMessage(create.error)}</AlertDescription>
               </Alert>
             ) : null}
 
             {canManageAll ? (
               <Field required>
-                <FieldLabel>Type</FieldLabel>
+                <FieldLabel>For joining</FieldLabel>
                 <Select value={kind} onValueChange={(value) => setKind(value as ApplicationFormKind)}>
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="community">Community — join the community</SelectItem>
-                    <SelectItem value="department">Department — join a department</SelectItem>
+                    <SelectItem value="community">The community</SelectItem>
+                    <SelectItem value="department">A department</SelectItem>
                   </SelectContent>
                 </Select>
               </Field>
@@ -149,7 +141,7 @@ export function ApplicationFormDialog({}: ApplicationFormDialogProps) {
                   options={editableDepartments.map((department) => ({
                     value: department.id,
                     label: department.name,
-                    iconUrl: department.iconUrl
+                    icon: <DepartmentCrest department={department} size="sm" />
                   }))}
                   value={targetDepartmentId}
                   onChange={setTargetDepartmentId}
@@ -184,7 +176,7 @@ export function ApplicationFormDialog({}: ApplicationFormDialogProps) {
                   onChange={(event) => setDescription(event.target.value)}
                   rows={2}
                   maxLength={2000}
-                  placeholder="Recruiting for night-shift patrol. Interviews on weekends."
+                  placeholder="Recruiting for night patrol. Interviews on weekends."
                 />
               </FieldControl>
             </Field>

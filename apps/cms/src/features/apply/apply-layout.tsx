@@ -12,7 +12,7 @@ export function ApplyLayout() {
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       <AppHeader />
       <main className="flex-1">
-        <Container className="py-8">
+        <Container className="max-w-2xl py-8">
           <Outlet />
         </Container>
       </main>

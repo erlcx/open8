@@ -1,21 +1,13 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { MessageSquarePlus, X } from "lucide-react";
+import { useNavigate, useParams } from "react-router-dom";
 import {
   Alert,
   AlertDescription,
   AlertTitle,
   Badge,
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
   Button,
   Card,
-  DescriptionItem,
-  DescriptionList,
+  CardTitle,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -30,10 +22,13 @@ import {
   Forbidden,
   LoadingState,
   PageHeader,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Stack,
   Textarea,
-  Timeline,
-  TimelineItem,
   useToast
 } from "@open8/ui";
 
@@ -47,13 +42,13 @@ import {
 } from "../../lib/applications";
 import { errorMessage, isForbidden } from "@open8/api-client";
 import { formatDate, formatDateTime } from "../../lib/format";
+import { BackLink } from "../../components/back-link";
 import { usePageTitle } from "../../lib/use-page-title";
 import { useUnsavedChanges } from "../../lib/use-unsaved-changes";
 import { useCommunityContext } from "../communities/community-layout";
 import { MemberAvatar } from "../members/member-avatar";
 import { FieldValueDisplay } from "../records/field-value-display";
 import { AcceptDialog } from "./accept-dialog";
-import { ApplicantIdentity } from "./applicant-identity";
 import {
   eventTypeLabel,
   isResponseInFlight,
@@ -66,12 +61,7 @@ export function ApplicationResponsePage() {
   const { viewer } = useCommunityContext();
   const { formRef = "", responseId = "" } = useParams<{ formRef: string; responseId: string }>();
   const query = useApplicationResponse(responseId);
-  /*
-    Deciding used to drop you back on the list to pick the next one by hand. Load
-    the form's queue alongside the response so a decision can move straight to the
-    next application still waiting — the queue is the thing you're working, not
-    this one row.
-  */
+  // The rest of the form's queue, so a decision can move straight on to the next one waiting.
   const queue = useApplicationResponses({ formId: query.data?.form.id });
   const nextResponseId =
     undecidedResponses(queue.data ?? []).find(
@@ -80,93 +70,57 @@ export function ApplicationResponsePage() {
   const isOwn = query.data?.response.applicant.id === viewer.accountId;
   usePageTitle(query.data && `${query.data.response.applicant.displayName}, ${query.data.form.title}`);
 
-  if (!viewer.canReadApplications) {
+  if (!viewer.canReadApplications || (query.isError && isForbidden(query.error))) {
     return (
       <Forbidden
         requiredPermission="cms.applications.read"
-        description="You don't have permission to review applications."
+        description="You don't have permission to see this application."
       />
     );
   }
+  if (query.isPending) {
+    return <LoadingState label="Loading application…" />;
+  }
+  if (query.isError) {
+    return <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />;
+  }
+
+  const { response, form, canReview } = query.data;
 
   return (
     <Stack gap="lg">
-      {query.data ? (
-        <PageHeader
-          breadcrumb={
-            <Breadcrumb>
-              <BreadcrumbList>
-                <BreadcrumbItem>
-                  <BreadcrumbLink asChild>
-                    <Link to="/applications">Applications</Link>
-                  </BreadcrumbLink>
-                </BreadcrumbItem>
-                <BreadcrumbSeparator />
-                <BreadcrumbItem>
-                  <BreadcrumbLink asChild>
-                    <Link to={`/applications/${formRef}`}>
-                      {query.data.form.title}
-                    </Link>
-                  </BreadcrumbLink>
-                </BreadcrumbItem>
-                <BreadcrumbSeparator />
-                <BreadcrumbItem>
-                  <BreadcrumbPage>{query.data.response.applicant.displayName}</BreadcrumbPage>
-                </BreadcrumbItem>
-              </BreadcrumbList>
-            </Breadcrumb>
-          }
-          title={
-            <span className="flex min-w-0 items-center gap-3">
-              <MemberAvatar
-                account={query.data.response.applicant}
-                name={query.data.response.applicant.displayName}
-                size="lg"
-              />
-              {query.data.response.applicant.displayName}
-            </span>
-          }
-          description={
-            query.data.response.applicant.robloxUsername
-              ? `@${query.data.response.applicant.robloxUsername}`
-              : undefined
-          }
-          actions={
-            <Badge variant={responseStatusBadge[query.data.response.status]}>
-              {responseStatusLabel[query.data.response.status]}
-            </Badge>
-          }
-        />
-      ) : null}
+      <PageHeader
+        breadcrumb={<BackLink to={`/applications/${formRef}`}>{form.title}</BackLink>}
+        icon={
+          <MemberAvatar account={response.applicant} name={response.applicant.displayName} size="xl" />
+        }
+        title={response.applicant.displayName}
+        description={[response.applicant.robloxUsername, `Applied ${formatDate(response.submittedAt)}`]
+          .filter(Boolean)
+          .join(" · ")}
+        actions={
+          <Badge variant={responseStatusBadge[response.status]}>{responseStatusLabel[response.status]}</Badge>
+        }
+      />
 
-      {query.isPending ? (
-        <LoadingState label="Loading application…" />
-      ) : query.isError ? (
-        isForbidden(query.error) ? (
-          <Forbidden requiredPermission="cms.applications.read" />
-        ) : (
-          <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
-        )
-      ) : (
-        <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-          <Stack gap="lg">
-            <AnswersCard data={query.data} />
-            <ReviewTimeline
-              key={responseId}
-              responseId={responseId}
-              data={query.data}
-              canAddNote={query.data.canReview && !isOwn}
-            />
-          </Stack>
-          <DecisionPanel
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <Stack gap="lg" className="order-2 lg:order-none">
+          <AnswersCard data={query.data} />
+          <ReviewActivity
+            key={responseId}
             responseId={responseId}
-            formRef={formRef}
             data={query.data}
-            isOwn={isOwn}
-            nextResponseId={nextResponseId}
+            canAddNote={canReview && !isOwn}
           />
-        </div>
-      )}
+        </Stack>
+        <DecisionPanel
+          responseId={responseId}
+          formRef={formRef}
+          data={query.data}
+          isOwn={isOwn}
+          nextResponseId={nextResponseId}
+        />
+      </div>
     </Stack>
   );
 }
@@ -175,26 +129,26 @@ function AnswersCard({ data }: { data: ApplicationResponseDetail }) {
   const fields = [...data.form.fields].sort((a, b) => a.position - b.position);
   return (
     <Card className="p-5">
-      <Stack gap="md">
-        <h2 className="text-label">Answers</h2>
-        {fields.length === 0 ? (
-          <p className="text-sm text-muted-foreground">This form had no questions.</p>
-        ) : (
-          <DescriptionList>
-            {fields.map((field) => (
-              <DescriptionItem key={field.id} term={field.label}>
+      {fields.length === 0 ? (
+        <p className="text-sm text-muted-foreground">This form had no questions.</p>
+      ) : (
+        <dl className="flex max-w-prose flex-col gap-5">
+          {fields.map((field) => (
+            <div key={field.id}>
+              <dt className="text-label">{field.label}</dt>
+              <dd className="mt-0.5 break-words text-base leading-[26px]">
                 <AnswerValue field={field} value={data.response.values[field.key]} />
-              </DescriptionItem>
-            ))}
-          </DescriptionList>
-        )}
-      </Stack>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </Card>
   );
 }
 
 function AnswerValue({ field, value }: { field: FieldDefinition; value: unknown }) {
-  // Long text answers read better as wrapped paragraphs than the compact table cell.
+  // The table's version cuts long text off.
   if (field.type === "text" && typeof value === "string" && value.length > 0) {
     return <span className="whitespace-pre-wrap">{value}</span>;
   }
@@ -240,7 +194,7 @@ function DecisionPanel({
     return (
       <Card className="h-fit p-5">
         <p className="text-sm text-muted-foreground">
-          You can view this application but don't have permission to act on it.
+          You can read this application but not decide it.
         </p>
       </Card>
     );
@@ -249,14 +203,13 @@ function DecisionPanel({
   if (!inFlight) {
     return (
       <Card className="h-fit p-5">
-        <Stack gap="sm">
-          <h2 className="text-label">Decision</h2>
-          <p className="text-sm text-muted-foreground">
-            This application is {responseStatusLabel[status].toLowerCase()}
-            {data.response.decidedAt ? ` on ${formatDate(data.response.decidedAt)}` : ""}.
+        <Stack gap="md">
+          <p className="text-sm">
+            {responseStatusLabel[status]}
+            {data.response.decidedAt ? ` on ${formatDate(data.response.decidedAt)}` : ""}
           </p>
           {nextResponseId ? (
-            <Button variant="outline" size="sm" onClick={goToNext}>
+            <Button variant="secondary" onClick={goToNext}>
               Next application
             </Button>
           ) : null}
@@ -265,7 +218,8 @@ function DecisionPanel({
     );
   }
 
-  function moveTo(next: "under_review" | "interview") {
+  function moveTo(next: string) {
+    if (next !== "under_review" && next !== "interview") return;
     setStatus.mutate(
       { status: next },
       { onError: (error) => toast({ title: errorMessage(error), variant: "destructive" }) }
@@ -275,8 +229,8 @@ function DecisionPanel({
   return (
     <Card className="h-fit p-5">
       <Stack gap="md">
-        <h2 className="text-label">Decision</h2>
-        <Stack gap="sm">
+        <CardTitle>Decision</CardTitle>
+        <div className="grid grid-cols-2 gap-2">
           <AcceptDialog
             responseId={responseId}
             form={data.form}
@@ -284,35 +238,31 @@ function DecisionPanel({
             applicantName={data.response.applicant.displayName}
             onDecided={goToNext}
           />
-          <DenyDialog responseId={responseId} onDecided={goToNext} />
-          {nextResponseId ? (
-            <p className="text-xs text-muted-foreground">
-              Deciding moves you to the next application waiting on this form.
-            </p>
-          ) : null}
-        </Stack>
-
-        <div>
-          <p className="text-label">Move to</p>
-          <Stack gap="sm" className="mt-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={status === "under_review" || setStatus.isPending}
-              onClick={() => moveTo("under_review")}
-            >
-              Under review
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={status === "interview" || setStatus.isPending}
-              onClick={() => moveTo("interview")}
-            >
-              Interview
-            </Button>
-          </Stack>
+          <DenyDialog
+            responseId={responseId}
+            applicantName={data.response.applicant.displayName}
+            onDecided={goToNext}
+          />
         </div>
+        <Field>
+          <FieldLabel>Not decided yet</FieldLabel>
+          <Select value={status} onValueChange={moveTo} disabled={setStatus.isPending}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {/* Where it starts. It can't be put back there. */}
+              {status === "submitted" ? <SelectItem value="submitted">Submitted</SelectItem> : null}
+              <SelectItem value="under_review">Under review</SelectItem>
+              <SelectItem value="interview">Interview</SelectItem>
+            </SelectContent>
+          </Select>
+        </Field>
+        {nextResponseId ? (
+          <p className="text-[13px] text-muted-foreground">
+            After you decide, the next application to this form opens.
+          </p>
+        ) : null}
       </Stack>
     </Card>
   );
@@ -320,9 +270,11 @@ function DecisionPanel({
 
 function DenyDialog({
   responseId,
+  applicantName,
   onDecided
 }: {
   responseId: string;
+  applicantName: string;
   /** Where to go once the decision lands (the next application, or the list). */
   onDecided: () => void;
 }) {
@@ -342,7 +294,7 @@ function DenyDialog({
   function handleDeny() {
     deny.mutate(reason.trim() || undefined, {
       onSuccess: () => {
-        toast({ title: "Application denied", variant: "success" });
+        toast({ title: `Denied ${applicantName}`, variant: "success" });
         handleOpenChange(false);
         onDecided();
       }
@@ -352,21 +304,18 @@ function DenyDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button variant="outline">
-          <X aria-hidden />
-          Deny
-        </Button>
+        <Button variant="secondary">Deny</Button>
       </DialogTrigger>
       <DialogContent>
         <Stack gap="md">
           <DialogHeader>
-            <DialogTitle>Deny this application?</DialogTitle>
-            <DialogDescription>The applicant is not admitted. You can add a reason for the record.</DialogDescription>
+            <DialogTitle>Deny {applicantName}?</DialogTitle>
+            <DialogDescription>The reason is kept with the application for staff.</DialogDescription>
           </DialogHeader>
 
           {deny.isError ? (
             <Alert variant="destructive">
-              <AlertTitle>Couldn't deny application</AlertTitle>
+              <AlertTitle>Couldn't deny the application</AlertTitle>
               <AlertDescription>{errorMessage(deny.error)}</AlertDescription>
             </Alert>
           ) : null}
@@ -374,7 +323,13 @@ function DenyDialog({
           <Field>
             <FieldLabel>Reason</FieldLabel>
             <FieldControl>
-              <Textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={2} maxLength={1000} />
+              <Textarea
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                rows={2}
+                maxLength={1000}
+                placeholder="Under the minimum age. Can apply again in March."
+              />
             </FieldControl>
           </Field>
 
@@ -392,7 +347,7 @@ function DenyDialog({
   );
 }
 
-function ReviewTimeline({
+function ReviewActivity({
   responseId,
   data,
   canAddNote
@@ -419,62 +374,52 @@ function ReviewTimeline({
   return (
     <Card className="p-5">
       <Stack gap="md">
-        <h2 className="text-label">Review activity</h2>
+        <CardTitle>Staff notes and activity</CardTitle>
 
         {canAddNote ? (
-          <form onSubmit={handleAddNote}>
-            <Stack gap="sm">
-              <Textarea
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-                rows={2}
-                maxLength={5000}
-                placeholder="Solid application — vouched for by an FTO."
-                aria-label="Note"
-              />
-              <div className="flex justify-end">
-                <Button type="submit" size="sm" loading={addNote.isPending} disabled={!note.trim()}>
-                  <MessageSquarePlus aria-hidden />
-                  Add note
-                </Button>
-              </div>
-            </Stack>
+          <form onSubmit={handleAddNote} className="flex flex-col items-end gap-2">
+            <Textarea
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              rows={2}
+              maxLength={5000}
+              placeholder="An FTO vouched for them."
+              aria-label="Note"
+            />
+            <Button
+              type="submit"
+              variant="secondary"
+              size="sm"
+              loading={addNote.isPending}
+              disabled={!note.trim()}
+            >
+              Add note
+            </Button>
           </form>
         ) : null}
 
         {data.events.length === 0 ? (
-          /* Inside a card already — a bordered empty state here would be a box in
-             a box, so this stays a plain line. */
-          <p className="text-sm text-muted-foreground">
-            No activity yet. Notes and decisions appear here.
-          </p>
+          <p className="text-sm text-muted-foreground">Nothing yet.</p>
         ) : (
-          <Timeline>
-            {data.events.map((event, index) => (
-              <TimelineItem
-                key={event.id}
-                last={index === data.events.length - 1}
-                title={
-                  <span className="flex flex-wrap items-center gap-2">
-                    <Badge variant="neutral">{eventTypeLabel[event.type] ?? event.type}</Badge>
-                    {event.actor ? (
-                      <ApplicantIdentity
-                        applicant={event.actor}
-                        className="flex min-w-0 items-center gap-2 text-xs font-normal text-muted-foreground"
-                      />
-                    ) : (
-                      <span className="text-xs font-normal text-muted-foreground">System</span>
-                    )}
-                  </span>
-                }
-                time={formatDateTime(event.createdAt)}
-              >
-                {event.body ? (
-                  <span className="whitespace-pre-wrap text-foreground">{event.body}</span>
+          <ul className="-mx-5 -mb-5 divide-y divide-border border-t border-border text-sm">
+            {data.events.map((event) => (
+              <li key={event.id} className="flex gap-3 px-5 py-3">
+                {event.actor ? (
+                  <MemberAvatar account={event.actor} name={event.actor.displayName} />
                 ) : null}
-              </TimelineItem>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+                    <span>
+                      {event.actor ? <span className="font-semibold">{event.actor.displayName}</span> : null}{" "}
+                      <span className="text-muted-foreground">{eventTypeLabel[event.type]}</span>
+                    </span>
+                    <span className="text-[13px] text-muted-foreground">{formatDateTime(event.createdAt)}</span>
+                  </div>
+                  {event.body ? <p className="whitespace-pre-wrap break-words">{event.body}</p> : null}
+                </div>
+              </li>
             ))}
-          </Timeline>
+          </ul>
         )}
       </Stack>
     </Card>
