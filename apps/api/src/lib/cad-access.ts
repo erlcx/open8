@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, ne } from "drizzle-orm";
 import { db, schema } from "@open8/db";
 import { cadCapabilities, type CadCapabilities } from "@open8/permissions";
 import type {
@@ -46,6 +46,8 @@ export interface CadAccess extends CadLists {
   departments: CadDepartmentMembership[];
   /** The one they were last on duty for, if they're still in it. */
   lastDepartmentId: string | null;
+  /** Members can type `;ts` and `;panic` in the game: one of them has been read before. */
+  gameCommands: boolean;
 }
 
 /**
@@ -59,13 +61,21 @@ export interface CadAccess extends CadLists {
  */
 export async function resolveCadAccess(access: CommunityAccess): Promise<CadAccess> {
   const capabilities = cadCapabilities(access.subject);
-  const [departments, settings, lastUnit] = await Promise.all([
+  const [departments, settings, lastUnit, gameConnection] = await Promise.all([
     loadMemberDepartments(access.membership.id),
     loadCadSettings(),
     db.query.cadUnits.findFirst({
       where: eq(schema.cadUnits.membershipId, access.membership.id),
       orderBy: desc(schema.cadUnits.onDutyAt),
       columns: { departmentId: true }
+    }),
+    db.query.gameConnections.findFirst({
+      where: and(
+        ne(schema.gameConnections.status, "disconnected"),
+        isNotNull(schema.gameConnections.lastCommandAt),
+        isNull(schema.gameConnections.archivedAt)
+      ),
+      columns: { id: true }
     })
   ]);
 
@@ -82,7 +92,8 @@ export async function resolveCadAccess(access: CommunityAccess): Promise<CadAcce
     incidentTypes: settings.incidentTypes,
     departments,
     lastDepartmentId:
-      departments.find((department) => department.id === lastUnit?.departmentId)?.id ?? null
+      departments.find((department) => department.id === lastUnit?.departmentId)?.id ?? null,
+    gameCommands: Boolean(gameConnection)
   };
 }
 

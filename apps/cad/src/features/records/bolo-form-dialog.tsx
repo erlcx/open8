@@ -149,7 +149,7 @@ export function BoloForm({
           <Textarea
             value={description}
             onChange={(event) => setDescription(event.target.value)}
-            placeholder="Do not approach alone. Last seen heading north on Route 1."
+            placeholder="Do not approach alone. Last seen heading north on Highway 2."
             rows={3}
             maxLength={2000}
           />

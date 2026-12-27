@@ -126,7 +126,12 @@ export function incomingAsCall(call: IncomingCall, caller: string | null) {
   const short = message.length > 0 && message.length <= SHORT_TITLE;
   return {
     type: short ? message : "911 call",
-    description: [short ? null : message, caller ? `911 call from ${caller}` : null]
+    description: [
+      short ? null : message,
+      caller || call.team
+        ? ["911 call", call.team && `for ${call.team}`, caller && `from ${caller}`].filter(Boolean).join(" ")
+        : null
+    ]
       .filter(Boolean)
       .join("\n"),
     ...incomingPlace(call),

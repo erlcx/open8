@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Button, cn, DepartmentPlate, useToast } from "@open8/ui";
 import { errorMessage } from "@open8/api-client";
 
+import { canStartOwnCall } from "../../lib/access";
 import { api, type UnitSummary } from "../../lib/api";
 import { optionSolid, useUnitStatuses } from "../../lib/cad-options";
 import { usePanics } from "../../lib/query";
@@ -52,6 +53,9 @@ export function OffDuty() {
   );
 }
 
+/** Columns for rows of about the same length, so that no button is left alone on the last. */
+const columnsFor = (count: number, most: number) => Math.ceil(count / Math.ceil(count / most)) || 1;
+
 export function OnDuty({ unit }: { unit: UnitSummary }) {
   const { settable } = useUnitStatuses();
   const { setStatus, goOffDuty } = useDutyActions();
@@ -67,7 +71,7 @@ export function OnDuty({ unit }: { unit: UnitSummary }) {
   );
 
   return (
-    <section aria-label="Your unit" className="space-y-3.5 bg-card p-[18px] pb-3">
+    <section aria-label="Your unit" className="space-y-3.5 bg-card p-[18px] pb-3 [container-type:inline-size]">
       <div className="flex items-start gap-3">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
           <h1 className="min-w-0 truncate text-[30px] leading-[42px] text-callsign">
@@ -83,7 +87,10 @@ export function OnDuty({ unit }: { unit: UnitSummary }) {
 
       {panic ? <OwnPanic id={panic.id} raisedAt={panic.raisedAt} answeredBy={panic.acknowledgedAt ? (panic.acknowledgedByName ?? "Dispatch") : null} /> : null}
 
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(5.25rem,1fr))] gap-1.5">
+      <div
+        className="flex flex-wrap gap-1.5 [--columns:var(--narrow)] [@container(min-width:27rem)]:[--columns:var(--wide)]"
+        style={{ "--narrow": columnsFor(settable.length, 4), "--wide": columnsFor(settable.length, 5) } as CSSProperties}
+      >
         {settable.map(({ key, label, color }, index) => {
           const current = unit.status === key;
           return (
@@ -93,7 +100,7 @@ export function OnDuty({ unit }: { unit: UnitSummary }) {
               aria-pressed={current}
               onClick={() => change(key)}
               className={cn(
-                "flex min-h-14 min-w-0 flex-col items-center justify-center rounded text-[13px] font-semibold leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "flex min-h-14 min-w-0 flex-[1_0_calc(100%/var(--columns)-0.375rem)] flex-col items-center justify-center rounded text-[13px] font-semibold leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 current ? optionSolid[color] : "bg-secondary hover:bg-accent"
               )}
             >
@@ -123,7 +130,25 @@ export function OnDuty({ unit }: { unit: UnitSummary }) {
           Go off duty
         </Button>
       </div>
+      <GameCommands />
     </section>
+  );
+}
+
+/** What works from the game's chat, once a command from there has been read. */
+function GameCommands() {
+  const access = useCad();
+  if (!access.gameCommands) return null;
+  return (
+    <p className="border-t border-border pt-2.5 text-[13px] leading-5 text-muted-foreground">
+      In the game's chat, type{" "}
+      {canStartOwnCall(access) ? (
+        <>
+          <code className="text-foreground">;ts LKD402 no lights</code> for a traffic stop, or{" "}
+        </>
+      ) : null}
+      <code className="text-foreground">;panic</code> to call for help.
+    </p>
   );
 }
 

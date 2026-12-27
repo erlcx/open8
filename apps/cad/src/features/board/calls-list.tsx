@@ -1,7 +1,19 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Button, cn, ErrorState, Kbd, LoadingState } from "@open8/ui";
+import { ChevronDown } from "lucide-react";
+import {
+  Button,
+  cn,
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  ErrorState,
+  Kbd,
+  LoadingState
+} from "@open8/ui";
 import { errorMessage } from "@open8/api-client";
 import type { IncomingCall } from "@open8/types";
 
@@ -9,6 +21,7 @@ import { canRunBoard, canStartOwnCall } from "../../lib/access";
 import type { Call, CallRow, UnitSummary } from "../../lib/api";
 import { openPart, paths } from "../../lib/paths";
 import { cadKeys } from "../../lib/query";
+import { useServiceFilter } from "../../lib/service-filter";
 import { useShortcuts } from "../../lib/shortcuts";
 import { SectionEmpty } from "../../components/section";
 import { Elapsed, PrioritySquare } from "../dispatch/shared";
@@ -61,8 +74,11 @@ export function CallsList({
   const canCreate = canRunBoard(access) || (canStartOwnCall(access) && Boolean(ownUnit));
   const [creating, setCreating] = useState(false);
 
+  const filter = useServiceFilter();
+  const incoming = board.incoming.filter(filter.wants);
+
   const order = [
-    ...board.incoming.map((call) => paths.incomingCall(call.externalId)),
+    ...incoming.map((call) => paths.incomingCall(call.externalId)),
     ...[...board.waiting, ...board.active].map((call) => paths.call(call.callNumber))
   ];
   const selected = selectionPath(selection);
@@ -137,10 +153,12 @@ export function CallsList({
           <>
             <CallGroup
               label="Waiting"
-              count={board.waiting.length + board.incoming.length}
+              count={board.waiting.length + incoming.length}
               empty="No calls waiting."
+              actions={<ServiceFilter calls={board.incoming} />}
+              footer={<HiddenCalls calls={board.incoming} />}
             >
-              {board.incoming.map((call) => (
+              {incoming.map((call) => (
                 <IncomingRow
                   key={call.externalId}
                   call={call}
@@ -178,18 +196,26 @@ function CallGroup({
   label,
   count,
   empty,
+  actions,
+  footer,
   children
 }: {
   label: string;
   count: number;
   empty: string;
+  /** On the heading's line. */
+  actions?: ReactNode;
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <section>
-      <h2 className="px-2.5 pb-1 pt-3.5 text-sm font-semibold text-muted-foreground">
-        {label} {count > 0 ? count : null}
-      </h2>
+      <div className="flex items-end justify-between gap-3 px-2.5 pb-1 pt-3.5">
+        <h2 className="text-sm font-semibold text-muted-foreground">
+          {label} {count > 0 ? count : null}
+        </h2>
+        {actions}
+      </div>
       {count === 0 ? (
         <div className="px-2.5 py-2">
           <SectionEmpty>{empty}</SectionEmpty>
@@ -197,7 +223,71 @@ function CallGroup({
       ) : (
         <ul>{children}</ul>
       )}
+      {footer}
     </section>
+  );
+}
+
+const servicesOf = (calls: IncomingCall[]) => calls.flatMap(({ team }) => (team ? [team] : []));
+
+/** Which services' 911 calls are listed. There is nothing to pick until a call names one. */
+function ServiceFilter({ calls }: { calls: IncomingCall[] }) {
+  const { services, setServices } = useServiceFilter();
+  const known = [...new Set([...services, ...servicesOf(calls)])].sort();
+  if (known.length === 0) return null;
+  // Picking several shouldn't take opening it again for each.
+  const stayOpen = (event: Event) => event.preventDefault();
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="xs" className="-my-1 -mr-2 min-w-0 font-normal text-muted-foreground">
+          <span className="truncate">
+            911 calls: {services.length === 0 ? "all services" : services.join(", ")}
+          </span>
+          <ChevronDown aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuCheckboxItem
+          checked={services.length === 0}
+          onCheckedChange={() => setServices([])}
+          onSelect={stayOpen}
+        >
+          All services
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuSeparator />
+        {known.map((service) => (
+          <DropdownMenuCheckboxItem
+            key={service}
+            checked={services.includes(service)}
+            onCheckedChange={(on) =>
+              setServices(on ? [...services, service].sort() : services.filter((name) => name !== service))
+            }
+            onSelect={stayOpen}
+          >
+            {service}
+          </DropdownMenuCheckboxItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** What the filter keeps off the list, so that no emergency goes missing. */
+function HiddenCalls({ calls }: { calls: IncomingCall[] }) {
+  const { wants, setServices } = useServiceFilter();
+  const hidden = calls.filter((call) => !wants(call));
+  if (hidden.length === 0) return null;
+  const services = [...new Set(servicesOf(hidden))].sort();
+  return (
+    <p className="flex flex-wrap items-center gap-x-2 px-2.5 py-1 text-[13px] text-muted-foreground">
+      {hidden.length} hidden 911 {hidden.length === 1 ? "call" : "calls"} for{" "}
+      {new Intl.ListFormat("en-US").format(services)}
+      <Button variant="ghost" size="xs" onClick={() => setServices([])}>
+        Show {hidden.length === 1 ? "it" : "them"}
+      </Button>
+    </p>
   );
 }
 
@@ -289,13 +379,20 @@ function IncomingRow({ call, selected, to }: { call: IncomingCall; selected: boo
             911
           </span>
         </span>
-        <span className="min-w-0 [@container(min-width:34rem)]:col-span-2">
+        <span className="min-w-0">
           <span className="block truncate text-[15px] font-semibold leading-5">
             {call.description || "911 call"}
           </span>
           <span className="block truncate text-[13px] leading-[18px] text-muted-foreground">
+            {call.team ? (
+              <span className="text-foreground [@container(min-width:34rem)]:hidden">{call.team}, </span>
+            ) : null}
             {call.clearedAt ? "Over in the game" : (place.location ?? "No place given")}
           </span>
+        </span>
+        <span className="hidden truncate [@container(min-width:34rem)]:block">
+          {call.team ? <span className="sr-only">For </span> : null}
+          {call.team}
         </span>
         <PostalAndTime postal={place.postal}>
           <Elapsed since={call.startedAt} warnAfterMs={call.clearedAt ? undefined : WAIT_WARNING_MS} className="text-callsign" />

@@ -54,6 +54,8 @@ export interface CadAccess extends CadLists {
   departments: CadDepartmentMembership[];
   /** The one they were last on duty for, if they're still in it. */
   lastDepartmentId: string | null;
+  /** Members can type `;ts` and `;panic` in the game's chat. */
+  gameCommands: boolean;
 }
 
 // --- Civilian + vehicle records (the CAD operational surface) ----------------

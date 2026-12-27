@@ -120,7 +120,7 @@ function TrafficStopForm({
             <Input
               value={location}
               onChange={(event) => setLocation(event.target.value)}
-              placeholder="Highway 62"
+              placeholder="Highway 55"
               maxLength={240}
               autoFocus={Boolean(knownPlate)}
             />
@@ -132,7 +132,7 @@ function TrafficStopForm({
             <Input
               value={postal}
               onChange={(event) => setPostal(event.target.value)}
-              placeholder="502"
+              placeholder="501"
               maxLength={40}
             />
           </FieldControl>

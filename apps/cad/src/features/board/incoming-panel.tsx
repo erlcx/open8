@@ -73,6 +73,11 @@ export function IncomingPanel({
       <div className="space-y-3 text-[15px] leading-[22px]">
         <p>{placeLabel(incomingPlace(call)) || <span className="text-muted-foreground">No place given.</span>}</p>
         <p className="text-sm">
+          {call.team ? (
+            <>
+              For <span className="font-semibold">{call.team}</span>.{" "}
+            </>
+          ) : null}
           {caller ? (
             <>
               Called by <span className="font-semibold">{caller}</span>

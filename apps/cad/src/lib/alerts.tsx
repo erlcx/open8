@@ -6,6 +6,7 @@ import { useLiveState } from "../features/live/live-state";
 import { useCad } from "../features/shell/cad-context";
 import { canRunBoard } from "./access";
 import { useCallPriorities } from "./cad-options";
+import { useServiceFilter } from "./service-filter";
 
 // --- sound ----------------------------------------------------------------------
 
@@ -225,9 +226,10 @@ export function Alerts() {
   return null;
 }
 
-/** 911 calls made in the game. They come with the game's own feed, not with the board. */
+/** 911 calls made in the game, for the services this device asked for. They come with the game's own feed, not with the board. */
 function useEmergencyAlerts(enabled: boolean) {
   const { state, status } = useLiveState();
+  const { wants } = useServiceFilter();
   const known = useRef<Set<string> | null>(null);
   const live = enabled && status === "live";
   const calls = state?.incomingCalls;
@@ -239,7 +241,12 @@ function useEmergencyAlerts(enabled: boolean) {
     }
     const before = known.current;
     known.current = new Set([...(before ?? []), ...calls.map((call) => call.externalId)]);
-    const fresh = before && calls.find((call) => !before.has(call.externalId) && !call.clearedAt);
-    if (fresh) raise("emergency", "New 911 call", fresh.description || undefined);
+    // Only calls that weren't there before, so changing the filter is silent.
+    const fresh =
+      before &&
+      calls.find((call) => !before.has(call.externalId) && !call.clearedAt && wants(call));
+    if (!fresh) return;
+    const title = fresh.team ? `New 911 call for ${fresh.team}` : "New 911 call";
+    raise("emergency", title, fresh.description || undefined);
   }, [live, calls]);
 }

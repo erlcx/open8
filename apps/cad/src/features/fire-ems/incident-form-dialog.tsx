@@ -137,7 +137,7 @@ export function IncidentForm({
           <Input
             value={title}
             onChange={(event) => setTitle(event.target.value)}
-            placeholder="Structure fire on Pine Avenue"
+            placeholder="Structure fire on Grand Avenue"
             maxLength={200}
             autoFocus
             required
@@ -165,7 +165,7 @@ export function IncidentForm({
             <Input
               value={location}
               onChange={(event) => setLocation(event.target.value)}
-              placeholder="Pine Avenue"
+              placeholder="Grand Avenue"
               maxLength={240}
             />
           </FieldControl>

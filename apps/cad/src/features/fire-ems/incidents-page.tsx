@@ -67,7 +67,7 @@ export function IncidentsPage() {
               value={search}
               onChange={setSearch}
               label="Search reports by number, title or place"
-              placeholder="Pine Avenue or #12"
+              placeholder="Grand Avenue or #12"
             />
             <FilterSelect
               label="Status"
