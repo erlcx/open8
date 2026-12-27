@@ -106,14 +106,17 @@ export function CommunityCrest({
   logoUrl: string | null | undefined;
   className?: string;
 }) {
-  const box = cn("size-7 shrink-0 rounded-md", className);
-  if (logoUrl) return <img src={withImageSize(logoUrl, "sm")} alt="" className={cn(box, "object-cover")} />;
+  const box = "size-7 shrink-0 rounded-md";
+  if (logoUrl) {
+    return <img src={withImageSize(logoUrl, "sm")} alt="" className={cn(box, "object-cover", className)} />;
+  }
   return (
     <span
       aria-hidden
       className={cn(
         box,
-        "inline-flex items-center justify-center bg-primary font-display text-sm font-extrabold text-primary-foreground"
+        "inline-flex items-center justify-center bg-primary font-display text-sm font-extrabold text-primary-foreground",
+        className
       )}
     >
       {initials(name).slice(0, 1)}

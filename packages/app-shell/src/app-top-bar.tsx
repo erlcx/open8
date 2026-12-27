@@ -94,8 +94,7 @@ export function AppTopBar({
 
   return (
     <TopNav className="shrink-0 px-0">
-      {/* Padding matches `Container` so the logo lines up with the page's first column. */}
-      <div className="flex h-full w-full items-center gap-4 px-4 sm:px-6 lg:px-8">
+      <div className="flex h-full w-full items-center gap-4 px-4 sm:px-6">
         <TopNavBrand className="min-w-0">
           <button
             type="button"
