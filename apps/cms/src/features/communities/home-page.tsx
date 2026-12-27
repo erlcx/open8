@@ -15,7 +15,7 @@ import {
 } from "@open8/ui";
 
 import { Markdown, withoutTitle } from "../../components/markdown";
-import { useAnnouncement, useAnnouncements } from "../../lib/announcements";
+import { useAnnouncements } from "../../lib/announcements";
 import type { AnnouncementListItem, CommunityRecord } from "../../lib/api";
 import { useApplyForms, useMyApplications } from "../../lib/applications";
 import { useDepartments } from "../../lib/departments";
@@ -221,8 +221,7 @@ function LatestAnnouncements({ quietWhenEmpty }: { quietWhenEmpty: boolean }) {
 
 function Announcement({ announcement }: { announcement: AnnouncementListItem }) {
   const { slug, title, summary, publishedAt, createdBy } = announcement;
-  const detail = useAnnouncement(slug).data;
-  const body = detail ? withoutTitle(detail.body, title) : "";
+  const body = withoutTitle(announcement.body, title);
   const long = body.length > LONG_TEXT;
 
   return (
