@@ -1,11 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Hash, Plus, RefreshCw, Trash2, Users } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
   Alert,
   AlertDescription,
   AlertTitle,
@@ -14,6 +10,7 @@ import {
   Card,
   Checkbox,
   Combobox,
+  DepartmentPlate,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -24,15 +21,19 @@ import {
   EmptyState,
   ErrorState,
   Field,
+  FieldDescription,
   FieldLabel,
   Forbidden,
   IconButton,
   Input,
   LoadingState,
   PageHeader,
+  RankInsignia,
   Stack,
+  StatusIndicator,
   Switch,
-  useToast
+  useToast,
+  type DepartmentIdentity
 } from "@open8/ui";
 
 import {
@@ -64,15 +65,15 @@ import { useConfirm } from "../../lib/use-confirm";
 import { useCommunityContext } from "../communities/community-layout";
 
 const installErrorMessages: Record<string, string> = {
-  invalid_state: "That install link expired. Try connecting again.",
-  bot_not_in_guild: "The bot wasn't added to the server. Make sure you complete the Discord prompt.",
-  no_guild: "No server was selected during the Discord prompt.",
-  install_failed: "Connecting the server failed. Try again in a moment.",
-  access_denied: "The Discord authorization was cancelled."
+  invalid_state: "That link expired. Add the server again.",
+  bot_not_in_guild: "The bot wasn't added to the server. Go through all of Discord's steps.",
+  no_guild: "You didn't choose a server in Discord.",
+  install_failed: "The server couldn't be added. Try again in a moment.",
+  access_denied: "You cancelled in Discord."
 };
 
 export function DiscordPage() {
-  const { community, viewer } = useCommunityContext();
+  const { viewer } = useCommunityContext();
   const { toast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -84,7 +85,7 @@ export function DiscordPage() {
     const installError = searchParams.get("discordError");
     if (installError) {
       toast({
-        title: "Discord",
+        title: "Couldn't add the server",
         description: installErrorMessages[installError] ?? "Something went wrong with Discord.",
         variant: "destructive"
       });
@@ -96,11 +97,8 @@ export function DiscordPage() {
   if (!viewer.canManageDiscord) {
     return (
       <Stack gap="lg">
-        <PageHeader title="Discord" description="Connect Discord servers and sync roles." />
-        <Forbidden
-          requiredPermission="cms.discord.manage"
-          description="You don't have permission to manage this community's Discord integration."
-        />
+        <PageHeader title="Discord" />
+        <Forbidden description="You don't have permission to manage Discord." />
       </Stack>
     );
   }
@@ -112,13 +110,14 @@ export function DiscordPage() {
     <Stack gap="lg">
       <PageHeader
         title="Discord"
-        description="Link one or more Discord servers, then map ranks and departments to roles. The CMS stays the source of truth."
         actions={
           hasConnection ? (
-            <Button variant="outline" onClick={review}>
-              <RefreshCw aria-hidden className="size-4" />
-              Review and sync
-            </Button>
+            <>
+              <Button variant="outline" onClick={review}>
+                Review and sync
+              </Button>
+              <AddServerButton variant="outline" />
+            </>
           ) : undefined
         }
       />
@@ -128,20 +127,14 @@ export function DiscordPage() {
       ) : discord.isError ? (
         <ErrorState description={errorMessage(discord.error)} onRetry={() => discord.refetch()} />
       ) : !discord.data.appConfigured ? (
-        <Alert variant="warning">
-          <AlertTitle>Discord isn't set up yet</AlertTitle>
-          <AlertDescription>
-            Whoever hosts this site needs to add DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET and
-            DISCORD_BOT_TOKEN to its .env file and restart it. Then you can add the bot here.
-          </AlertDescription>
-        </Alert>
+        <SetupSteps />
       ) : (
         <>
           <ServersSection connections={connections} onReview={review} />
           {hasConnection ? (
             <MappingsSection connections={connections} onReview={review} />
           ) : null}
-          <ActivityCard />
+          {hasConnection ? <Activity /> : null}
         </>
       )}
       <Dialog open={reviewing} onOpenChange={setReviewing}>
@@ -151,6 +144,43 @@ export function DiscordPage() {
       </Dialog>
     </Stack>
   );
+}
+
+/** What's missing before anyone can add the bot. */
+function SetupSteps() {
+  return (
+    <Card className="max-w-2xl p-5 text-sm">
+      <h2 className="text-[17px] font-semibold leading-6">Set up the Discord bot</h2>
+      <ol className="mt-3 list-decimal space-y-2 pl-5 text-muted-foreground marker:text-foreground">
+        <li>
+          Create an application at{" "}
+          <a
+            href="https://discord.com/developers/applications"
+            target="_blank"
+            rel="noreferrer"
+            className="font-medium text-foreground underline underline-offset-2"
+          >
+            discord.com/developers
+          </a>{" "}
+          and turn on Server Members Intent for its bot.
+        </li>
+        <li>
+          On the server that runs this site, put its values in the <Code>.env</Code> file:{" "}
+          <Code>DISCORD_CLIENT_ID</Code>, <Code>DISCORD_CLIENT_SECRET</Code> and{" "}
+          <Code>DISCORD_BOT_TOKEN</Code>. The comments in that file say which redirect addresses the
+          application needs.
+        </li>
+        <li>
+          Run <Code>docker compose up -d</Code>, then come back here to add the bot to your Discord
+          server.
+        </li>
+      </ol>
+    </Card>
+  );
+}
+
+function Code({ children }: { children: string }) {
+  return <code className="text-foreground">{children}</code>;
 }
 
 /** Shows what a sync would change in Discord, and runs it once staff confirm. */
@@ -180,14 +210,14 @@ function SyncReview({ onDone }: { onDone: () => void }) {
                 <Alert variant="destructive">
                   <AlertTitle>Couldn't check this server</AlertTitle>
                   <AlertDescription>
-                    {server.error}. New mappings here stay off until you review them.
+                    {server.error}. Roles you added here stay off until you've reviewed them.
                   </AlertDescription>
                 </Alert>
               ) : server.roles.length === 0 && server.renames.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Everyone already has the right roles.</p>
               ) : null}
               {server.roles.map((role) => (
-                <div key={role.id} className="space-y-1 rounded-md border border-border p-3 text-sm">
+                <div key={role.id} className="space-y-1 border-l-2 border-border pl-3 text-sm">
                   <p className="font-medium">@{role.name}</p>
                   <NameList label="gain it" names={role.gains} />
                   <NameList label="lose it" names={role.loses} destructive />
@@ -269,7 +299,6 @@ function AddServerButton({ variant }: { variant?: "outline" }) {
 
   return (
     <Button variant={variant} onClick={connect} disabled={loading}>
-      <Plus aria-hidden className="size-4" />
       {loading ? "Opening Discord…" : "Add a server"}
     </Button>
   );
@@ -285,33 +314,25 @@ function ServersSection({
   if (connections.length === 0) {
     return (
       <EmptyState
-        title="No Discord servers connected"
-        description="Add the Open8 bot to a Discord server to start syncing roles. You'll need Manage Server permission in Discord."
+        title="No Discord servers yet"
+        description="Add the bot to a server where you have the Manage Server permission."
         action={<AddServerButton />}
       />
     );
   }
 
   return (
-    <Stack gap="sm">
-      <div className="flex items-center justify-between">
-        <h2 className="text-label">
-          Connected servers
-        </h2>
-        <AddServerButton variant="outline" />
-      </div>
-      <Stack gap="sm">
-        {connections.map((connection) => (
-          <ServerCard key={connection.id} connection={connection} onReview={onReview} />
-        ))}
-      </Stack>
+    <Stack gap="md">
+      {connections.map((connection) => (
+        <ServerCard key={connection.id} connection={connection} onReview={onReview} />
+      ))}
     </Stack>
   );
 }
 
 /** The CAD activity categories a server can log, mirroring the API's catalog. */
 const CAD_LOG_OPTIONS = [
-  { value: "duty", label: "Duty & unit status" },
+  { value: "duty", label: "Duty and unit status" },
   { value: "calls", label: "Calls" },
   { value: "bolos", label: "BOLOs" },
   { value: "records", label: "Records" }
@@ -335,7 +356,6 @@ function ServerCard({
   // rather than crying wolf.
   const inGuild = live ? live.inGuild : true;
   const canManageRoles = live ? live.canManageRoles : connection.botPermissionsOk;
-  const healthy = inGuild && canManageRoles;
   const nicknameSync = connection.settings.nicknameSync === true;
 
   const patchSettings = (settings: DiscordConnectionSettingsPatch, onSuccess?: () => void) =>
@@ -352,132 +372,43 @@ function ServerCard({
     { value: "", label: "Off" },
     ...(channels.data ?? []).map((channel) => ({
       value: channel.id,
-      label: channel.parentName ? `#${channel.name} — ${channel.parentName}` : `#${channel.name}`,
-      icon: <Hash aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      label: channel.parentName ? `#${channel.name} (${channel.parentName})` : `#${channel.name}`
     }))
   ];
   const cadLogEvents = Array.isArray(connection.settings.cadLogEvents)
     ? connection.settings.cadLogEvents
     : [];
 
-  // A specific, actionable reason whenever the server needs attention.
-  const reason = !inGuild
-    ? "The bot isn't in this server anymore. Re-add it with “Add a server”, or kick-and-readd it in Discord."
+  const problem = !inGuild
+    ? "The bot isn't in this server anymore. Add the server again to bring it back."
     : !canManageRoles
-      ? "The bot is missing the Manage Roles permission, or its highest role sits below the roles it needs to assign. Fix that in the server's role settings, then sync again."
+      ? "The bot can't give out roles here. In the server's settings, allow it to manage roles and move its role above the ones it gives out. Then sync again."
       : connection.lastError;
 
   return (
-    <Card className="p-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-2">
-            <p className="text-base font-semibold">{connection.guildName ?? "Discord server"}</p>
-            {healthy ? (
-              <Badge variant="success">Connected</Badge>
-            ) : (
-              <Badge variant="destructive">Needs attention</Badge>
-            )}
-          </div>
+    <Card>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 p-5">
+        <div className="min-w-0">
+          <h2 className="break-words text-[17px] font-semibold leading-6">
+            {connection.guildName ?? "Discord server"}
+          </h2>
           <p className="text-sm text-muted-foreground">
-            Last synced {connection.lastSyncedAt ? formatDateTime(connection.lastSyncedAt) : "Never"}
+            {connection.lastSyncedAt
+              ? `Last synced ${formatDateTime(connection.lastSyncedAt)}`
+              : "Not synced yet"}
           </p>
-          {!healthy && reason ? <p className="text-sm text-destructive">{reason}</p> : null}
-          <label className="flex items-center gap-2 pt-1 text-sm">
-            <Switch
-              checked={nicknameSync}
-              disabled={updateSettings.isPending}
-              onCheckedChange={(checked) =>
-                patchSettings({ nicknameSync: checked }, checked ? onReview : undefined)
-              }
-              aria-label="Sync nicknames"
-            />
-            Sync nicknames to display names
-          </label>
-          <div className="flex flex-wrap gap-4 pt-2">
-            <Field className="w-64">
-              <FieldLabel>Announcements channel</FieldLabel>
-              <Combobox
-                options={channelOptions}
-                value={connection.settings.announcementChannelId ?? ""}
-                onChange={(value) => patchSettings({ announcementChannelId: value || null })}
-                placeholder="Off"
-                searchPlaceholder="Search channels"
-                aria-label="Announcements channel"
-              />
-              <p className="text-xs text-muted-foreground">
-                Published announcements are posted here, mentioning mapped roles.
-              </p>
-            </Field>
-            <Field className="w-64">
-              <FieldLabel>Activity log channel</FieldLabel>
-              <Combobox
-                options={channelOptions}
-                value={connection.settings.logChannelId ?? ""}
-                onChange={(value) => patchSettings({ logChannelId: value || null })}
-                placeholder="Off"
-                searchPlaceholder="Search channels"
-                aria-label="Activity log channel"
-              />
-              <p className="text-xs text-muted-foreground">
-                Member activity and new applications land here, with review buttons.
-              </p>
-            </Field>
-            <Field className="w-64">
-              <FieldLabel>CAD log channel</FieldLabel>
-              <Combobox
-                options={channelOptions}
-                value={connection.settings.cadLogChannelId ?? ""}
-                onChange={(value) =>
-                  patchSettings({
-                    cadLogChannelId: value || null,
-                    // First enable defaults to everything; unchecking narrows it.
-                    ...(value && cadLogEvents.length === 0
-                      ? { cadLogEvents: CAD_LOG_OPTIONS.map((option) => option.value) }
-                      : {})
-                  })
-                }
-                placeholder="Off"
-                searchPlaceholder="Search channels"
-                aria-label="CAD log channel"
-              />
-              <p className="text-xs text-muted-foreground">
-                CAD activity lands here — choose which events below.
-              </p>
-            </Field>
-          </div>
-          {connection.settings.cadLogChannelId ? (
-            <div className="flex flex-wrap gap-4 pt-1">
-              {CAD_LOG_OPTIONS.map((option) => (
-                <label key={option.value} className="flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={cadLogEvents.includes(option.value)}
-                    disabled={updateSettings.isPending}
-                    onCheckedChange={(checked) =>
-                      patchSettings({
-                        cadLogEvents: checked
-                          ? [...cadLogEvents, option.value]
-                          : cadLogEvents.filter((value) => value !== option.value)
-                      })
-                    }
-                    aria-label={`Log ${option.label}`}
-                  />
-                  {option.label}
-                </label>
-              ))}
-            </div>
-          ) : null}
         </div>
         <Button
-          variant="destructive"
+          variant="outline"
           size="sm"
+          className="shrink-0"
           loading={disconnect.isPending}
           disabled={connection.status === "disconnected"}
           onClick={() =>
             confirm({
               title: `Disconnect ${connection.guildName ?? "this server"}?`,
               description:
-                "Role syncing stops and every rank-to-role mapping for this server is removed. Roles already granted in Discord stay as they are.",
+                "Roles stop syncing, and what you set up for this server is removed. People keep the roles they already have.",
               confirmLabel: "Disconnect server",
               destructive: true,
               // Errors propagate: the dialog keeps itself open and reports them.
@@ -491,8 +422,116 @@ function ServerCard({
           Disconnect
         </Button>
       </div>
+
+      {problem ? (
+        <div className="px-5 pb-5">
+          <Alert variant="destructive">
+            <AlertDescription>{problem}</AlertDescription>
+          </Alert>
+        </div>
+      ) : null}
+
+      <label className="flex cursor-pointer items-center justify-between gap-4 border-t border-border px-5 py-3">
+        <span>
+          <span className="block text-sm font-semibold">Sync nicknames</span>
+          <span className="block text-sm text-muted-foreground">
+            Gives members the same name in Discord as on this site.
+          </span>
+        </span>
+        <Switch
+          checked={nicknameSync}
+          disabled={updateSettings.isPending}
+          onCheckedChange={(checked) =>
+            patchSettings({ nicknameSync: checked }, checked ? onReview : undefined)
+          }
+          aria-label="Sync nicknames"
+        />
+      </label>
+
+      <div className="grid gap-x-6 gap-y-4 border-t border-border p-5 md:grid-cols-3">
+        <ChannelField
+          label="Announcements"
+          description="Where published announcements are posted. They mention the roles they're for."
+          options={channelOptions}
+          value={connection.settings.announcementChannelId}
+          onChange={(announcementChannelId) => patchSettings({ announcementChannelId })}
+        />
+        <ChannelField
+          label="Members and applications"
+          description="People joining and leaving, and new applications with buttons to review them."
+          options={channelOptions}
+          value={connection.settings.logChannelId}
+          onChange={(logChannelId) => patchSettings({ logChannelId })}
+        />
+        <div>
+          <ChannelField
+            label="CAD"
+            description="What happens in the CAD."
+            options={channelOptions}
+            value={connection.settings.cadLogChannelId}
+            onChange={(cadLogChannelId) =>
+              patchSettings({
+                cadLogChannelId,
+                // The first channel gets everything; unchecking narrows it.
+                ...(cadLogChannelId && cadLogEvents.length === 0
+                  ? { cadLogEvents: CAD_LOG_OPTIONS.map((option) => option.value) }
+                  : {})
+              })
+            }
+          />
+          {connection.settings.cadLogChannelId ? (
+            <div className="mt-3 flex flex-col gap-2">
+              {CAD_LOG_OPTIONS.map((option) => (
+                <label key={option.value} className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={cadLogEvents.includes(option.value)}
+                    disabled={updateSettings.isPending}
+                    onCheckedChange={(checked) =>
+                      patchSettings({
+                        cadLogEvents: checked
+                          ? [...cadLogEvents, option.value]
+                          : cadLogEvents.filter((value) => value !== option.value)
+                      })
+                    }
+                    aria-label={option.label}
+                  />
+                  {option.label}
+                </label>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      </div>
       {dialog}
     </Card>
+  );
+}
+
+function ChannelField({
+  label,
+  description,
+  options,
+  value,
+  onChange
+}: {
+  label: string;
+  description: string;
+  options: { value: string; label: string }[];
+  value: string | null | undefined;
+  onChange: (channelId: string | null) => void;
+}) {
+  return (
+    <Field>
+      <FieldLabel>{label}</FieldLabel>
+      <Combobox
+        options={options}
+        value={value ?? ""}
+        onChange={(channelId) => onChange(channelId || null)}
+        placeholder="Off"
+        searchPlaceholder="Search channels"
+      />
+      <FieldDescription>{description}</FieldDescription>
+    </Field>
   );
 }
 
@@ -522,18 +561,10 @@ function MappingsSection({
   const [scopeFilter, setScopeFilter] = useState("");
   const [search, setSearch] = useState("");
 
-  const deptNameById = useMemo(
-    () => new Map((departments.data ?? []).map((d) => [d.id, d.name])),
-    [departments.data]
-  );
-
-  function scopeLabel(mapping: DiscordRoleMapping) {
-    if (mapping.subjectType === "department") return "Department";
-    if (mapping.subjectDepartmentId) {
-      return deptNameById.get(mapping.subjectDepartmentId) ?? "Department rank";
-    }
-    return "Community rank";
-  }
+  const departmentOf = (mapping: DiscordRoleMapping) => {
+    const id = mapping.subjectType === "department" ? mapping.subjectId : mapping.subjectDepartmentId;
+    return departments.data?.find((department) => department.id === id);
+  };
 
   function matchesScope(mapping: DiscordRoleMapping) {
     if (!scopeFilter) return true;
@@ -583,56 +614,54 @@ function MappingsSection({
     group.items.push(mapping);
   }
 
+  const severalServers = connections.length > 1;
   const serverFilterOptions = [
     { value: "", label: "All servers" },
-    ...connections.map((c) => ({
-      value: c.id,
-      label: c.guildName ?? "Discord server",
-      icon: <Hash aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-    }))
+    ...connections.map((c) => ({ value: c.id, label: c.guildName ?? "Discord server" }))
   ];
   const scopeFilterOptions = [
-    { value: "", label: "All scopes" },
-    {
-      value: COMMUNITY_SCOPE,
-      label: "Community",
-      icon: <Users aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-    },
-    ...(departments.data ?? []).map((d) => ({ value: d.id, label: d.name, iconUrl: d.iconUrl }))
+    { value: "", label: "All departments" },
+    { value: COMMUNITY_SCOPE, label: "Community ranks" },
+    ...(departments.data ?? []).map(departmentOption)
   ];
 
   return (
-    <Card className="overflow-hidden p-0">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-5">
+    <section>
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-base font-semibold">Role mapping</p>
-          <p className="text-sm text-muted-foreground">
-            Who gets each Discord role. Members get a role while they hold a listed rank or belong
-            to a listed department; suspended or removed members lose it.
+          <h2 className="text-[17px] font-semibold leading-6">Roles</h2>
+          <p className="max-w-prose text-sm text-muted-foreground">
+            People have a role for as long as they have one of its ranks or are in one of its departments.
           </p>
         </div>
         <NewMappingDialog connections={connections} onSaved={onReview} />
       </div>
 
       {all.some((mapping) => !mapping.applied) ? (
-        <div className="border-b border-border p-4">
-          <Alert variant="warning">
-            <AlertTitle>Some mappings aren't in effect yet</AlertTitle>
-            <AlertDescription>
-              See who would gain or lose a role, then sync.{" "}
-              <Button variant="link" size="sm" className="h-auto p-0" onClick={onReview}>
-                Review changes
-              </Button>
-            </AlertDescription>
-          </Alert>
-        </div>
+        <Alert variant="warning" className="mb-3">
+          <AlertTitle>Some of these roles haven't been given out yet</AlertTitle>
+          <AlertDescription>
+            <p>Check who gets or loses a role, then sync.</p>
+            <Button type="button" variant="outline" size="sm" className="mt-2" onClick={onReview}>
+              Review and sync
+            </Button>
+          </AlertDescription>
+        </Alert>
       ) : null}
 
-      {all.length > 0 ? (
-        <div className="flex flex-wrap items-end gap-3 border-b border-border p-4">
-          <Field className="w-48">
-            <FieldLabel>Server</FieldLabel>
+      {all.length > 5 || hasFilters ? (
+        <div className="mb-3 grid gap-3 sm:flex sm:flex-wrap">
+          <Input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Trooper"
+            aria-label="Search roles and ranks"
+            className="sm:w-64"
+          />
+          {severalServers ? (
             <Combobox
+              className="sm:w-48"
               options={serverFilterOptions}
               value={serverFilter}
               onChange={setServerFilter}
@@ -640,136 +669,102 @@ function MappingsSection({
               searchPlaceholder="Search servers"
               aria-label="Filter by server"
             />
-          </Field>
-          <Field className="w-48">
-            <FieldLabel>Scope</FieldLabel>
-            <Combobox
-              options={scopeFilterOptions}
-              value={scopeFilter}
-              onChange={setScopeFilter}
-              placeholder="All scopes"
-              searchPlaceholder="Search scopes"
-              aria-label="Filter by scope"
-            />
-          </Field>
-          <Field className="min-w-[12rem] flex-1">
-            <FieldLabel>Search</FieldLabel>
-            <Input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Rank or role name"
-              aria-label="Search mappings"
-            />
-          </Field>
-          {hasFilters ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setServerFilter("");
-                setScopeFilter("");
-                setSearch("");
-              }}
-            >
-              Clear
-            </Button>
           ) : null}
+          <Combobox
+            className="sm:w-56"
+            options={scopeFilterOptions}
+            value={scopeFilter}
+            onChange={setScopeFilter}
+            placeholder="All departments"
+            searchPlaceholder="Search departments"
+            aria-label="Filter by department"
+          />
         </div>
       ) : null}
 
       {mappings.isPending ? (
-        <div className="p-5">
-          <LoadingState label="Loading mappings…" />
-        </div>
+        <LoadingState label="Loading roles…" />
       ) : mappings.isError ? (
-        <div className="p-5">
-          <ErrorState description={errorMessage(mappings.error)} onRetry={() => mappings.refetch()} />
-        </div>
-      ) : all.length === 0 ? (
-        <div className="p-5">
-          <p className="text-sm text-muted-foreground">
-            No mappings yet. Use <span className="font-medium">New mapping</span> to give a Discord
-            role to ranks or departments.
-          </p>
-        </div>
+        <ErrorState description={errorMessage(mappings.error)} onRetry={() => mappings.refetch()} />
       ) : groups.length === 0 ? (
-        <div className="p-5">
-          <p className="text-sm text-muted-foreground">No mappings match your filters.</p>
-        </div>
+        <EmptyState title={all.length === 0 ? "No roles yet" : "No roles match"} />
       ) : (
-        <Accordion type="multiple" defaultValue={groups.map((g) => g.key)} className="px-5">
+        <Card className="divide-y divide-border">
           {groups.map((group) => (
-            <AccordionItem key={group.key} value={group.key}>
-              <AccordionTrigger className="hover:no-underline">
-                <span className="flex flex-1 flex-wrap items-center gap-2">
-                  <span className="font-semibold text-foreground">
-                    @{group.discordRoleName ?? group.discordRoleId}
-                  </span>
-                  <span className="flex items-center gap-1 text-xs font-normal text-muted-foreground">
-                    <Hash aria-hidden className="size-3" />
-                    {group.guildName ?? "—"}
-                  </span>
-                  <Badge variant="neutral">{group.items.length}</Badge>
-                </span>
-              </AccordionTrigger>
-              <AccordionContent>
-                <div className="space-y-1.5">
-                  {group.items.map((mapping) => (
-                    <div
-                      key={mapping.id}
-                      className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-1.5"
-                    >
-                      <span className="flex flex-wrap items-center gap-2 text-sm text-foreground">
-                        <Badge variant={mapping.subjectType === "department" ? "outline" : "neutral"}>
-                          {scopeLabel(mapping)}
-                        </Badge>
-                        {mapping.subjectName}
-                        {mapping.subjectType === "department" ? (
-                          <span className="text-xs text-muted-foreground">(all members)</span>
-                        ) : null}
-                        {mapping.applied ? null : <Badge variant="warning">Not in effect yet</Badge>}
-                      </span>
-                      <IconButton
-                        label="Remove from this role"
-                        variant="ghost"
-                        size="sm"
-                        /* Scoped to the row being removed: one shared `isPending`
-                           greyed out every delete button on the page at once. */
-                        loading={remove.isPending && remove.variables === mapping.id}
-                        onClick={() =>
-                          remove.mutate(mapping.id, {
-                            onSuccess: () =>
-                              toast({
-                                title: "Mapping removed",
-                                description: "Members keep the role until their next sync."
-                              }),
-                            onError: (err) =>
-                              toast({ title: errorMessage(err), variant: "destructive" })
-                          })
-                        }
-                      >
-                        <Trash2 aria-hidden />
-                      </IconButton>
-                    </div>
-                  ))}
-                  <AddToRoleDialog
-                    connectionId={group.connectionId}
-                    discordRoleId={group.discordRoleId}
-                    roleName={group.discordRoleName ?? group.discordRoleId}
-                    guildName={group.guildName}
-                    onSaved={onReview}
-                  />
-                </div>
-              </AccordionContent>
-            </AccordionItem>
+            <div key={group.key} className="grid gap-x-6 gap-y-2 px-5 py-4 md:grid-cols-[14rem_1fr]">
+              <div className="min-w-0">
+                <h3 className="break-words text-sm font-semibold">
+                  @{group.discordRoleName ?? "Deleted role"}
+                </h3>
+                {severalServers ? (
+                  <p className="break-words text-sm text-muted-foreground">
+                    {group.guildName ?? "Discord server"}
+                  </p>
+                ) : null}
+              </div>
+              <div className="min-w-0">
+                <ul>
+                  {group.items.map((mapping) => {
+                    const department = departmentOf(mapping);
+                    return (
+                      <li key={mapping.id} className="flex min-h-9 items-center justify-between gap-2">
+                        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                          {department ? <DepartmentPlate department={department} /> : null}
+                          {mapping.subjectType === "department"
+                            ? `Everyone in ${mapping.subjectName}`
+                            : mapping.subjectName}
+                          {mapping.applied ? null : (
+                            <span className="text-muted-foreground">(not given out yet)</span>
+                          )}
+                        </span>
+                        <IconButton
+                          label={`Stop giving this role to ${mapping.subjectName}`}
+                          variant="ghost"
+                          size="sm"
+                          /* Only the row being removed: one shared `isPending` would grey out
+                             every button on the page. */
+                          loading={remove.isPending && remove.variables === mapping.id}
+                          onClick={() =>
+                            remove.mutate(mapping.id, {
+                              onSuccess: () =>
+                                toast({
+                                  title: `${mapping.subjectName} removed from the role`,
+                                  description: "People keep it until the next sync."
+                                }),
+                              onError: (err) => toast({ title: errorMessage(err), variant: "destructive" })
+                            })
+                          }
+                        >
+                          <Trash2 aria-hidden />
+                        </IconButton>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <AddToRoleDialog
+                  connectionId={group.connectionId}
+                  discordRoleId={group.discordRoleId}
+                  roleName={group.discordRoleName ?? "Deleted role"}
+                  onSaved={onReview}
+                />
+              </div>
+            </div>
           ))}
-        </Accordion>
+        </Card>
       )}
-    </Card>
+    </section>
   );
 }
 
 const COMMUNITY_SCOPE = "__community__";
+
+function departmentOption(department: DepartmentIdentity & { id: string }) {
+  return {
+    value: department.id,
+    label: department.name,
+    icon: <DepartmentPlate department={department} />
+  };
+}
 
 /** A small swatch of a Discord role's color (a bare ring when the role has no color). */
 function roleSwatch(color: number) {
@@ -807,8 +802,8 @@ function resolveTargets(rows: TargetRow[]): DiscordMappingTarget[] {
 
 const directionOptions = [
   { value: "exact", label: "Only this rank" },
-  { value: "above", label: "This rank & above" },
-  { value: "below", label: "This rank & below" }
+  { value: "above", label: "This rank and above" },
+  { value: "below", label: "This rank and below" }
 ];
 
 /**
@@ -827,29 +822,23 @@ function TargetBuilder({
   const ranks = useRanks();
 
   const scopeOptions = [
-    {
-      value: COMMUNITY_SCOPE,
-      label: "Community",
-      icon: <Users aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-    },
-    ...(departments.data ?? []).map((d) => ({ value: d.id, label: d.name, iconUrl: d.iconUrl }))
+    { value: COMMUNITY_SCOPE, label: "Community ranks" },
+    ...(departments.data ?? []).map(departmentOption)
   ];
 
   function itemOptionsFor(scope: string) {
-    const all = ranks.data ?? [];
-    if (scope === COMMUNITY_SCOPE) {
-      return all
-        .filter((r) => r.departmentId === null)
-        .map((r) => ({ value: `rank:${r.id}`, label: r.name, iconUrl: r.iconUrl }));
-    }
-    const dept = (departments.data ?? []).find((d) => d.id === scope);
-    const deptRanks = all
-      .filter((r) => r.departmentId === scope)
-      .map((r) => ({ value: `rank:${r.id}`, label: r.name, iconUrl: r.iconUrl }));
-    return [
-      { value: `dept:${scope}`, label: "Whole department (all members)", iconUrl: dept?.iconUrl ?? null },
-      ...deptRanks
-    ];
+    const inScope = (ranks.data ?? []).filter(
+      (rank) => rank.departmentId === (scope === COMMUNITY_SCOPE ? null : scope)
+    );
+    const insignia = inScope.some((rank) => rank.iconUrl);
+    const rankOptions = inScope.map((rank) => ({
+      value: `rank:${rank.id}`,
+      label: rank.name,
+      icon: insignia ? <RankInsignia src={rank.iconUrl} /> : undefined
+    }));
+    return scope === COMMUNITY_SCOPE
+      ? rankOptions
+      : [{ value: `dept:${scope}`, label: "Everyone in the department" }, ...rankOptions];
   }
 
   function update(id: string, patch: Partial<TargetRow>) {
@@ -857,31 +846,31 @@ function TargetBuilder({
   }
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       {rows.map((row) => {
         const isRank = row.item.startsWith("rank:");
         return (
-          <div key={row.id} className="space-y-2 rounded-md border border-border bg-muted/30 p-3">
+          <div key={row.id} className="space-y-2 border-b border-border pb-3">
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <Combobox
                 options={scopeOptions}
                 value={row.scope}
                 onChange={(value) => update(row.id, { scope: value, item: "" })}
-                placeholder="Scope"
-                searchPlaceholder="Search"
-                aria-label="Scope"
+                placeholder="Community ranks"
+                searchPlaceholder="Search departments"
+                aria-label="Department"
               />
               <Combobox
                 options={itemOptionsFor(row.scope)}
                 value={row.item}
                 onChange={(value) => update(row.id, { item: value })}
-                placeholder="Rank or department"
-                searchPlaceholder="Search"
-                emptyText="Nothing here"
-                aria-label="Rank or department"
+                placeholder="Choose a rank"
+                searchPlaceholder="Search ranks"
+                emptyText="No ranks"
+                aria-label="Rank"
               />
             </div>
-            <div className="flex items-center justify-between gap-2">
+            <div className={isRank || rows.length > 1 ? "flex items-center justify-between gap-2" : "hidden"}>
               {isRank ? (
                 <Combobox
                   className="w-48"
@@ -895,22 +884,21 @@ function TargetBuilder({
               ) : (
                 <span />
               )}
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={rows.length === 1}
-                onClick={() => onChange(rows.filter((r) => r.id !== row.id))}
-              >
-                <Trash2 aria-hidden className="size-4" />
-                Remove
-              </Button>
+              {rows.length > 1 ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onChange(rows.filter((r) => r.id !== row.id))}
+                >
+                  Remove
+                </Button>
+              ) : null}
             </div>
           </div>
         );
       })}
       <Button type="button" variant="outline" size="sm" onClick={() => onChange([...rows, newTargetRow()])}>
-        <Plus aria-hidden className="size-4" />
         Add another
       </Button>
     </div>
@@ -922,13 +910,11 @@ function AddToRoleDialog({
   connectionId,
   discordRoleId,
   roleName,
-  guildName,
   onSaved
 }: {
   connectionId: string;
   discordRoleId: string;
   roleName: string;
-  guildName: string | null;
   onSaved: () => void;
 }) {
   const create = useCreateDiscordMappings();
@@ -963,23 +949,19 @@ function AddToRoleDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button type="button" variant="outline" size="sm">
-          <Plus aria-hidden className="size-4" />
-          Add who
+          Add ranks
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">
         <form onSubmit={handleSubmit} noValidate>
           <Stack gap="md">
             <DialogHeader>
-              <DialogTitle>Add to @{roleName}</DialogTitle>
-              <DialogDescription>
-                Choose ranks or departments that should also get this role
-                {guildName ? ` in ${guildName}` : ""}.
-              </DialogDescription>
+              <DialogTitle>Add ranks to @{roleName}</DialogTitle>
+              <DialogDescription>You see who gets the role before anything changes.</DialogDescription>
             </DialogHeader>
             {create.isError ? (
               <Alert variant="destructive">
-                <AlertTitle>Couldn't add</AlertTitle>
+                <AlertTitle>Couldn't add them</AlertTitle>
                 <AlertDescription>{errorMessage(create.error)}</AlertDescription>
               </Alert>
             ) : null}
@@ -989,7 +971,7 @@ function AddToRoleDialog({
                 Cancel
               </Button>
               <Button type="submit" loading={create.isPending} disabled={targets.length === 0}>
-                {targets.length > 0 ? `Add ${targets.length}` : "Add"}
+                Add ranks
               </Button>
             </DialogFooter>
           </Stack>
@@ -1020,8 +1002,7 @@ function NewMappingDialog({
     .filter((c) => c.status !== "disconnected")
     .map((c) => ({
       value: c.id,
-      label: c.guildName ?? "Discord server",
-      icon: <Hash aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      label: c.guildName ?? "Discord server"
     }));
 
   const filteredRoles = (roles.data ?? []).filter((role) =>
@@ -1068,63 +1049,62 @@ function NewMappingDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button>
-          <Plus aria-hidden className="size-4" />
-          New mapping
+          Add roles
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-xl">
         <form onSubmit={handleSubmit} noValidate>
           <Stack gap="md">
             <DialogHeader>
-              <DialogTitle>New role mapping</DialogTitle>
-              <DialogDescription>
-                Give members Discord roles based on their ranks and departments.
-              </DialogDescription>
+              <DialogTitle>Add roles</DialogTitle>
+              <DialogDescription>You see who gets them before anything changes.</DialogDescription>
             </DialogHeader>
 
             {create.isError ? (
               <Alert variant="destructive">
-                <AlertTitle>Couldn't add mappings</AlertTitle>
+                <AlertTitle>Couldn't add the roles</AlertTitle>
                 <AlertDescription>{errorMessage(create.error)}</AlertDescription>
               </Alert>
             ) : null}
 
-            <Field>
-              <FieldLabel>Server</FieldLabel>
-              <Combobox
-                options={serverOptions}
-                value={connectionId}
-                onChange={(value) => {
-                  setConnectionId(value);
-                  setSelectedRoleIds([]);
-                }}
-                placeholder="Select a server"
-                searchPlaceholder="Search servers"
-                emptyText="No servers"
-                aria-label="Server"
-              />
-            </Field>
+            {serverOptions.length > 1 ? (
+              <Field>
+                <FieldLabel>Server</FieldLabel>
+                <Combobox
+                  options={serverOptions}
+                  value={connectionId}
+                  onChange={(value) => {
+                    setConnectionId(value);
+                    setSelectedRoleIds([]);
+                  }}
+                  placeholder="Liberty County Roleplay"
+                  searchPlaceholder="Search servers"
+                  emptyText="No servers"
+                  aria-label="Server"
+                />
+              </Field>
+            ) : null}
 
             <Field>
-              <FieldLabel>Who gets the role</FieldLabel>
+              <FieldLabel>Who gets them</FieldLabel>
               <TargetBuilder rows={rows} onChange={setRows} />
             </Field>
 
             <Field>
-              <FieldLabel>Discord role(s)</FieldLabel>
+              <FieldLabel>Discord roles</FieldLabel>
               <Input
                 value={roleSearch}
                 onChange={(event) => setRoleSearch(event.target.value)}
-                placeholder="Search roles"
+                placeholder="State Trooper"
                 aria-label="Search roles"
               />
-              <div className="mt-2 max-h-44 overflow-y-auto rounded-md border border-border">
+              <div className="max-h-44 overflow-y-auto rounded border border-border">
                 {roles.isPending ? (
                   <p className="p-3 text-sm text-muted-foreground">Loading roles…</p>
                 ) : roles.isError ? (
                   <p className="p-3 text-sm text-destructive">Couldn't load roles.</p>
                 ) : filteredRoles.length === 0 ? (
-                  <p className="p-3 text-sm text-muted-foreground">No roles.</p>
+                  <p className="p-3 text-sm text-muted-foreground">No roles by that name.</p>
                 ) : (
                   filteredRoles.map((role) => (
                     <label
@@ -1153,7 +1133,7 @@ function NewMappingDialog({
                 Cancel
               </Button>
               <Button type="submit" loading={create.isPending} disabled={count === 0}>
-                {count > 0 ? `Add ${count} mapping${count === 1 ? "" : "s"}` : "Add mappings"}
+                Add roles
               </Button>
             </DialogFooter>
           </Stack>
@@ -1163,70 +1143,49 @@ function NewMappingDialog({
   );
 }
 
-function ActivityCard() {
+/** The bot's latest syncs, so a failed one can be found. */
+function Activity() {
   const events = useDiscordEvents();
 
   return (
-    <Card className="p-5">
-      <p className="text-base font-semibold">Recent sync activity</p>
-      <p className="mb-4 text-sm text-muted-foreground">
-        The latest role syncs and any errors the bot reported.
-      </p>
-
+    <section>
+      <h2 className="mb-3 text-[17px] font-semibold leading-6">Latest syncs</h2>
       {events.isPending ? (
-        <LoadingState label="Loading activity…" />
+        <LoadingState label="Loading syncs…" />
       ) : events.isError ? (
         <ErrorState description={errorMessage(events.error)} onRetry={() => events.refetch()} />
-      ) : (events.data ?? []).length === 0 ? (
-        <p className="text-sm text-muted-foreground">No sync activity yet.</p>
+      ) : events.data.length === 0 ? (
+        <EmptyState title="Nothing has synced yet" />
       ) : (
-        <Stack gap="sm">
-          {events.data.map((event) => (
-            <div
-              key={event.id}
-              className="flex items-start justify-between gap-3 border-b border-border pb-2 last:border-0 last:pb-0"
-            >
-              <div className="space-y-0.5">
-                <div className="flex items-center gap-2">
-                  <Badge
-                    variant={
-                      event.status === "ok"
-                        ? "success"
-                        : event.status === "error"
-                          ? "destructive"
-                          : "neutral"
-                    }
-                  >
-                    {event.status}
-                  </Badge>
-                  <span className="text-sm text-foreground">{humanizeKind(event.kind)}</span>
+        <Card>
+          <ul className="divide-y divide-border">
+            {events.data.map((event) => (
+              <li key={event.id} className="flex items-start justify-between gap-4 px-5 py-2.5 text-sm">
+                <div className="min-w-0">
+                  <span className="flex flex-wrap items-center gap-x-3">
+                    {KIND_LABELS[event.kind] ?? "Sync"}
+                    {event.status === "error" ? (
+                      <StatusIndicator tone="error" label="Failed" />
+                    ) : null}
+                  </span>
+                  {event.error || event.detail ? (
+                    <p className="break-words text-muted-foreground">{event.error ?? event.detail}</p>
+                  ) : null}
                 </div>
-                {event.error ? (
-                  <p className="text-xs text-destructive">{event.error}</p>
-                ) : event.detail ? (
-                  <p className="text-xs text-muted-foreground">{event.detail}</p>
-                ) : null}
-              </div>
-              <span className="whitespace-nowrap text-xs text-muted-foreground">
-                {formatDateTime(event.createdAt)}
-              </span>
-            </div>
-          ))}
-        </Stack>
+                <time dateTime={event.createdAt} className="shrink-0 text-muted-foreground">
+                  {formatDateTime(event.createdAt)}
+                </time>
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
-    </Card>
+    </section>
   );
 }
 
-function humanizeKind(kind: string): string {
-  switch (kind) {
-    case "member_reconcile":
-      return "Member sync";
-    case "community_resync":
-      return "Full resync";
-    case "connection":
-      return "Connection check";
-    default:
-      return kind;
-  }
-}
+const KIND_LABELS: Record<string, string> = {
+  member_reconcile: "One member's roles",
+  community_resync: "Everyone's roles",
+  connection: "Connection to the server"
+};

@@ -1,9 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { RefreshCw } from "lucide-react";
 import type { StatusCheck } from "@open8/types";
 import {
-  Badge,
   Button,
   Card,
   ErrorState,
@@ -11,7 +9,8 @@ import {
   LoadingState,
   PageHeader,
   Stack,
-  type BadgeProps
+  StatusIndicator,
+  type StatusTone
 } from "@open8/ui";
 import { errorMessage } from "@open8/api-client";
 
@@ -27,16 +26,16 @@ const parts: Record<StatusCheck["key"], { label: string; description: string }> 
   radio: { label: "Radio voice", description: "Voice channels." }
 };
 
-const badges: Record<StatusCheck["status"], { label: string; variant: BadgeProps["variant"] }> = {
-  ok: { label: "Working", variant: "success" },
-  off: { label: "Turned off", variant: "neutral" },
-  not_set_up: { label: "Not set up", variant: "warning" },
-  error: { label: "Not working", variant: "destructive" },
-  unreachable: { label: "Unreachable", variant: "destructive" }
+const states: Record<StatusCheck["status"], { label: string; tone: StatusTone }> = {
+  ok: { label: "Working", tone: "online" },
+  off: { label: "Turned off", tone: "offline" },
+  not_set_up: { label: "Not set up", tone: "away" },
+  error: { label: "Not working", tone: "error" },
+  unreachable: { label: "Not answering", tone: "error" }
 };
 
 export function StatusPage() {
-  const { community, viewer } = useCommunityContext();
+  const { viewer } = useCommunityContext();
   const query = useQuery({
     queryKey: ["community", "status"],
     queryFn: () => api.getStatus(),
@@ -50,14 +49,13 @@ export function StatusPage() {
         actions={
           viewer.canUpdate ? (
             <Button variant="outline" onClick={() => query.refetch()} loading={query.isFetching}>
-              <RefreshCw aria-hidden />
               Check again
             </Button>
           ) : null
         }
       />
       {!viewer.canUpdate ? (
-        <Forbidden requiredPermission="cms.community.update" />
+        <Forbidden />
       ) : query.isPending ? (
         <LoadingState label="Checking every service…" />
       ) : query.isError ? (
@@ -75,17 +73,15 @@ export function StatusPage() {
 
 function StatusRow({ check }: { check: StatusCheck }) {
   const part = parts[check.key];
-  const badge = badges[check.status];
+  const state = states[check.status];
   return (
-    <div className="flex items-start justify-between gap-4 p-5">
+    <div className="flex items-start justify-between gap-4 px-5 py-4">
       <div className="min-w-0">
-        <h2 className="text-sm font-medium">{part.label}</h2>
-        <p className="mt-0.5 text-sm text-muted-foreground">{part.description}</p>
+        <h2 className="font-sans text-sm font-semibold">{part.label}</h2>
+        <p className="text-sm text-muted-foreground">{part.description}</p>
         <Fix check={check} />
       </div>
-      <Badge variant={badge.variant} className="shrink-0">
-        {badge.label}
-      </Badge>
+      <StatusIndicator tone={state.tone} label={state.label} className="shrink-0 font-normal" />
     </div>
   );
 }
@@ -112,10 +108,10 @@ function Fix({ check }: { check: StatusCheck }) {
           {missing.map((name, index) => (
             <span key={name}>
               {index === 0 ? "" : index === missing.length - 1 ? " and " : ", "}
-              <code className="font-mono text-xs">{name}</code>
+              <code>{name}</code>
             </span>
           ))}{" "}
-          to your .env file, then restart.
+          to your <code>.env</code> file, then run <code>docker compose up -d</code>.
         </p>
       ) : null}
     </>

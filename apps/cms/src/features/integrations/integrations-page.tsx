@@ -1,14 +1,10 @@
 import { useState } from "react";
-import { ExternalLink, Gamepad2, KeyRound, Plug, PlugZap, RefreshCw, Unplug } from "lucide-react";
 import {
   Alert,
   AlertDescription,
   AlertTitle,
-  Badge,
   Button,
   Card,
-  DescriptionItem,
-  DescriptionList,
   ErrorState,
   Field,
   FieldControl,
@@ -19,6 +15,7 @@ import {
   LoadingState,
   PageHeader,
   Stack,
+  StatusIndicator,
   useToast
 } from "@open8/ui";
 
@@ -45,7 +42,7 @@ import { useCommunityContext } from "../communities/community-layout";
  * CMS only ever sees a recognition hint.
  */
 export function IntegrationsPage() {
-  const { community, viewer } = useCommunityContext();
+  const { viewer } = useCommunityContext();
 
   const query = useGameConnections({ enabled: viewer.canManageIntegrations });
 
@@ -61,11 +58,8 @@ export function IntegrationsPage() {
   const connection = query.data?.find((row) => row.provider === "erlc") ?? null;
 
   return (
-    <Stack gap="lg">
-      <PageHeader
-        title="Game integration"
-        description="Link your ER:LC private server to bring the CAD to life — who's in game, where they are on the map, and incoming 911 calls."
-      />
+    <Stack gap="lg" className="max-w-3xl">
+      <PageHeader title="Game integration" />
 
       {query.isPending ? (
         <LoadingState label="Loading the game connection…" />
@@ -110,9 +104,11 @@ function ConnectCard() {
         }}
       >
         <Stack gap="md">
-          <div className="flex items-center gap-2">
-            <Plug aria-hidden className="size-4 text-muted-foreground" />
-            <h2 className="font-medium">Connect your server</h2>
+          <div>
+            <h2 className="text-[17px] font-semibold leading-6">Connect your server</h2>
+            <p className="text-sm text-muted-foreground">
+              Shows the CAD who's in the game, where they are on the map, and new 911 calls.
+            </p>
           </div>
           <Field required>
             <FieldLabel>ER:LC server key</FieldLabel>
@@ -126,13 +122,11 @@ function ConnectCard() {
               />
             </FieldControl>
             <FieldDescription>
-              You'll find it in your ER:LC private server settings, under API. We check the key
-              with ER:LC and keep it encrypted.
+              It's in the settings of your private server in ER:LC, under API. It's stored encrypted.
             </FieldDescription>
           </Field>
           <div>
             <Button type="submit" disabled={!serverKey.trim()} loading={connect.isPending}>
-              <PlugZap aria-hidden />
               Connect
             </Button>
           </div>
@@ -159,9 +153,9 @@ function ConnectedCard({
     test.mutate(connection.id, {
       onSuccess: (result) => {
         if (result.ok) {
-          toast({ title: "Connection is live", description: serverLine(result.server), variant: "success" });
+          toast({ title: "The connection works", description: serverLine(result.server), variant: "success" });
         } else {
-          toast({ title: "Connection failed", description: result.error, variant: "destructive" });
+          toast({ title: "The connection doesn't work", description: result.error, variant: "destructive" });
         }
       },
       onError: (error) => toast({ title: errorMessage(error), variant: "destructive" })
@@ -180,7 +174,7 @@ function ConnectedCard({
       {
         onSuccess: ({ server }) => {
           setNewKey("");
-          toast({ title: "Server key updated", description: serverLine(server), variant: "success" });
+          toast({ title: "Server key changed", description: serverLine(server), variant: "success" });
         },
         onError: (error) => toast({ title: errorMessage(error), variant: "destructive" })
       }
@@ -189,65 +183,59 @@ function ConnectedCard({
 
   return (
     <Stack gap="lg">
-      <Card className="p-5">
-        <Stack gap="md">
-          <div className="flex flex-wrap items-center gap-2">
-            <Gamepad2 aria-hidden className="size-4 text-muted-foreground" />
-            <h2 className="font-medium">ER:LC private server</h2>
-            <StatusBadge status={connection.status} />
-          </div>
-
-          <DescriptionList columns={2}>
-            <DescriptionItem term="Server key">
-              <span className="font-mono">•••• {connection.keyHint ?? "????"}</span>
-            </DescriptionItem>
-            <DescriptionItem term="Last synced">
-              {connection.lastSyncedAt ? formatDateTime(connection.lastSyncedAt) : "Never"}
-            </DescriptionItem>
-          </DescriptionList>
-
-          {connection.lastError ? (
-            <Alert variant="destructive">
-              <AlertTitle>Last error</AlertTitle>
-              <AlertDescription>{connection.lastError}</AlertDescription>
-            </Alert>
-          ) : null}
-
-          <div className="flex flex-wrap gap-2">
-            {connection.authorizationUrl ? (
-              <Button asChild variant="outline">
-                <a href={connection.authorizationUrl} target="_blank" rel="noreferrer">
-                  <ExternalLink aria-hidden />
-                  Authorize commands
-                </a>
-              </Button>
+      <Card className="flex flex-col gap-4 p-5">
+        <div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h2 className="text-[17px] font-semibold leading-6">Your ER:LC server</h2>
+            {connection.status === "error" ? (
+              <StatusIndicator tone="error" label="Not working" />
+            ) : connection.status === "disconnected" ? (
+              <StatusIndicator tone="offline" label="Not connected" />
             ) : null}
-            <Button variant="outline" onClick={runTest} loading={test.isPending}>
-              <RefreshCw aria-hidden />
-              Test connection
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() =>
-                confirm({
-                  title: "Disconnect this server?",
-                  description:
-                    "The stored server key is deleted. Live players, map positions, and 911 calls stop reaching the CAD until you paste a new key in.",
-                  confirmLabel: "Disconnect server",
-                  destructive: true,
-                  onConfirm: handleDisconnect
-                })
-              }
-              loading={disconnect.isPending}
-            >
-              <Unplug aria-hidden />
-              Disconnect
-            </Button>
           </div>
-          <p className="text-xs text-muted-foreground">
-            Disconnecting removes the key and turns off live data until you connect a new one.
+          <p className="text-sm text-muted-foreground">
+            {connection.lastSyncedAt
+              ? `Last synced ${formatDateTime(connection.lastSyncedAt)}`
+              : "Not synced yet"}
+            {connection.keyHint ? `. The key ends in ${connection.keyHint}.` : null}
           </p>
-        </Stack>
+        </div>
+
+        {connection.lastError ? (
+          <Alert variant="destructive">
+            <AlertTitle>The last sync failed</AlertTitle>
+            <AlertDescription>{connection.lastError}</AlertDescription>
+          </Alert>
+        ) : null}
+
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={runTest} loading={test.isPending}>
+            Test connection
+          </Button>
+          {connection.authorizationUrl ? (
+            <Button asChild variant="outline">
+              <a href={connection.authorizationUrl} target="_blank" rel="noreferrer">
+                Allow commands in ER:LC
+              </a>
+            </Button>
+          ) : null}
+          <Button
+            variant="outline"
+            onClick={() =>
+              confirm({
+                title: "Disconnect your server?",
+                description:
+                  "The key is deleted. The CAD stops getting players, map positions and 911 calls until you connect again.",
+                confirmLabel: "Disconnect",
+                destructive: true,
+                onConfirm: handleDisconnect
+              })
+            }
+            loading={disconnect.isPending}
+          >
+            Disconnect
+          </Button>
+        </div>
       </Card>
 
       <WebhookCard connectionId={connection.id} />
@@ -261,13 +249,12 @@ function ConnectedCard({
           }}
         >
           <Stack gap="md">
-            <div className="flex items-center gap-2">
-              <KeyRound aria-hidden className="size-4 text-muted-foreground" />
-              <h2 className="font-medium">Update the server key</h2>
+            <div>
+              <h2 className="text-[17px] font-semibold leading-6">Change the server key</h2>
+              <p className="text-sm text-muted-foreground">
+                If ER:LC gave you a new key, the old one has stopped working.
+              </p>
             </div>
-            <p className="text-sm text-muted-foreground">
-              Got a new key from ER:LC? Paste it here and it takes over right away.
-            </p>
             <Field required>
               <FieldLabel>New server key</FieldLabel>
               <FieldControl>
@@ -282,7 +269,7 @@ function ConnectedCard({
             </Field>
             <div>
               <Button type="submit" variant="outline" disabled={!newKey.trim()} loading={rotate.isPending}>
-                Save new key
+                Change key
               </Button>
             </div>
           </Stack>
@@ -294,31 +281,25 @@ function ConnectedCard({
   );
 }
 
-/** Optional: ER:LC pushes events here between syncs. */
+/** ER:LC can push events here between syncs. */
 function WebhookCard({ connectionId }: { connectionId: string }) {
   const url = `${window.location.origin}${env.integrationsUrl}/v1/webhooks/erlc/${connectionId}`;
 
   return (
     <Card className="p-5">
       <Field>
-        <FieldLabel>Event webhook URL</FieldLabel>
-        <CopyInput value={url} name="Webhook URL" />
+        <FieldLabel>Webhook address</FieldLabel>
+        <CopyInput value={url} name="Webhook address" />
         <FieldDescription>
-          Paste it into the webhook setting of your ER:LC private server. New 911 calls then reach
-          the CAD right away instead of at the next sync.
+          Paste it into the webhook setting of your ER:LC server, and new 911 calls reach the CAD
+          right away instead of at the next sync.
         </FieldDescription>
       </Field>
     </Card>
   );
 }
 
-function StatusBadge({ status }: { status: GameConnection["status"] }) {
-  if (status === "connected") return <Badge variant="success">Connected</Badge>;
-  if (status === "error") return <Badge variant="destructive">Error</Badge>;
-  return <Badge variant="neutral">Disconnected</Badge>;
-}
-
 function serverLine(server: GameServerSummary): string {
   const name = server.name ?? "Your server";
-  return `${name} · ${server.currentPlayers}/${server.maxPlayers} players online`;
+  return `${name}: ${server.currentPlayers} of ${server.maxPlayers} players online`;
 }
