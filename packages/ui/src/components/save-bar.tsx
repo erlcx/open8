@@ -23,7 +23,7 @@ export function SaveBar({ dirty, saving = false, onDiscard, onSave, problem }: S
       <p className="min-w-0 flex-1 text-sm">
         {problem ? <span className="text-destructive">{problem}</span> : "You have unsaved changes"}
       </p>
-      <Button variant="ghost" onClick={onDiscard} disabled={saving}>
+      <Button type="button" variant="ghost" onClick={onDiscard} disabled={saving}>
         Discard
       </Button>
       <Button type={onSave ? "button" : "submit"} onClick={onSave} loading={saving} disabled={Boolean(problem)}>
