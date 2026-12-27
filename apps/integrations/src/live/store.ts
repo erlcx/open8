@@ -27,6 +27,25 @@ export function subscribeLive(listener: LiveListener): () => void {
   return () => void listeners.delete(listener);
 }
 
+/**
+ * Whether a player is in the connected server. Someone who only just joined isn't in the
+ * snapshot yet, so this waits for the next one before saying no.
+ */
+export async function isPlayerInServer(robloxId: string, waitMs = 20_000): Promise<boolean> {
+  const isIn = (state: LiveServerState | null) =>
+    Boolean(state?.players.some((player) => player.robloxId === robloxId));
+  if (isIn(live)) return true;
+  return new Promise((resolve) => {
+    const finish = (answer: boolean) => {
+      clearTimeout(timer);
+      unsubscribe();
+      resolve(answer);
+    };
+    const timer = setTimeout(() => finish(false), waitMs);
+    const unsubscribe = subscribeLive((state) => isIn(state) && finish(true));
+  });
+}
+
 function publish(next: LiveServerState | null) {
   live = next;
   for (const listener of listeners) listener(next);

@@ -20,6 +20,13 @@ export interface GameCommand {
 }
 
 /**
+ * When a member's command last worked. Typing it over and over, or the game sending one
+ * message twice, shouldn't fill the board.
+ */
+const lastDone = new Map<string, number>();
+const REPEAT_MS = 10_000;
+
+/**
  * Do what a member asked for from the game's chat. Returns what to tell them in the game,
  * or null when there's nothing to say: the game asks apps to keep messages few, so it's
  * only for `;test` and for what didn't work. Other bots listen to `;` too, so anything we
@@ -35,6 +42,9 @@ export async function runMemberCommand(
 
   const account = await findMemberAccount(command.robloxId);
   if (!account) return null;
+  const repeatKey = `${account.id}:${name}`;
+  if (Date.now() - (lastDone.get(repeatKey) ?? 0) < REPEAT_MS) return null;
+  lastDone.set(repeatKey, Date.now());
 
   try {
     const access = await getCommunityAccess({ account, isMutating: true });
@@ -59,6 +69,7 @@ export async function runMemberCommand(
     });
     return null;
   } catch (err) {
+    lastDone.delete(repeatKey);
     if (err instanceof ApiError && err.statusCode < 500) return err.message;
     throw err;
   }

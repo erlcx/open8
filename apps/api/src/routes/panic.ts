@@ -106,18 +106,17 @@ export async function registerPanicRoutes(app: FastifyInstance) {
 /** Call for help as this member, who has to be on duty or on the radio. */
 export async function raisePanic(access: CommunityAccess, log: FastifyBaseLogger) {
   const { id: membershipId } = access.membership;
-  const [unit, identity, alreadyOpen] = await Promise.all([
+  const [unit, identity] = await Promise.all([
     findOwnActiveUnit(membershipId),
-    resolveRadioIdentity(membershipId),
-    hasOpenPanic(membershipId)
+    resolveRadioIdentity(membershipId)
   ]);
   const channelId = getRadioParticipant(membershipId)?.channelId ?? null;
   if (!unit && !channelId) throw blocked("Go on duty or join a radio channel first.");
-  if (alreadyOpen) return;
 
   const raised = await db.transaction(async (tx) => {
     const membership = await lockMembership(tx, membershipId);
     if (membership?.status !== "active") throw forbidden();
+    if (await hasOpenPanic(membershipId, tx)) return null;
     // One that expired without being cleared would block the new one.
     await clearMemberPanic(tx, membershipId);
     const [alert] = await tx
@@ -138,6 +137,7 @@ export async function raisePanic(access: CommunityAccess, log: FastifyBaseLogger
     });
     return alert;
   });
+  if (!raised) return;
 
   await publishDispatchSnapshot();
   // They get to talk over everyone else on their channel.

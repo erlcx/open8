@@ -10,6 +10,7 @@ const { cadCalls, cadUnits, gameConnections, panicAlerts } = schema;
 
 const members: Record<string, PermissionKey[]> = {
   adam: ["cad.access", "cad.units.manage", "cad.calls.self"],
+  eve: ["cad.access", "cad.units.manage", "cad.calls.self"],
   dispatcher: ["cad.access", "cad.dispatch"],
   visitor: ["cad.access"]
 };
@@ -79,10 +80,27 @@ it("starts one for a dispatcher too, as their own unit", async () => {
 });
 
 it("says why when it can't", async () => {
-  expect(await type("adam", ";ts LKD402")).toMatch(/on duty/i);
+  expect(await type("eve", ";ts LKD402")).toMatch(/on duty/i);
   expect(await type("adam", ";panic")).toMatch(/on duty/i);
   expect(await type("visitor", ";ts LKD402")).toBeTruthy();
   expect(await db.query.cadCalls.findMany()).toHaveLength(0);
+});
+
+it("does it once when it comes again right away, but not after a refusal", async () => {
+  expect(await type("eve", ";ts LKD402")).toMatch(/on duty/i);
+  await api.must("eve", "POST", "/v1/cad/units", {});
+  await Promise.all([type("eve", ";ts LKD402"), type("eve", ";ts LKD402")]);
+  expect(await type("eve", ";ts AAA111")).toBe(null);
+  expect(await db.query.cadCalls.findMany()).toHaveLength(1);
+  // A panic isn't held up by it.
+  await Promise.all([type("eve", ";panic"), type("eve", ";panic")]);
+  expect(await db.query.panicAlerts.findMany()).toHaveLength(1);
+});
+
+it("raises one panic when it's asked for twice at once", async () => {
+  await api.must("adam", "POST", "/v1/cad/units", {});
+  await Promise.all([1, 2, 3].map(() => api.must("adam", "POST", "/v1/panic")));
+  expect(await db.query.panicAlerts.findMany()).toHaveLength(1);
 });
 
 it("raises a panic", async () => {

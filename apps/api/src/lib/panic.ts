@@ -54,8 +54,8 @@ export async function clearExpiredPanics(): Promise<boolean> {
   return cleared.length > 0;
 }
 
-export async function hasOpenPanic(membershipId: string): Promise<boolean> {
-  const row = await db.query.panicAlerts.findFirst({
+export async function hasOpenPanic(membershipId: string, tx: DbExecutor = db): Promise<boolean> {
+  const row = await tx.query.panicAlerts.findFirst({
     where: and(eq(panicAlerts.membershipId, membershipId), stillOpen()),
     columns: { id: true }
   });
