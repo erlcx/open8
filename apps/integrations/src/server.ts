@@ -2,6 +2,7 @@ import "./lib/load-env";
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import { isInternalSecret } from "@open8/service-config";
+import { closeOnSignal } from "@open8/service-config/server";
 
 import { env } from "./lib/env";
 import { ApiError, sendApiError } from "./lib/errors";
@@ -81,3 +82,5 @@ app.listen({
   host: "0.0.0.0",
   port: env.port
 });
+
+closeOnSignal(() => app.close());

@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { and, asc, eq, ilike, isNull, ne, sql } from "drizzle-orm";
 import { db, schema } from "@open8/db";
 import { hasCommunityPermission, hasDepartmentPermission } from "@open8/permissions";
+import { isInternalSecret } from "@open8/service-config";
 
 import { getCommunityAccess, requireCommunity, type CommunityAccess } from "../lib/access";
 import { loadFieldDefinitions, type FieldScope } from "../lib/field-definitions";
@@ -371,7 +372,7 @@ export async function registerInternalDiscordRoutes(app: FastifyInstance) {
   // Encapsulated scope: the secret gate applies to these routes only.
   await app.register(async (internal) => {
     internal.addHook("preHandler", async (request) => {
-      if (request.headers["x-internal-secret"] !== env.internalSecret) {
+      if (!isInternalSecret(request.headers["x-internal-secret"])) {
         throw unauthorized("Invalid internal secret");
       }
     });

@@ -281,6 +281,7 @@ function DecisionPanel({
           <AcceptDialog
             responseId={responseId}
             form={data.form}
+            canAssignRank={data.canAssignRank}
             applicantName={data.response.applicant.displayName}
             onDecided={goToNext}
           />

@@ -130,10 +130,10 @@ export function DiscordPage() {
         <ErrorState description={errorMessage(discord.error)} onRetry={() => discord.refetch()} />
       ) : !discord.data.appConfigured ? (
         <Alert variant="warning">
-          <AlertTitle>Discord isn't set up on this platform yet</AlertTitle>
+          <AlertTitle>Discord isn't set up yet</AlertTitle>
           <AlertDescription>
-            The Open8 Discord application hasn't been configured by the platform operator
-            (DISCORD_CLIENT_ID). Once it is, you'll be able to add the bot to your servers here.
+            Whoever hosts this site needs to add DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET and
+            DISCORD_BOT_TOKEN to its .env file and restart it. Then you can add the bot here.
           </AlertDescription>
         </Alert>
       ) : (

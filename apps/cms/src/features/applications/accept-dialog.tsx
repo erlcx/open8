@@ -34,6 +34,7 @@ import { errorMessage } from "@open8/api-client";
 interface AcceptDialogProps {
   responseId: string;
   form: ApplicationFormDetail;
+  canAssignRank: boolean;
   applicantName: string;
   /** Where to go once the decision lands (the next application, or the list). */
   onDecided?: () => void;
@@ -49,13 +50,14 @@ const NO_RANK = "__none__";
 export function AcceptDialog({
   responseId,
   form,
+  canAssignRank,
   applicantName,
   onDecided
 }: AcceptDialogProps) {
   const { toast } = useToast();
   const accept = useAcceptApplication(responseId);
   const isDepartment = form.kind === "department";
-  const ranks = useRanks(form.targetDepartmentId ?? undefined, { enabled: isDepartment });
+  const ranks = useRanks(form.targetDepartmentId ?? undefined, { enabled: canAssignRank });
   // Highest rank first, so the last one is where new people start.
   const entryRankId = ranks.data?.at(-1)?.id;
 
@@ -76,7 +78,7 @@ export function AcceptDialog({
   function handleAccept() {
     accept.mutate(
       {
-        rankId: isDepartment && rankId !== NO_RANK ? rankId : undefined,
+        rankId: canAssignRank && rankId !== NO_RANK ? rankId : undefined,
         reason: reason.trim() || null
       },
       {
@@ -103,7 +105,9 @@ export function AcceptDialog({
             <DialogTitle>Accept {applicantName}?</DialogTitle>
             <DialogDescription>
               {isDepartment
-                ? "They'll be assigned to this form's department with the rank you choose."
+                ? canAssignRank
+                  ? "They'll be assigned to this form's department with the rank you choose."
+                  : "They'll be assigned to this form's department. Someone who manages its members can give them a rank."
                 : "They'll be added to your community as an active member."}
             </DialogDescription>
           </DialogHeader>
@@ -115,7 +119,7 @@ export function AcceptDialog({
             </Alert>
           ) : null}
 
-          {isDepartment ? (
+          {canAssignRank ? (
             <Field>
               <FieldLabel>Starting rank</FieldLabel>
               <Select value={rankId} onValueChange={setChosenRankId} disabled={!ranks.isSuccess}>

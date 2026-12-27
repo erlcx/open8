@@ -2,7 +2,7 @@ import { ensurePlatformAccountForAuthUser } from "@open8/db";
 import type { FastifyRequest } from "fastify";
 
 import { env } from "./env";
-import { unauthorized } from "./errors";
+import { serviceUnavailable, unauthorized } from "./errors";
 
 interface AuthSessionResponse {
   user: {
@@ -79,15 +79,16 @@ async function resolveSession(request: FastifyRequest) {
       cookie: request.headers.cookie ?? "",
       authorization: request.headers.authorization ?? "",
       "x-forwarded-for": request.ip
-    }
-  });
+    },
+    signal: AbortSignal.timeout(10_000)
+  }).catch(() => null);
 
-  if (response.status === 401) {
+  if (response?.status === 401) {
     throw unauthorized();
   }
 
-  if (!response.ok) {
-    throw unauthorized("Unable to verify the current session");
+  if (!response?.ok) {
+    throw serviceUnavailable("Couldn't check your sign-in. Try again in a moment.");
   }
 
   return (await response.json()) as AuthSessionResponse;

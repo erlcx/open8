@@ -1,5 +1,5 @@
 {
-  "id": "a71fbe87-07f4-4fd1-8d95-9d2868b98a7d",
+  "id": "4f4a2223-db82-4f76-a267-c86ca8647ad3",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -5653,6 +5653,27 @@
           "columns": [
             {
               "expression": "channel_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "radio_connection_metadata_membership_id_idx": {
+          "name": "radio_connection_metadata_membership_id_idx",
+          "columns": [
+            {
+              "expression": "membership_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

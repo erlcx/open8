@@ -26,6 +26,7 @@ import {
 } from "../lib/parse";
 import { resolveLookups } from "../lib/record-lookups";
 import { normalizeFieldValues } from "../lib/record-schema";
+import { uploadedImage } from "../lib/uploaded-image";
 import { loadActiveBolos } from "./cad-bolos";
 
 /**
@@ -1239,13 +1240,14 @@ interface CharacterBody {
 
 function parseCharacterBody(body: unknown, opts: { requireCore: boolean }): CharacterBody {
   const value = parseObject(body);
+  const idPhotoUrl = optionalNullableString(value.idPhotoUrl, "idPhotoUrl", 2048);
   return {
     membershipId: opts.requireCore ? requireUuid(value.membershipId, "membershipId") : undefined,
     displayName:
       opts.requireCore || value.displayName !== undefined
         ? requiredString(value.displayName, "displayName", 1, 120)
         : undefined,
-    idPhotoUrl: optionalNullableString(value.idPhotoUrl, "idPhotoUrl", 2048),
+    idPhotoUrl: idPhotoUrl && uploadedImage(idPhotoUrl, "idPhotoUrl"),
     values: parseValues(value),
     valuesProvided: value.values !== undefined
   };

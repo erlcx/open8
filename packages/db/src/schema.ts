@@ -1911,7 +1911,11 @@ export const radioConnectionMetadata = pgTable(
   },
   (table) => ({
     createdIdx: index("radio_connection_metadata_created_idx").on(table.createdAt),
-    channelIdx: index("radio_connection_metadata_channel_id_idx").on(table.channelId)
+    channelIdx: index("radio_connection_metadata_channel_id_idx").on(table.channelId),
+    memberIdx: index("radio_connection_metadata_membership_id_idx").on(
+      table.membershipId,
+      table.createdAt
+    )
   })
 );
 

@@ -17,7 +17,9 @@ export function createQueryClient() {
       queries: {
         refetchOnWindowFocus: false,
         refetchOnReconnect: false,
-        retry: 1
+        // Asking again doesn't change a refusal.
+        retry: (failures, error) =>
+          failures < 1 && !(error instanceof ApiError && error.status < 500)
       }
     }
   });

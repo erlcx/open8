@@ -1,4 +1,6 @@
 import "./lib/load-env";
+import { closeOnSignal } from "@open8/service-config/server";
+
 import { buildApp } from "./app";
 import { env } from "./lib/env";
 import { runMigrations } from "./lib/migrations";
@@ -20,3 +22,5 @@ app.listen({
   host: "0.0.0.0",
   port: env.port
 });
+
+closeOnSignal(() => app.close());

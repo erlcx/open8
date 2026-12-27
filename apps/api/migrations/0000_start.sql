@@ -850,6 +850,7 @@ CREATE INDEX "radio_channels_position_idx" ON "radio_channels" USING btree ("cat
 CREATE UNIQUE INDEX "radio_channels_default_idx" ON "radio_channels" USING btree ("is_default") WHERE "radio_channels"."is_default" and "radio_channels"."archived_at" is null;--> statement-breakpoint
 CREATE INDEX "radio_connection_metadata_created_idx" ON "radio_connection_metadata" USING btree ("created_at");--> statement-breakpoint
 CREATE INDEX "radio_connection_metadata_channel_id_idx" ON "radio_connection_metadata" USING btree ("channel_id");--> statement-breakpoint
+CREATE INDEX "radio_connection_metadata_membership_id_idx" ON "radio_connection_metadata" USING btree ("membership_id","created_at");--> statement-breakpoint
 CREATE UNIQUE INDEX "radio_member_mutes_membership_idx" ON "radio_member_mutes" USING btree ("membership_id");--> statement-breakpoint
 CREATE INDEX "ranks_department_position_idx" ON "ranks" USING btree ("department_id","position");--> statement-breakpoint
 CREATE UNIQUE INDEX "ranks_system_key_idx" ON "ranks" USING btree ("system_key") WHERE "ranks"."system_key" is not null;--> statement-breakpoint

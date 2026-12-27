@@ -1,9 +1,9 @@
 import type { FastifyInstance } from "fastify";
 import { and, eq, isNotNull, isNull, ne } from "drizzle-orm";
 import { db, schema } from "@open8/db";
+import { isInternalSecret } from "@open8/service-config";
 
 import { findCommunity } from "../lib/access";
-import { env } from "../lib/env";
 import { unauthorized, validationError } from "../lib/errors";
 
 function requiredString(value: unknown, field: string): string {
@@ -16,7 +16,7 @@ function requiredString(value: unknown, field: string): string {
 export async function registerInternalIntegrationRoutes(app: FastifyInstance) {
   await app.register(async (internal) => {
     internal.addHook("preHandler", async (request) => {
-      if (request.headers["x-internal-secret"] !== env.internalSecret) {
+      if (!isInternalSecret(request.headers["x-internal-secret"])) {
         throw unauthorized("Invalid internal secret");
       }
     });

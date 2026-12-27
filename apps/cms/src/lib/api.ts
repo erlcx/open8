@@ -849,6 +849,8 @@ export interface ApplicationResponseDetail {
   events: ApplicationResponseEvent[];
   /** Whether the current viewer may decide on this response (per-form review). */
   canReview: boolean;
+  /** Whether they may also give the applicant a rank while accepting. */
+  canAssignRank: boolean;
 }
 
 export interface AcceptApplicationInput {

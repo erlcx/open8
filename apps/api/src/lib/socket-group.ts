@@ -15,7 +15,7 @@ export function createSocketGroup(refusal: string) {
   async function check(socket: WebSocket, allowed: () => Promise<boolean>) {
     // Other errors, like the auth service restarting, don't disconnect someone already in.
     const ok = await allowed().catch(
-      (error) => members.has(socket) && !(error instanceof ApiError)
+      (error) => members.has(socket) && !(error instanceof ApiError && error.statusCode < 500)
     );
     if (ok) return true;
     members.delete(socket);

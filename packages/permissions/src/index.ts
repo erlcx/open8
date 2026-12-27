@@ -101,7 +101,7 @@ export const permissionDefinitions: readonly PermissionDefinition[] = [
   { key: "cms.applications.edit", label: "Edit application forms", description: "Build and edit this department's application forms.", group: "Applications", tier: "department" },
 
   { key: "cad.access", label: "Access the CAD", description: "Open the CAD/MDT.", group: "Dispatch", tier: "department" },
-  { key: "cad.dispatch", label: "Operate the dispatch board", description: "Work the board for everyone: create calls, assign and clear any unit, and set a call's working status.", group: "Dispatch", tier: "department" },
+  { key: "cad.dispatch", label: "Operate the dispatch board", description: "Work the board for everyone: create calls, assign and clear any unit, and set a call's status, including closing and cancelling it.", group: "Dispatch", tier: "department" },
   { key: "cad.command", label: "Run in-game commands", description: "Execute commands on the live game server from the CAD.", group: "Dispatch", tier: "department" },
   { key: "cad.units.manage", label: "Manage units", description: "Go on duty and manage unit status.", group: "Dispatch", tier: "department" },
   { key: "cad.calls.self", label: "Self-dispatch", description: "As a unit, start your own on-view calls and add notes to calls you're attached to — without dispatcher authority over other units.", group: "Dispatch", tier: "department" },
