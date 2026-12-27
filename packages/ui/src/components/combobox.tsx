@@ -22,6 +22,8 @@ export interface ComboboxProps {
   searchPlaceholder?: string;
   emptyText?: string;
   disabled?: boolean;
+  /** Start with the list open, for a control that appears because someone asked for it. */
+  defaultOpen?: boolean;
   className?: string;
   /** Accessible label for the trigger when there is no visible label. */
   "aria-label"?: string;
@@ -36,10 +38,11 @@ export function Combobox({
   searchPlaceholder = "Search…",
   emptyText = "No results.",
   disabled = false,
+  defaultOpen = false,
   className,
   "aria-label": ariaLabel,
 }: ComboboxProps) {
-  const [open, setOpen] = React.useState(false);
+  const [open, setOpen] = React.useState(defaultOpen);
   const listId = React.useId();
   const fieldProps = useFieldControlProps();
   const selected = options.find((o) => o.value === value);

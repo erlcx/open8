@@ -1,137 +1,180 @@
-import { eq, inArray, sql } from "drizzle-orm";
+import { eq, ilike, inArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { db, schema } from "@open8/db";
 
 type AuditRow = Pick<typeof schema.auditLogs.$inferSelect, "objectType" | "objectId" | "metadata">;
-type Lookup = (ids: string[]) => Promise<{ id: string; name: string | null }[]>;
+
+/** The CMS page that shows something. */
+export interface AuditPage {
+  type:
+    | "member"
+    | "character"
+    | "department"
+    | "document"
+    | "announcement"
+    | "form"
+    | "application"
+    | "list"
+    | "license";
+  id: string;
+  /** An application's page is under its form's. */
+  formId?: string;
+}
+
+export interface AuditName {
+  name: string;
+  /** Missing when it has no page, or was deleted. */
+  page?: AuditPage;
+}
+
+interface Found {
+  id: string;
+  name: string | null;
+  page?: AuditPage | null;
+}
+
+/** One kind of thing entries are about. */
+interface Kind {
+  id: PgColumn;
+  /** What searching for it matches. */
+  words: SQLWrapper;
+  find: (where: SQL) => Promise<Found[]>;
+}
+
+/** Plenty for a page of entries. Only a search for a letter or two gets here. */
+const MAX_FOUND = 500;
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const memberName = sql<string>`coalesce(${schema.communityMemberships.displayName}, ${schema.communityMemberships.robloxUsername}, ${schema.platformAccounts.displayName})`;
 
-const members: Lookup = (ids) =>
-  db
-    .select({ id: schema.communityMemberships.id, name: memberName })
-    .from(schema.communityMemberships)
-    .innerJoin(
-      schema.platformAccounts,
-      eq(schema.communityMemberships.accountId, schema.platformAccounts.id)
-    )
-    .where(inArray(schema.communityMemberships.id, ids));
+/** Things that are a row of their own, with their name on it. */
+function rows(
+  table: PgTable & { id: PgColumn; archivedAt?: PgColumn },
+  name: PgColumn | SQL<string>,
+  page?: AuditPage["type"],
+  words: SQLWrapper = name
+): Kind {
+  return {
+    id: table.id,
+    words,
+    find: async (where) => {
+      const found = await db
+        .select({
+          id: sql<string>`${table.id}`,
+          name: sql<string | null>`${name}`,
+          gone: table.archivedAt ? sql<boolean>`${table.archivedAt} is not null` : sql<boolean>`false`
+        })
+        .from(table as PgTable)
+        .where(where)
+        .limit(MAX_FOUND);
+      return found.map(({ id, name, gone }) => ({
+        id,
+        name,
+        page: page && !gone ? { type: page, id } : null
+      }));
+    }
+  };
+}
 
-const characters: Lookup = (ids) =>
-  db
-    .select({ id: schema.characters.id, name: schema.characters.displayName })
-    .from(schema.characters)
-    .where(inArray(schema.characters.id, ids));
+const members: Kind = {
+  id: schema.communityMemberships.id,
+  words: sql`concat_ws(' ', ${memberName}, ${schema.communityMemberships.robloxUsername})`,
+  find: async (where) => {
+    const found = await db
+      .select({ id: schema.communityMemberships.id, name: memberName })
+      .from(schema.communityMemberships)
+      .innerJoin(
+        schema.platformAccounts,
+        eq(schema.communityMemberships.accountId, schema.platformAccounts.id)
+      )
+      .where(where)
+      .limit(MAX_FOUND);
+    return found.map(({ id, name }) => ({ id, name, page: { type: "member", id } }));
+  }
+};
 
-/** Records and licenses go by the character they're about. */
-const records: Lookup = (ids) =>
-  db
-    .select({ id: schema.civilianRecords.id, name: schema.characters.displayName })
-    .from(schema.civilianRecords)
-    .innerJoin(schema.characters, eq(schema.civilianRecords.characterId, schema.characters.id))
-    .where(inArray(schema.civilianRecords.id, ids));
-
-const licenses: Lookup = (ids) =>
-  db
-    .select({ id: schema.licenses.id, name: schema.characters.displayName })
-    .from(schema.licenses)
-    .innerJoin(schema.characters, eq(schema.licenses.characterId, schema.characters.id))
-    .where(inArray(schema.licenses.id, ids));
+/** Records, licenses and vehicles are on the page of the character they belong to. */
+function ofCharacter(
+  table: typeof schema.civilianRecords | typeof schema.licenses | typeof schema.vehicles,
+  name: PgColumn = schema.characters.displayName
+): Kind {
+  return {
+    id: table.id,
+    words: name,
+    find: async (where) => {
+      const found = await db
+        .select({
+          id: sql<string>`${table.id}`,
+          name: sql<string | null>`${name}`,
+          characterId: schema.characters.id,
+          gone: sql<boolean>`${schema.characters.archivedAt} is not null`
+        })
+        .from(table)
+        .innerJoin(schema.characters, eq(table.characterId, schema.characters.id))
+        .where(where)
+        .limit(MAX_FOUND);
+      return found.map(({ id, name, characterId, gone }) => ({
+        id,
+        name,
+        page: gone ? null : { type: "character", id: characterId }
+      }));
+    }
+  };
+}
 
 /** Applications go by the person who sent them. */
-const applications: Lookup = (ids) =>
-  db
-    .select({ id: schema.applicationResponses.id, name: schema.platformAccounts.displayName })
-    .from(schema.applicationResponses)
-    .innerJoin(
-      schema.platformAccounts,
-      eq(schema.applicationResponses.applicantAccountId, schema.platformAccounts.id)
-    )
-    .where(inArray(schema.applicationResponses.id, ids));
+const applications: Kind = {
+  id: schema.applicationResponses.id,
+  words: schema.platformAccounts.displayName,
+  find: async (where) => {
+    const found = await db
+      .select({
+        id: schema.applicationResponses.id,
+        name: schema.platformAccounts.displayName,
+        formId: schema.applicationResponses.formId
+      })
+      .from(schema.applicationResponses)
+      .innerJoin(
+        schema.platformAccounts,
+        eq(schema.applicationResponses.applicantAccountId, schema.platformAccounts.id)
+      )
+      .where(where)
+      .limit(MAX_FOUND);
+    return found.map(({ id, name, formId }) => ({
+      id,
+      name,
+      page: { type: "application", id, formId }
+    }));
+  }
+};
 
-const departments: Lookup = (ids) =>
-  db
-    .select({ id: schema.departments.id, name: schema.departments.name })
-    .from(schema.departments)
-    .where(inArray(schema.departments.id, ids));
+const characters = rows(schema.characters, schema.characters.displayName, "character");
+const records = ofCharacter(schema.civilianRecords);
+const licenses = ofCharacter(schema.licenses);
+const vehicles = ofCharacter(schema.vehicles, schema.vehicles.plate);
+const departments = rows(
+  schema.departments,
+  schema.departments.name,
+  "department",
+  sql`concat_ws(' ', ${schema.departments.name}, ${schema.departments.shortName})`
+);
+const ranks = rows(schema.ranks, schema.ranks.name);
+const datasets = rows(schema.datasets, schema.datasets.name, "list");
+const licenseTypes = rows(schema.licenseTypes, schema.licenseTypes.name, "license");
+const forms = rows(schema.applicationForms, schema.applicationForms.title, "form");
+const documents = rows(schema.documents, schema.documents.title, "document");
+const announcements = rows(schema.announcements, schema.announcements.title, "announcement");
+const channels = rows(schema.radioChannels, schema.radioChannels.name);
+const calls = rows(schema.cadCalls, sql<string>`'call #' || ${schema.cadCalls.callNumber}`);
+const units = rows(schema.cadUnits, schema.cadUnits.callsign);
+const bolos = rows(schema.cadBolos, schema.cadBolos.title);
+const incidents = rows(
+  schema.cadIncidentReports,
+  sql<string>`'incident #' || ${schema.cadIncidentReports.incidentNumber}`
+);
 
-const ranks: Lookup = (ids) =>
-  db
-    .select({ id: schema.ranks.id, name: schema.ranks.name })
-    .from(schema.ranks)
-    .where(inArray(schema.ranks.id, ids));
-
-const datasets: Lookup = (ids) =>
-  db
-    .select({ id: schema.datasets.id, name: schema.datasets.name })
-    .from(schema.datasets)
-    .where(inArray(schema.datasets.id, ids));
-
-const licenseTypes: Lookup = (ids) =>
-  db
-    .select({ id: schema.licenseTypes.id, name: schema.licenseTypes.name })
-    .from(schema.licenseTypes)
-    .where(inArray(schema.licenseTypes.id, ids));
-
-const vehicles: Lookup = (ids) =>
-  db
-    .select({ id: schema.vehicles.id, name: schema.vehicles.plate })
-    .from(schema.vehicles)
-    .where(inArray(schema.vehicles.id, ids));
-
-const forms: Lookup = (ids) =>
-  db
-    .select({ id: schema.applicationForms.id, name: schema.applicationForms.title })
-    .from(schema.applicationForms)
-    .where(inArray(schema.applicationForms.id, ids));
-
-const documents: Lookup = (ids) =>
-  db
-    .select({ id: schema.documents.id, name: schema.documents.title })
-    .from(schema.documents)
-    .where(inArray(schema.documents.id, ids));
-
-const announcements: Lookup = (ids) =>
-  db
-    .select({ id: schema.announcements.id, name: schema.announcements.title })
-    .from(schema.announcements)
-    .where(inArray(schema.announcements.id, ids));
-
-const channels: Lookup = (ids) =>
-  db
-    .select({ id: schema.radioChannels.id, name: schema.radioChannels.name })
-    .from(schema.radioChannels)
-    .where(inArray(schema.radioChannels.id, ids));
-
-const calls: Lookup = (ids) =>
-  db
-    .select({ id: schema.cadCalls.id, name: sql<string>`'call #' || ${schema.cadCalls.callNumber}` })
-    .from(schema.cadCalls)
-    .where(inArray(schema.cadCalls.id, ids));
-
-const units: Lookup = (ids) =>
-  db
-    .select({ id: schema.cadUnits.id, name: schema.cadUnits.callsign })
-    .from(schema.cadUnits)
-    .where(inArray(schema.cadUnits.id, ids));
-
-const bolos: Lookup = (ids) =>
-  db
-    .select({ id: schema.cadBolos.id, name: schema.cadBolos.title })
-    .from(schema.cadBolos)
-    .where(inArray(schema.cadBolos.id, ids));
-
-const incidents: Lookup = (ids) =>
-  db
-    .select({
-      id: schema.cadIncidentReports.id,
-      name: sql<string>`'incident #' || ${schema.cadIncidentReports.incidentNumber}`
-    })
-    .from(schema.cadIncidentReports)
-    .where(inArray(schema.cadIncidentReports.id, ids));
-
-const byObjectType: Record<string, Lookup> = {
+const byObjectType: Record<string, Kind> = {
   community_membership: members,
   membership: members,
   radio_member: members,
@@ -157,8 +200,10 @@ const byObjectType: Record<string, Lookup> = {
 };
 
 /** The ids an entry's metadata points at. */
-const byMetadataKey: Record<string, Lookup> = {
+const byMetadataKey: Record<string, Kind> = {
   membershipId: members,
+  departmentId: departments,
+  rankId: ranks,
   characterId: characters,
   datasetId: datasets,
   licenseTypeId: licenseTypes,
@@ -169,25 +214,84 @@ const byMetadataKey: Record<string, Lookup> = {
   toChannelId: channels
 };
 
+const { metadata, objectId, actorAccountId, action } = schema.auditLogs;
+/** Every place an entry can hold the id of what it's about. */
+const mentions = [sql`${objectId}`, ...Object.keys(byMetadataKey).map((key) => sql`${metadata}->>${key}`)];
+
+/** Entries about something, and those that mention it, like giving a member a rank. */
+export function isAbout(id: string): SQL | undefined {
+  return UUID.test(id) ? or(...mentions.map((at) => eq(at, id))) : eq(objectId, id);
+}
+
 /**
- * What the things in these entries are called today, by id. Things that were deleted since
- * are missing; the entry that deleted them still holds their name.
+ * Entries that name `text`: whoever did it, whatever it's about, or what it was called then.
+ * `actions` are the ones that `text` describes, like "banned".
  */
-export async function auditNames(rows: AuditRow[]): Promise<Record<string, string>> {
-  const wanted = new Map<Lookup, Set<string>>();
-  const want = (lookup: Lookup | undefined, id: unknown) => {
-    if (!lookup || typeof id !== "string" || !UUID.test(id)) return;
-    wanted.set(lookup, (wanted.get(lookup) ?? new Set()).add(id));
+export async function matchesSearch(
+  text: string,
+  actions: (typeof action.enumValues)[number][]
+): Promise<SQL | undefined> {
+  const like = `%${text.replace(/[\\%_]/g, "\\$&")}%`;
+  const kinds = [...new Set(Object.values(byObjectType))];
+  const found = await Promise.all(kinds.map(({ words, find }) => find(ilike(words as PgColumn, like))));
+  const ids = found.flat().map(({ id }) => id);
+
+  return or(
+    inArray(
+      actorAccountId,
+      db
+        .select({ id: schema.platformAccounts.id })
+        .from(schema.platformAccounts)
+        .where(
+          or(
+            ilike(schema.platformAccounts.displayName, like),
+            ilike(schema.platformAccounts.robloxUsername, like)
+          )
+        )
+    ),
+    ...(ids.length > 0 ? mentions.map((at) => inArray(at, ids)) : []),
+    // Deleted things and people who haven't joined yet only have a name here.
+    ...["name", "title", "displayName", "command"].map((key) => ilike(sql`${metadata}->>${key}`, like)),
+    actions.length > 0 ? inArray(action, actions) : undefined
+  );
+}
+
+/**
+ * What the things in these entries are called today, by id. Things that were erased since are
+ * missing; the entry that erased them still holds their name. `aboutId` is named as well,
+ * whether or not anything happened to it.
+ */
+export async function auditNames(
+  entries: AuditRow[],
+  aboutId?: string
+): Promise<Record<string, AuditName>> {
+  const wanted = new Map<Kind, Set<string>>();
+  const want = (kind: Kind | undefined, id: unknown) => {
+    if (!kind || typeof id !== "string" || !UUID.test(id)) return;
+    wanted.set(kind, (wanted.get(kind) ?? new Set()).add(id));
   };
 
-  for (const { objectType, objectId, metadata } of rows) {
+  for (const { objectType, objectId, metadata } of entries) {
     want(byObjectType[objectType], objectId);
     const next = metadata.next as Record<string, unknown> | undefined;
-    for (const [key, lookup] of Object.entries(byMetadataKey)) {
-      want(lookup, metadata[key] ?? next?.[key]);
+    for (const [key, kind] of Object.entries(byMetadataKey)) {
+      want(kind, metadata[key] ?? next?.[key]);
     }
   }
+  if (aboutId) for (const kind of Object.values(byObjectType)) want(kind, aboutId);
 
-  const found = await Promise.all([...wanted].map(([lookup, ids]) => lookup([...ids])));
-  return Object.fromEntries(found.flat().flatMap(({ id, name }) => (name ? [[id, name]] : [])));
+  const names: Record<string, AuditName> = {};
+  const add = (found: Found[]) => {
+    for (const { id, name, page } of found) {
+      if (name) names[id] = { name, ...(page ? { page } : {}) };
+    }
+    return found;
+  };
+  const load = (kind: Kind, ids: string[]) => kind.find(inArray(kind.id, ids)).then(add);
+
+  const found = await Promise.all([...wanted].map(([kind, ids]) => load(kind, [...ids])));
+  // An application says who sent it. What they applied to is on its form.
+  const formIds = found.flat().flatMap(({ page }) => page?.formId ?? []);
+  if (formIds.length > 0) await load(forms, formIds);
+  return names;
 }

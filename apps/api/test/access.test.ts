@@ -196,7 +196,9 @@ it("keeps account activity out of the audit log", async () => {
     (entry: { objectType: string }) => entry.objectType === "community_membership"
   );
   expect(people.length).toBeGreaterThan(0);
-  for (const { objectId } of people) expect(body.names[objectId]).toEqual(expect.any(String));
+  for (const { objectId } of people) {
+    expect(body.names[objectId]).toMatchObject({ name: expect.any(String), page: { type: "member" } });
+  }
 
   const { body: filters } = await send("owner", "GET", "/audit-logs/filters");
   expect(filters.actors.map((actor: { displayName: string }) => actor.displayName)).not.toContain(

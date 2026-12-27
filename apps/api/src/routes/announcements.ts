@@ -388,11 +388,10 @@ async function ensureAnnouncement(ref: string): Promise<Announcement> {
   return announcement;
 }
 
-/** List-row shape: everything but the (potentially large) body. */
+/** With the text, so people can read the list without opening each one. */
 function serializeListItem(announcement: Announcement, authors: Map<string, AccountRef>) {
-  const { body: _body, ...rest } = announcement;
   return {
-    ...rest,
+    ...announcement,
     createdBy: refFor(announcement.createdByAccountId, authors),
     updatedBy: refFor(announcement.updatedByAccountId, authors)
   };

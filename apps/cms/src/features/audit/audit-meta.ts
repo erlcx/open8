@@ -1,7 +1,13 @@
-import type { AuditActionType, AuditArea } from "@open8/types";
+import {
+  cadModuleCatalog,
+  communityAccessModeLabels,
+  type AuditActionType,
+  type AuditArea,
+  type CommunityAccessMode
+} from "@open8/types";
 import { permissionDefinitions } from "@open8/permissions";
 
-import type { AuditLogEntry } from "../../lib/api";
+import type { AuditLogEntry, AuditName } from "../../lib/api";
 import { formatDate } from "../../lib/format";
 
 export const auditAreaLabel: Record<Exclude<AuditArea, "auth">, string> = {
@@ -12,8 +18,8 @@ export const auditAreaLabel: Record<Exclude<AuditArea, "auth">, string> = {
   cad: "CAD",
   discord: "Discord",
   integration: "Game server",
-  record_schema: "Record fields",
-  dataset: "Datasets",
+  record_schema: "Record forms",
+  dataset: "Penal code and lists",
   record: "Records",
   application: "Applications",
   document: "Documents",
@@ -67,9 +73,9 @@ const SENTENCES: Record<LoggedAction, string> = {
   "record_schema.field_updated": "changed the field {name} on {schema}",
   "record_schema.field_deleted": "deleted the field {name} from {schema}",
   "record_schema.fields_reordered": "reordered the fields of {schema}",
-  "dataset.created": "created the dataset {name}",
-  "dataset.updated": "changed the dataset {name}",
-  "dataset.deleted": "deleted the dataset {name}",
+  "dataset.created": "created the list {name}",
+  "dataset.updated": "changed the list {name}",
+  "dataset.deleted": "deleted the list {name}",
   "dataset.entry_created": "added an entry to {name}",
   "dataset.entry_updated": "changed an entry in {name}",
   "dataset.entry_deleted": "deleted an entry from {name}",
@@ -105,23 +111,23 @@ const SENTENCES: Record<LoggedAction, string> = {
   "incident.patient_note_removed": "removed a patient note from {name}",
   "incident.rescue_logged": "logged a rescue on {name}",
   "incident.rescue_removed": "removed a rescue from {name}",
-  "license_type.created": "created the license type {name}",
-  "license_type.updated": "changed the license type {name}",
-  "license_type.archived": "deleted the license type {name}",
-  "license.issued": "gave {name} a license: {license}",
-  "license.updated": "changed a license of {name}",
-  "license.revoked": "revoked a license of {name}",
-  "record.created": "added {record} to {name}",
+  "license_type.created": "created the license {name}",
+  "license_type.updated": "changed the license {name}",
+  "license_type.archived": "deleted the license {name}",
+  "license.issued": "gave {name} the license {license}",
+  "license.updated": "changed {name}'s license",
+  "license.revoked": "revoked {name}'s license",
+  "record.created": "added {record} for {name}",
   "record.updated": "changed {record} of {name}",
   "application.form_created": "created the form {name}",
   "application.form_updated": "changed the form {name}",
   "application.form_archived": "archived the form {name}",
-  "application.submitted": "sent an application",
-  "application.status_changed": "set the application of {name} to {status}",
-  "application.note_added": "added a note to the application of {name}",
-  "application.accepted": "accepted the application of {name}",
-  "application.denied": "denied the application of {name}",
-  "application.withdrawn": "withdrew an application",
+  "application.submitted": "applied to {form}",
+  "application.status_changed": "set {name}'s application to {status}",
+  "application.note_added": "added a note to {name}'s application",
+  "application.accepted": "accepted {name}'s application",
+  "application.denied": "denied {name}'s application",
+  "application.withdrawn": "withdrew their application to {form}",
   "document.created": "created the document {name}",
   "document.updated": "changed the document {name}",
   "document.archived": "deleted the document {name}",
@@ -152,6 +158,17 @@ const CHANGES: Record<string, string> = {
   "rank.updated/member_promoted": "gave {person} the rank {name}",
   "rank.updated/member_demoted": "took the rank {name} from {person}",
   "rank.updated/archived": "deleted the rank {name}",
+  "document.updated/published": "published the document {name}",
+  "document.updated/draft": "unpublished the document {name}",
+  "document.updated/restored": "went back to an earlier version of the document {name}",
+  "announcement.updated/published": "published the announcement {name}",
+  "announcement.updated/draft": "unpublished the announcement {name}",
+  "cad.settings_changed/modules": "turned {features} in the CAD",
+  "cad.settings_changed/map": "changed the live map",
+  "cad.settings_changed/history": "changed how far back the CAD shows",
+  "cad.settings_changed/unitStatuses": "changed the unit statuses",
+  "cad.settings_changed/callPriorities": "changed the call priorities",
+  "cad.settings_changed/incidentTypes": "changed the incident types",
   "application.form_updated/question_schema": "changed the questions of {name}",
   "radio.channel_updated/category_created": "created the channel group {name}",
   "radio.channel_updated/category_updated": "changed the channel group {name}",
@@ -173,13 +190,18 @@ const NOUNS: Record<string, string> = {
   discord_mapping: "a Discord role",
   game_connection: "the game server",
   record_field_definition: "a field",
-  application_response: "an application",
+  application_response: "someone",
+  pending_member: "someone",
+  join_link: "a join link",
+  dataset: "a list",
+  dataset_entry: "a list",
   application_form: "an application form",
   announcement: "an announcement",
   arrest: "an arrest",
   radio_category: "a channel group",
   radio_channel: "a channel",
-  license_type: "a license type",
+  license_type: "a license",
+  license: "a character",
   vehicle_flag: "a vehicle flag",
   vehicle_note: "a vehicle note"
 };
@@ -188,14 +210,39 @@ function nounOf(objectType: string): string {
   return NOUNS[objectType] ?? `a ${objectType.replace(/_/g, " ")}`;
 }
 
-/** "an application form" in a list of kinds: "Application forms". */
-export function objectTypeLabel(objectType: string): string {
-  return capitalize(nounOf(objectType).replace(/^(an?|the) /, ""));
+export interface SentencePart {
+  text: string;
+  /** A person or a thing, rather than the words around it. */
+  name?: boolean;
+  /** The page that shows it. */
+  to?: string;
+}
+export type Names = Record<string, AuditName>;
+type Values = Record<string, unknown>;
+
+const PATHS: Record<NonNullable<AuditName["page"]>["type"], string> = {
+  member: "/members",
+  character: "/characters",
+  department: "/departments",
+  document: "/documents",
+  announcement: "/announcements",
+  form: "/applications",
+  application: "/applications",
+  list: "/settings/lists",
+  license: "/settings/licenses"
+};
+
+function pathTo({ page }: AuditName): string | undefined {
+  if (!page) return undefined;
+  const { type, id, formId } = page;
+  return type === "application" ? `${PATHS.application}/${formId}/responses/${id}` : `${PATHS[type]}/${id}`;
 }
 
-export type SentencePart = { text: string; name: boolean };
-type Names = Record<string, string>;
-type Values = Record<string, unknown>;
+/** Something by its id, with a link when it still has a page. */
+export function named(id: unknown, names: Names): SentencePart | null {
+  const found = typeof id === "string" ? names[id] : undefined;
+  return found ? { text: found.name, name: true, to: pathTo(found) } : null;
+}
 
 /** What happened, in parts so the names can stand out. */
 export function describeEntry(entry: AuditLogEntry, names: Names): SentencePart[] {
@@ -204,59 +251,89 @@ export function describeEntry(entry: AuditLogEntry, names: Names): SentencePart[
     .filter(Boolean)
     .map((part) => {
       const key = /^\{(\w+)\}$/.exec(part)?.[1];
-      return key ? fill(key, entry, names) : { text: part, name: false };
+      return key ? fill(key, entry, names) : { text: part };
     });
 }
 
-function sentenceFor({ action, metadata }: AuditLogEntry): string {
+function sentenceFor(entry: AuditLogEntry): string {
+  const { action, metadata } = entry;
   if (action === "radio.member_muted" && metadata.muted === false) return "unmuted {person} on the radio";
   if (action === "department.updated" && metadata.change === "member_callsign_set" && !metadata.callsign) {
-    return "took the callsign of {person} in {name}";
+    return "took {person}'s callsign in {name}";
   }
   return (
-    CHANGES[`${action}/${metadata.change}`] ?? SENTENCES[action as LoggedAction] ?? action.replace(/[._]/g, " ")
+    CHANGES[`${action}/${changeOf(entry)}`] ?? SENTENCES[action as LoggedAction] ?? action.replace(/[._]/g, " ")
   );
+}
+
+/** Which of the things an action covers this was. */
+function changeOf({ action, metadata }: AuditLogEntry): unknown {
+  if (action === "cad.settings_changed") {
+    const parts = Object.keys(metadata);
+    return parts.length === 1 ? parts[0] : undefined;
+  }
+  if (metadata.restoredFromVersion) return "restored";
+  const status = asValues(metadata.next)?.status;
+  if (status && status !== asValues(metadata.previous)?.status) return status;
+  return metadata.change;
 }
 
 function fill(key: string, entry: AuditLogEntry, names: Names): SentencePart {
   const { metadata, objectId, objectType } = entry;
   const next = asValues(metadata.next);
-  const named = (id: unknown, fallback: string): SentencePart =>
-    typeof id === "string" && names[id]
-      ? { text: names[id], name: true }
-      : { text: fallback, name: false };
 
   switch (key) {
     case "name":
       return thingName(entry, names);
     case "person":
-      return named(metadata.membershipId, "a member");
+      return named(metadata.membershipId, names) ?? { text: "a member" };
     case "unit":
-      return named(metadata.unitId, "a unit");
+      return named(metadata.unitId, names) ?? { text: "a unit" };
     case "vehicle":
-      return named(metadata.vehicleId, "a vehicle");
+      return named(metadata.vehicleId, names) ?? { text: "a vehicle" };
     case "license":
-      return named(metadata.licenseTypeId, "license");
+      return named(metadata.licenseTypeId, names) ?? { text: "they applied for" };
+    case "form":
+      return (
+        named(metadata.formId ?? (objectId ? names[objectId]?.page?.formId : null), names) ?? {
+          text: "the community"
+        }
+      );
     case "schema": {
-      const id = metadata.datasetId ?? metadata.licenseTypeId;
-      return named(id, `${String(metadata.recordType ?? "record").replace(/_/g, " ")}s`);
+      const { recordType } = metadata;
+      if (typeof recordType === "string") {
+        return { text: `the ${recordType} form`, name: true, to: `/settings/record-forms/${recordType}` };
+      }
+      return named(metadata.datasetId ?? metadata.licenseTypeId, names) ?? { text: "a list" };
+    }
+    case "features": {
+      const switched = Object.entries(asValues(metadata.modules) ?? {});
+      const [on, off] = [true, false].map((state) =>
+        switched.filter(([, value]) => value === state).map(([module]) => featureName(module))
+      );
+      const say = (state: string, features: string[]) =>
+        features.length > 0 ? `${state} ${new Intl.ListFormat("en-US").format(features)}` : "";
+      return { text: [say("on", on), say("off", off)].filter(Boolean).join(" and turned "), name: true };
     }
     case "record":
-      return { text: nounOf(String(metadata.recordType ?? objectType)), name: false };
+      return { text: nounOf(String(metadata.recordType ?? objectType)) };
     case "status":
       return { text: humanize(metadata.to ?? next?.status ?? "another status").toLowerCase(), name: true };
     case "callsign":
     case "command":
-      return { text: String(metadata[key] ?? objectId ?? ""), name: true };
+      return { text: String(metadata[key] ?? ""), name: true };
     default:
-      return { text: "", name: false };
+      return { text: "" };
   }
 }
 
+const featureName = (module: string) =>
+  cadModuleCatalog.find(({ key }) => key === module)?.label ?? humanize(module);
+
 /** What the thing is called now, or was called when this happened. */
 function thingName({ objectId, objectType, metadata }: AuditLogEntry, names: Names): SentencePart {
-  const container = objectType === "dataset_entry" ? metadata.datasetId : objectId;
-  if (typeof container === "string" && names[container]) return { text: names[container], name: true };
+  const known = named(objectType === "dataset_entry" ? metadata.datasetId : objectId, names);
+  if (known) return known;
 
   const nested = Object.entries(metadata)
     .filter(([key]) => key !== "previous" && key !== "settings")
@@ -265,18 +342,25 @@ function thingName({ objectId, objectType, metadata }: AuditLogEntry, names: Nam
     const name = values?.name ?? values?.title ?? values?.displayName ?? values?.label ?? values?.plate ?? values?.guildName;
     if (typeof name === "string" && name) return { text: name, name: true };
   }
-  return { text: nounOf(objectType), name: false };
+  return { text: nounOf(objectType) };
 }
 
 /** Whose name the sentence starts with: people join by themselves, whoever let them in. */
-export function whoDidIt(entry: AuditLogEntry, names: Names): { name: string; imageUrl: string | null } {
-  if (entry.action === "member.joined") {
-    const { text, name } = thingName(entry, names);
-    if (name && text !== entry.actor?.displayName) return { name: text, imageUrl: null };
+export function whoDidIt(
+  { action, actor, objectId }: AuditLogEntry,
+  names: Names
+): SentencePart & { imageUrl: string | null } {
+  if (action === "member.joined") {
+    const member = named(objectId, names);
+    if (member) return { ...member, imageUrl: objectId === actor?.membershipId ? actor.imageUrl : null };
   }
-  return entry.actor
-    ? { name: entry.actor.displayName, imageUrl: entry.actor.imageUrl }
-    : { name: "Open8", imageUrl: null };
+  if (!actor) return { text: "Open8", imageUrl: null };
+  return {
+    text: actor.displayName,
+    name: true,
+    to: actor.membershipId ? `/members/${actor.membershipId}` : undefined,
+    imageUrl: actor.imageUrl
+  };
 }
 
 const FILTER_NOUNS: Record<string, string> = {
@@ -285,24 +369,25 @@ const FILTER_NOUNS: Record<string, string> = {
   unit: "a unit",
   call: "a call",
   incident: "an incident report",
-  dataset: "a dataset",
+  dataset: "a list",
   discord: "a Discord server",
   integration: "the game server",
   media: "an image",
   license: "a character",
   record: "a character",
-  application: "a member"
+  application: "someone"
 };
 
 function actionLabel(action: LoggedAction): string {
   const area = action.split(".")[0];
   return SENTENCES[action]
     .replace(/ to \{status\}/, " to another status")
-    .replace(/\bthe (rank|field|character|vehicle|dataset|license type|form|document|template|BOLO|channel|announcement) \{name\}/, (_, noun: string) =>
+    .replace(/\bthe (rank|field|character|vehicle|list|license|form|document|template|BOLO|channel|announcement) \{name\}/, (_, noun: string) =>
       `${noun === "announcement" ? "an" : "a"} ${noun}`
     )
     .replace(/ (to|on|from|of) \{schema\}/, "")
-    .replace(": {license}", "")
+    .replace("the license {license}", "a license")
+    .replace("{form}", "a form")
     .replace("{record}", "a record")
     .replace("{command}", "a command")
     .replace("{person}", "a member")
@@ -315,19 +400,33 @@ function actionLabel(action: LoggedAction): string {
 export const actionOptions = (Object.keys(SENTENCES) as LoggedAction[])
   .map((action) => ({ value: action, label: capitalize(actionLabel(action)) }));
 
+/** The actions someone may mean by a search, like "banned". */
+export function actionsMatching(search: string): AuditActionType[] {
+  const needle = search.trim().toLowerCase();
+  if (needle.length < 3) return [];
+  return actionOptions.filter(({ label }) => label.toLowerCase().includes(needle)).map(({ value }) => value);
+}
+
 export interface FieldChange {
   label: string;
-  before: string;
+  /** Missing when only the new value was kept. */
+  before?: string | null;
   after: string;
 }
 
 /** Fields that say nothing to a person. */
-const INTERNAL = /^(id|.*Id|.*Ids|slug|key|createdAt|updatedAt|position|cdnKey)$/;
+const INTERNAL = /^(id|.*Id|.*Ids|slug|key|createdAt|updatedAt|publishedAt|position|cdnKey|currentVersion)$/;
+
+/** Long texts are cut: this shows what kind of change it was, and the page has the rest. */
+const MAX_LENGTH = 300;
 
 /** What an edit changed, where the values can be read. */
-export function changesIn({ metadata }: AuditLogEntry): FieldChange[] {
+export function changesIn({ action, metadata }: AuditLogEntry): FieldChange[] {
+  if (action === "cad.settings_changed") return cadChanges(metadata);
   if ("previousNotes" in metadata || "nextNotes" in metadata) {
-    return [{ label: "Notes", before: readable(metadata.previousNotes) ?? "", after: readable(metadata.nextNotes) ?? "" }];
+    return [
+      { label: "Notes", before: readable("notes", metadata.previousNotes), after: readable("notes", metadata.nextNotes) ?? "" }
+    ];
   }
   const previous = asValues(metadata.previous);
   const next = asValues(metadata.next);
@@ -342,25 +441,51 @@ export function changesIn({ metadata }: AuditLogEntry): FieldChange[] {
         compare(asValues(before[key]) ?? {}, asValues(after[key]) ?? {});
         continue;
       }
-      const values = [readable(before[key]), readable(after[key])];
-      changes.push({
-        label: humanize(key),
-        before: values[0] ?? "Can't be shown here",
-        after: values[1] ?? "Can't be shown here"
-      });
+      const [was, is] = [readable(key, before[key]), readable(key, after[key])];
+      if (was !== null && is !== null && was !== is) changes.push({ label: labelOf(key), before: was, after: is });
     }
   };
   compare(previous, next);
   return changes;
 }
 
-function readable(value: unknown): string | null {
+const CAD_PARTS: Record<string, string> = {
+  unitStatuses: "Unit statuses",
+  callPriorities: "Call priorities",
+  incidentTypes: "Incident types"
+};
+
+function cadChanges(metadata: Values): FieldChange[] {
+  const { modules, fireEms, history, map } = metadata;
+  const changes: FieldChange[] = Object.entries(asValues(modules) ?? {}).map(([module, on]) => ({
+    label: featureName(module),
+    after: on ? "On" : "Off"
+  }));
+  const notes = asValues(fireEms)?.patientCareNotes;
+  if (notes !== undefined) changes.push({ label: "Patient care notes", after: notes ? "On" : "Off" });
+  for (const [key, label] of Object.entries(CAD_PARTS)) {
+    const options = metadata[key];
+    if (Array.isArray(options)) changes.push({ label, after: options.map((option) => option.label).join(", ") });
+  }
+  if (map) changes.push({ label: "Live map", after: asValues(map)?.source === "custom" ? "Own picture" : "ER:LC map" });
+  const days = asValues(history)?.retentionDays;
+  if (days !== undefined) changes.push({ label: "Days to show", after: days === null ? "Everything" : String(days) });
+  return changes;
+}
+
+const labelOf = (key: string) => humanize(key.replace(/Url$/, ""));
+
+/** A stored value as a person would say it, or null when there's no good way to. */
+function readable(key: string, value: unknown): string | null {
   if (value === null || value === undefined || value === "") return "Empty";
+  if (/Url$/.test(key)) return "A picture";
+  if (key === "accessMode") return communityAccessModeLabels[value as CommunityAccessMode] ?? String(value);
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value === "number") return String(value);
   if (typeof value === "string") {
     if (/^\d{4}-\d{2}-\d{2}(T|$)/.test(value)) return formatDate(value);
-    return /^[a-z]+(_[a-z]+)+$/.test(value) ? humanize(value) : value;
+    if (/^(status|visibility|kind|type)$/.test(key) || /^[a-z]+(_[a-z]+)+$/.test(value)) return humanize(value);
+    return value.length > MAX_LENGTH ? `${value.slice(0, MAX_LENGTH).trimEnd()}…` : value;
   }
   if (Array.isArray(value)) {
     if (value.length === 0) return "None";
@@ -379,8 +504,6 @@ function humanize(value: unknown): string {
       .replace(/_/g, " ")
       .replace(/([a-z])([A-Z])/g, "$1 $2")
       .toLowerCase()
-      .replace(/\burl\b/, "")
-      .trim()
   );
 }
 

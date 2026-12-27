@@ -11,7 +11,7 @@ import {
 
 import { getCommunityAccess, type CommunityAccess } from "../lib/access";
 import { communityActivity } from "../lib/audit";
-import { auditNames } from "../lib/audit-names";
+import { auditNames, isAbout, matchesSearch } from "../lib/audit-names";
 import { requireRequestContext } from "../lib/context";
 import { forbidden, validationError } from "../lib/errors";
 import { optionalQueryString, requireUuid } from "../lib/parse";
@@ -20,7 +20,10 @@ interface AuditListQuery {
   actorId?: string;
   area?: string;
   action?: string;
-  objectType?: string;
+  /** Matches people and things by name. */
+  q?: string;
+  /** Actions that `q` describes in the client's words, separated by commas. */
+  qActions?: string;
   objectId?: string;
   from?: string;
   to?: string;
@@ -48,7 +51,9 @@ export async function registerAuditRoutes(app: FastifyInstance) {
     const actorId = optionalQueryString(request.query.actorId, "actorId", 36);
     const area = parseAreaQuery(request.query.area);
     const action = parseActionQuery(request.query.action);
-    const objectType = optionalQueryString(request.query.objectType, "objectType", 120);
+    const search = optionalQueryString(request.query.q, "q", 100);
+    const searchActions =
+      optionalQueryString(request.query.qActions, "qActions", 4000)?.split(",").map(parseAction) ?? [];
     const objectId = optionalQueryString(request.query.objectId, "objectId", 120);
     const from = parseDateQuery(request.query.from, "from");
     const to = parseDateQuery(request.query.to, "to");
@@ -60,8 +65,8 @@ export async function registerAuditRoutes(app: FastifyInstance) {
       actorId ? eq(schema.auditLogs.actorAccountId, requireUuid(actorId, "actorId")) : undefined,
       area ? eq(schema.auditLogs.area, area) : undefined,
       action ? eq(schema.auditLogs.action, action) : undefined,
-      objectType ? eq(schema.auditLogs.objectType, objectType) : undefined,
-      objectId ? eq(schema.auditLogs.objectId, objectId) : undefined,
+      search ? await matchesSearch(search, searchActions) : undefined,
+      objectId ? isAbout(objectId) : undefined,
       from ? gte(schema.auditLogs.createdAt, from) : undefined,
       // `to` is an inclusive day boundary: match everything before the next day.
       to ? lt(schema.auditLogs.createdAt, endExclusive(to)) : undefined
@@ -72,12 +77,17 @@ export async function registerAuditRoutes(app: FastifyInstance) {
         .select({
           log: schema.auditLogs,
           account: schema.platformAccounts,
+          membershipId: schema.communityMemberships.id,
           imageUrl: schema.user.image
         })
         .from(schema.auditLogs)
         .leftJoin(
           schema.platformAccounts,
           eq(schema.auditLogs.actorAccountId, schema.platformAccounts.id)
+        )
+        .leftJoin(
+          schema.communityMemberships,
+          eq(schema.communityMemberships.accountId, schema.platformAccounts.id)
         )
         .leftJoin(schema.user, eq(schema.platformAccounts.userId, schema.user.id))
         .where(where)
@@ -90,48 +100,41 @@ export async function registerAuditRoutes(app: FastifyInstance) {
     return {
       entries: rows.map((row) => ({
         ...row.log,
-        actor: row.account ? serializeActor(row.account, row.imageUrl) : null
+        actor: row.account
+          ? { ...serializeActor(row.account, row.imageUrl), membershipId: row.membershipId }
+          : null
       })),
-      names: await auditNames(rows.map((row) => row.log)),
+      names: await auditNames(
+        rows.map((row) => row.log),
+        objectId
+      ),
       total: totals[0]?.value ?? 0,
       limit,
       offset
     };
   });
 
-  // Data-driven filter options: the actors and object types that actually appear
-  // in this community's audit log. Area and action filters come from the static
-  // catalog (@open8/types) on the client, so they aren't returned here.
+  // Everyone who did something in the log. Areas and actions are a fixed list the client has.
   app.get("/v1/audit-logs/filters", async (request: FastifyRequest) => {
     const context = await requireRequestContext(request);
     const access = await getCommunityAccess(context);
     requireAuditRead(access);
 
-    const [actorRows, objectTypeRows] = await Promise.all([
-      db
-        .selectDistinct({
-          account: schema.platformAccounts,
-          imageUrl: schema.user.image
-        })
-        .from(schema.auditLogs)
-        .innerJoin(
-          schema.platformAccounts,
-          eq(schema.auditLogs.actorAccountId, schema.platformAccounts.id)
-        )
-        .leftJoin(schema.user, eq(schema.platformAccounts.userId, schema.user.id))
-        .where(communityActivity)
-        .orderBy(asc(schema.platformAccounts.displayName)),
-      db
-        .selectDistinct({ objectType: schema.auditLogs.objectType })
-        .from(schema.auditLogs)
-        .where(communityActivity)
-        .orderBy(asc(schema.auditLogs.objectType))
-    ]);
+    const actors = await db
+      .selectDistinct({
+        account: schema.platformAccounts,
+        imageUrl: schema.user.image
+      })
+      .from(schema.auditLogs)
+      .innerJoin(
+        schema.platformAccounts,
+        eq(schema.auditLogs.actorAccountId, schema.platformAccounts.id)
+      )
+      .leftJoin(schema.user, eq(schema.platformAccounts.userId, schema.user.id))
+      .where(communityActivity)
+      .orderBy(asc(schema.platformAccounts.displayName));
 
-    return {
-      actors: actorRows.map((row) => serializeActor(row.account, row.imageUrl)),
-      objectTypes: objectTypeRows.map((row) => row.objectType)
-    };
+    return { actors: actors.map((row) => serializeActor(row.account, row.imageUrl)) };
   });
 }
 
@@ -171,9 +174,12 @@ function parseAreaQuery(value: unknown): AuditArea | undefined {
 
 function parseActionQuery(value: unknown): AuditActionType | undefined {
   const raw = optionalQueryString(value, "action", 80);
-  if (raw === undefined) return undefined;
+  return raw === undefined ? undefined : parseAction(raw);
+}
+
+function parseAction(raw: string): AuditActionType {
   if (!(auditActionTypes as readonly string[]).includes(raw)) {
-    throw validationError("action must be a known audit action type");
+    throw validationError(`"${raw}" isn't a known action`);
   }
   return raw as AuditActionType;
 }

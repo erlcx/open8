@@ -1097,6 +1097,7 @@ export interface AnnouncementRow {
 }
 
 export interface AnnouncementListItem extends AnnouncementRow {
+  body: string;
   createdBy: ApplicantRef | null;
   updatedBy: ApplicantRef | null;
 }
@@ -1139,7 +1140,29 @@ export interface AuditLogEntry {
   reason: string | null;
   metadata: Record<string, unknown>;
   createdAt: string;
-  actor: ApplicantRef | null;
+  /** Without a membership when they never joined. */
+  actor: (ApplicantRef & { membershipId: string | null }) | null;
+}
+
+/** What something in the audit log is called, and the page that shows it. */
+export interface AuditName {
+  name: string;
+  /** Missing when it has no page, or was deleted. */
+  page?: {
+    type:
+      | "member"
+      | "character"
+      | "department"
+      | "document"
+      | "announcement"
+      | "form"
+      | "application"
+      | "list"
+      | "license";
+    id: string;
+    /** An application's page is under its form's. */
+    formId?: string;
+  };
 }
 
 /** Filters for the audit log; all optional and combined with AND. */
@@ -1147,8 +1170,11 @@ export interface AuditLogQuery {
   actorId?: string;
   area?: AuditArea;
   action?: AuditActionType;
-  objectType?: string;
-  /** Restrict to events affecting a single object (used for deep-links). */
+  /** Matches people and things by name. */
+  q?: string;
+  /** Actions whose wording matches `q`. */
+  qActions?: AuditActionType[];
+  /** Only what's about this, or mentions it (used for deep-links). */
   objectId?: string;
   /** Inclusive date boundaries (YYYY-MM-DD). */
   from?: string;
@@ -1161,16 +1187,15 @@ export interface AuditLogQuery {
 export interface AuditLogPage {
   entries: AuditLogEntry[];
   /** What the things in these entries are called today, by id. */
-  names: Record<string, string>;
+  names: Record<string, AuditName>;
   total: number;
   limit: number;
   offset: number;
 }
 
-/** Data-driven filter options present in a community's audit log. */
+/** Everyone who did something in the log. */
 export interface AuditLogFilterOptions {
   actors: ApplicantRef[];
-  objectTypes: string[];
 }
 
 // --- Discord integration ---------------------------------------------------
@@ -2138,7 +2163,8 @@ export const api = {
     if (params.actorId) query.set("actorId", params.actorId);
     if (params.area) query.set("area", params.area);
     if (params.action) query.set("action", params.action);
-    if (params.objectType) query.set("objectType", params.objectType);
+    if (params.q) query.set("q", params.q);
+    if (params.qActions?.length) query.set("qActions", params.qActions.join(","));
     if (params.objectId) query.set("objectId", params.objectId);
     if (params.from) query.set("from", params.from);
     if (params.to) query.set("to", params.to);

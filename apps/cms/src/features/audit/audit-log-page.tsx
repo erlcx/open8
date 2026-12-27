@@ -1,20 +1,18 @@
-import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { SlidersHorizontal } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { ChevronDown, Plus, X } from "lucide-react";
 import {
   Button,
   Card,
   Combobox,
-  DescriptionItem,
-  DescriptionList,
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerHeader,
-  DrawerTitle,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   EmptyState,
   ErrorState,
   Forbidden,
+  IconButton,
   Input,
   LoadingState,
   PageHeader,
@@ -33,39 +31,51 @@ import { usePageParam } from "../../lib/use-search-param";
 import { useCommunityContext } from "../communities/community-layout";
 import {
   actionOptions,
+  actionsMatching,
   auditAreaLabel,
   changesIn,
   describeEntry,
-  objectTypeLabel,
-  whoDidIt
+  named,
+  whoDidIt,
+  type FieldChange,
+  type Names,
+  type SentencePart
 } from "./audit-meta";
 
 const PAGE_SIZE = 50;
 
-/** Every filter is in the address, so a filtered log is a link you can send. */
-const FILTER_KEYS = ["actorId", "area", "action", "objectType", "objectId", "from", "to"] as const;
-type FilterKey = (typeof FILTER_KEYS)[number];
+/** The filters to add, and what each one keeps in the address, so a filtered log can be sent as a link. */
+const FILTERS = {
+  person: { label: "Person", params: ["actorId"] },
+  action: { label: "What happened", params: ["action"] },
+  area: { label: "Part of the site", params: ["area"] },
+  dates: { label: "Dates", params: ["from", "to"] }
+} as const;
+type Filter = keyof typeof FILTERS;
+type Param = (typeof FILTERS)[Filter]["params"][number] | "objectId" | "q";
 
 export function AuditLogPage() {
   const { viewer } = useCommunityContext();
   const [searchParams, setSearchParams] = useSearchParams();
   const [page, setPage] = usePageParam();
-  const [selected, setSelected] = useState<AuditLogEntry | null>(null);
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  /** Chosen from the menu, but without a value yet. */
+  const [adding, setAdding] = useState<Filter | null>(null);
 
-  const filter = (key: FilterKey) => searchParams.get(key) || undefined;
-  const activeCount = FILTER_KEYS.filter(filter).length;
+  const param = (key: Param) => searchParams.get(key) || undefined;
+  const search = param("q");
+  const aboutId = param("objectId");
   const offset = (page - 1) * PAGE_SIZE;
 
   const logs = useAuditLogs(
     {
-      actorId: filter("actorId"),
-      area: filter("area") as AuditArea | undefined,
-      action: filter("action") as AuditActionType | undefined,
-      objectType: filter("objectType"),
-      objectId: filter("objectId"),
-      from: filter("from"),
-      to: filter("to"),
+      actorId: param("actorId"),
+      area: param("area") as AuditArea | undefined,
+      action: param("action") as AuditActionType | undefined,
+      q: search,
+      qActions: search ? actionsMatching(search) : undefined,
+      objectId: aboutId,
+      from: startOfDay(param("from")),
+      to: startOfDay(param("to")),
       limit: PAGE_SIZE,
       offset
     },
@@ -73,189 +83,235 @@ export function AuditLogPage() {
   );
   const options = useAuditLogFilterOptions({ enabled: viewer.canReadAudit });
 
-  function setFilters(changes: Partial<Record<FilterKey, string>>) {
-    setSearchParams((previous: URLSearchParams) => {
-      const next = new URLSearchParams(previous);
-      for (const [key, value] of Object.entries(changes)) {
-        if (value) next.set(key, value);
-        else next.delete(key);
-      }
-      next.delete("page");
-      return next;
-    });
+  function setParams(changes: Partial<Record<Param, string>>) {
+    setSearchParams(
+      (previous: URLSearchParams) => {
+        const next = new URLSearchParams(previous);
+        for (const [key, value] of Object.entries(changes)) {
+          if (value) next.set(key, value);
+          else next.delete(key);
+        }
+        next.delete("page");
+        return next;
+      },
+      { replace: true }
+    );
   }
-  const onlyFilter = (changes: Partial<Record<FilterKey, string>>) =>
-    setFilters({ ...Object.fromEntries(FILTER_KEYS.map((key) => [key, ""])), ...changes });
 
   if (!viewer.canReadAudit) {
     return (
       <Stack gap="lg">
-        <PageHeader title="Audit log" />
-        <Forbidden description="You don't have permission to view the audit log." />
+        <PageHeader title="Activity log" />
+        <Forbidden description="Your ranks don't let you see the activity log." />
       </Stack>
     );
   }
 
+  const filters = Object.keys(FILTERS) as Filter[];
+  const shown = filters.filter((filter) => filter === adding || FILTERS[filter].params.some(param));
+  const hidden = filters.filter((filter) => !shown.includes(filter));
+  const removeFilter = (filter: Filter) => {
+    if (filter === adding) setAdding(null);
+    setParams(Object.fromEntries(FILTERS[filter].params.map((key) => [key, ""])));
+  };
+  const narrowed = Boolean(search || aboutId || shown.length > 0);
+
   const names = logs.data?.names ?? {};
   const total = logs.data?.total ?? 0;
-  const about = filter("objectId") ? logs.data?.entries[0] : undefined;
+
+  const controls: Record<Filter, ReactNode> = {
+    person: (
+      <Combobox
+        options={(options.data?.actors ?? []).map((actor) => ({
+          value: actor.id,
+          label: actor.displayName,
+          icon: <PersonAvatar src={actor.imageUrl} name={actor.displayName} size="sm" />
+        }))}
+        value={param("actorId")}
+        onChange={(actorId) => setParams({ actorId })}
+        placeholder="Choose a person"
+        searchPlaceholder="Search people"
+        emptyText="Nobody by that name"
+        defaultOpen={adding === "person"}
+        aria-label="Person"
+      />
+    ),
+    action: (
+      <Combobox
+        options={actionOptions}
+        value={param("action")}
+        onChange={(action) => setParams({ action })}
+        placeholder="Choose what happened"
+        searchPlaceholder="Banned"
+        emptyText="Nothing like that"
+        defaultOpen={adding === "action"}
+        aria-label="What happened"
+      />
+    ),
+    area: (
+      <Combobox
+        options={Object.entries(auditAreaLabel).map(([value, label]) => ({ value, label }))}
+        value={param("area")}
+        onChange={(area) => setParams({ area })}
+        placeholder="Choose a part"
+        searchPlaceholder="Departments"
+        emptyText="Nothing like that"
+        defaultOpen={adding === "area"}
+        aria-label="Part of the site"
+      />
+    ),
+    dates: (
+      <>
+        <Input
+          type="date"
+          className="min-w-0 px-2"
+          value={param("from") ?? ""}
+          max={param("to")}
+          onChange={(event) => setParams({ from: event.target.value })}
+          aria-label="From"
+        />
+        <span className="text-sm text-muted-foreground">to</span>
+        <Input
+          type="date"
+          className="min-w-0 px-2"
+          value={param("to") ?? ""}
+          min={param("from")}
+          onChange={(event) => setParams({ to: event.target.value })}
+          aria-label="To"
+        />
+      </>
+    )
+  };
 
   return (
     <Stack gap="lg">
       <PageHeader
-        title="Audit log"
+        title="Activity log"
+        description={
+          aboutId && logs.data ? (
+            <>
+              Everything about <Part part={named(aboutId, names) ?? { text: "something that was deleted" }} />
+              {". "}
+              <button
+                type="button"
+                onClick={() => setParams({ objectId: "" })}
+                className="rounded-sm text-foreground underline underline-offset-2 outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                Show all activity
+              </button>
+            </>
+          ) : null
+        }
         actions={
-          <Button
-            variant="outline"
-            className="md:hidden"
-            aria-expanded={filtersOpen}
-            aria-controls="audit-filters"
-            onClick={() => setFiltersOpen(!filtersOpen)}
-          >
-            <SlidersHorizontal />
-            {activeCount ? `Filters (${activeCount})` : "Filters"}
-          </Button>
+          <>
+            <SearchBox value={search ?? ""} onSearch={(q) => setParams({ q })} />
+            {hidden.length > 0 ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline">
+                    <Plus aria-hidden />
+                    Add filter
+                  </Button>
+                </DropdownMenuTrigger>
+                {/* The new control takes the focus, not the button. */}
+                <DropdownMenuContent align="end" onCloseAutoFocus={(event) => event.preventDefault()}>
+                  {hidden.map((filter) => (
+                    <DropdownMenuItem key={filter} onSelect={() => setAdding(filter)}>
+                      {FILTERS[filter].label}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
+          </>
         }
       />
 
-      <div
-        id="audit-filters"
-        className={cn("grid-cols-2 gap-3 md:grid md:grid-cols-3 xl:grid-cols-[1fr_1fr_1.8fr_1fr_20rem]", filtersOpen ? "grid" : "hidden")}
-      >
-        <Combobox
-          options={[
-            { value: "", label: "Anyone" },
-            ...(options.data?.actors ?? []).map((actor) => ({
-              value: actor.id,
-              label: actor.displayName,
-              icon: <PersonAvatar src={actor.imageUrl} name={actor.displayName} size="sm" />
-            }))
-          ]}
-          value={filter("actorId") ?? ""}
-          onChange={(actorId) => setFilters({ actorId })}
-          placeholder="Anyone"
-          searchPlaceholder="Search people"
-          emptyText="Nobody by that name"
-          aria-label="Filter by person"
-        />
-        <Combobox
-          options={[
-            { value: "", label: "All areas" },
-            ...Object.entries(auditAreaLabel).map(([value, label]) => ({ value, label }))
-          ]}
-          value={filter("area") ?? ""}
-          onChange={(area) => setFilters({ area })}
-          placeholder="All areas"
-          searchPlaceholder="Search areas"
-          aria-label="Filter by area"
-        />
-        <Combobox
-          options={[{ value: "", label: "All actions" }, ...actionOptions]}
-          value={filter("action") ?? ""}
-          onChange={(action) => setFilters({ action })}
-          placeholder="All actions"
-          searchPlaceholder="Search actions"
-          aria-label="Filter by action"
-        />
-        <Combobox
-          options={[
-            { value: "", label: "Everything" },
-            ...(options.data?.objectTypes ?? []).map((value) => ({ value, label: objectTypeLabel(value) }))
-          ]}
-          value={filter("objectType") ?? ""}
-          onChange={(objectType) => setFilters({ objectType })}
-          placeholder="Everything"
-          searchPlaceholder="Search"
-          aria-label="Filter by what it happened to"
-        />
-        <div className="col-span-2 flex items-center gap-2 xl:col-span-1">
-          <Input
-            type="date"
-            className="min-w-0 px-2"
-            value={filter("from") ?? ""}
-            max={filter("to")}
-            onChange={(event) => setFilters({ from: event.target.value })}
-            aria-label="From"
-          />
-          <span className="text-sm text-muted-foreground">to</span>
-          <Input
-            type="date"
-            className="min-w-0 px-2"
-            value={filter("to") ?? ""}
-            min={filter("from")}
-            onChange={(event) => setFilters({ to: event.target.value })}
-            aria-label="To"
-          />
-        </div>
-      </div>
-
-      {activeCount ? (
-        <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-          {about ? (
-            <span>
-              Everything about <Subject entry={about} names={names} />
-            </span>
-          ) : null}
-          <Button variant="outline" size="sm" onClick={() => onlyFilter({})}>
-            Clear filters
-          </Button>
+      {shown.length > 0 ? (
+        <div className="flex flex-wrap gap-3">
+          {shown.map((filter) => (
+            <div
+              key={filter}
+              className={cn("flex w-full items-center gap-1.5", filter === "dates" ? "sm:w-96" : "sm:w-72")}
+            >
+              {controls[filter]}
+              <IconButton
+                size="sm"
+                label={`Remove filter: ${FILTERS[filter].label.toLowerCase()}`}
+                onClick={() => removeFilter(filter)}
+              >
+                <X aria-hidden />
+              </IconButton>
+            </div>
+          ))}
         </div>
       ) : null}
 
       {logs.isPending ? (
-        <LoadingState label="Loading audit log…" />
+        <LoadingState label="Loading activity…" />
       ) : logs.isError ? (
         <ErrorState description={errorMessage(logs.error)} onRetry={() => logs.refetch()} />
       ) : total === 0 ? (
         <EmptyState
-          title={activeCount ? "Nothing matches these filters" : "Nothing has happened yet"}
-          description={activeCount ? undefined : "Changes that members and staff make show up here."}
+          title={narrowed ? "Nothing found" : "Nothing has happened yet"}
+          description={narrowed ? undefined : "Changes that members and staff make show up here."}
         />
       ) : (
         <>
           {groupByDay(logs.data.entries).map(({ day, entries }) => (
             <section key={day} aria-label={day}>
-              <h2 className="mb-2 text-sm font-semibold">{day}</h2>
+              <h2 className="mb-2 font-sans text-sm font-semibold">{day}</h2>
               <Card>
                 <ul className="divide-y divide-border">
                   {entries.map((entry) => (
-                    <li key={entry.id}>
-                      <Line entry={entry} names={names} onOpen={() => setSelected(entry)} />
-                    </li>
+                    <Line key={entry.id} entry={entry} names={names} />
                   ))}
                 </ul>
               </Card>
             </section>
           ))}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-muted-foreground">
-              {offset + 1} to {Math.min(offset + PAGE_SIZE, total)} of {total}
-            </p>
-            <Pagination
-              page={page}
-              pageCount={Math.max(1, Math.ceil(total / PAGE_SIZE))}
-              onPageChange={setPage}
-            />
-          </div>
+          {total > PAGE_SIZE ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-muted-foreground">
+                {offset + 1} to {Math.min(offset + PAGE_SIZE, total)} of {total}
+              </p>
+              <Pagination page={page} pageCount={Math.ceil(total / PAGE_SIZE)} onPageChange={setPage} />
+            </div>
+          ) : null}
         </>
       )}
-
-      <Drawer open={selected !== null} onOpenChange={(open) => !open && setSelected(null)}>
-        <DrawerContent className="w-full sm:max-w-lg">
-          {selected ? (
-            <Details
-              entry={selected}
-              names={names}
-              onShowAll={(objectId) => {
-                onlyFilter({ objectId });
-                setSelected(null);
-              }}
-            />
-          ) : null}
-        </DrawerContent>
-      </Drawer>
     </Stack>
   );
+}
+
+function SearchBox({ value, onSearch }: { value: string; onSearch: (value: string) => void }) {
+  const [text, setText] = useState(value);
+
+  // One request once they stop typing, rather than one for each letter.
+  useEffect(() => {
+    const next = text.trim();
+    if (next === value) return;
+    const id = setTimeout(() => onSearch(next), 300);
+    return () => clearTimeout(id);
+  }, [text, value, onSearch]);
+
+  return (
+    <Input
+      type="search"
+      value={text}
+      onChange={(event) => setText(event.target.value)}
+      placeholder="Diego Petrov"
+      maxLength={100}
+      className="w-52 sm:w-64"
+      aria-label="Search activity"
+    />
+  );
+}
+
+/** A day someone picked, as the moment it starts where they are. */
+function startOfDay(day: string | undefined): string | undefined {
+  const date = day ? new Date(`${day}T00:00`) : null;
+  return date && !Number.isNaN(date.getTime()) ? date.toISOString() : undefined;
 }
 
 function groupByDay(entries: AuditLogEntry[]): { day: string; entries: AuditLogEntry[] }[] {
@@ -278,117 +334,88 @@ function dayName(date: Date): string {
   return date.toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "short", day: "numeric" });
 }
 
-function Sentence({ entry, names }: { entry: AuditLogEntry; names: Record<string, string> }) {
-  return (
-    <>
-      <span className="font-semibold text-foreground">{whoDidIt(entry, names).name}</span>{" "}
-      {describeEntry(entry, names).map((part, index) => (
-        <span key={index} className={part.name ? "font-medium text-foreground" : undefined}>
-          {part.text}
-        </span>
-      ))}
-    </>
-  );
+function Part({ part: { text, name, to } }: { part: SentencePart }) {
+  if (to) {
+    return (
+      <Link
+        to={to}
+        className="rounded-sm font-medium text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {text}
+      </Link>
+    );
+  }
+  return <span className={name ? "font-medium text-foreground" : undefined}>{text}</span>;
 }
 
-/** Just the thing an entry is about. */
-function Subject({ entry, names }: { entry: AuditLogEntry; names: Record<string, string> }) {
-  const id = entry.objectId;
-  return (
-    <span className="font-medium text-foreground">
-      {(id && names[id]) || `this ${objectTypeLabel(entry.objectType).toLowerCase()}`}
-    </span>
-  );
-}
-
-function Line({
-  entry,
-  names,
-  onOpen
-}: {
-  entry: AuditLogEntry;
-  names: Record<string, string>;
-  onOpen: () => void;
-}) {
+function Line({ entry, names }: { entry: AuditLogEntry; names: Names }) {
+  const [open, setOpen] = useState(false);
   const who = whoDidIt(entry, names);
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="flex w-full items-center gap-3 px-5 py-2.5 text-left text-sm text-muted-foreground outline-none transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-    >
-      <PersonAvatar src={who.imageUrl} name={who.name} size="sm" />
-      <span className="min-w-0 flex-1 break-words">
-        <Sentence entry={entry} names={names} />
-      </span>
-      <time dateTime={entry.createdAt} className="shrink-0 tabular-nums">
-        {new Date(entry.createdAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
-      </time>
-    </button>
-  );
-}
-
-function Details({
-  entry,
-  names,
-  onShowAll
-}: {
-  entry: AuditLogEntry;
-  names: Record<string, string>;
-  onShowAll: (objectId: string) => void;
-}) {
   const changes = changesIn(entry);
-  const { objectId } = entry;
+  const hasDetails = changes.length > 0 || Boolean(entry.reason);
+  const detailsId = `activity-${entry.id}`;
 
   return (
-    <Stack gap="lg">
-      <DrawerHeader>
-        <DrawerTitle className="font-sans font-normal text-muted-foreground">
-          <Sentence entry={entry} names={names} />
-        </DrawerTitle>
-        <DrawerDescription>{formatDateTime(entry.createdAt)}</DrawerDescription>
-      </DrawerHeader>
-
-      {entry.reason ? (
-        <DescriptionList>
-          <DescriptionItem term="Reason">{entry.reason}</DescriptionItem>
-        </DescriptionList>
-      ) : null}
-
-      {changes.length > 0 ? (
-        <dl className="divide-y divide-border border-y border-border text-sm">
-          {changes.map(({ label, before, after }) => (
-            <div key={label} className="py-3">
-              <dt className="font-medium">{label}</dt>
-              <dd className="mt-1 grid grid-cols-[4rem_1fr] gap-x-3 gap-y-1 text-muted-foreground">
-                <span>Before</span>
-                <span className="whitespace-pre-line break-words">{before}</span>
-                <span>After</span>
-                <span className="whitespace-pre-line break-words text-foreground">{after}</span>
-              </dd>
+    <li className="text-sm text-muted-foreground">
+      <div className="flex items-start gap-3 py-2.5 pl-5 pr-3">
+        <PersonAvatar src={who.imageUrl} name={who.text} size="sm" />
+        <p className="min-w-0 flex-1 self-center break-words">
+          {[who, { text: " " }, ...describeEntry(entry, names)].map((part, index) => (
+            <Part key={index} part={part} />
+          ))}
+        </p>
+        <time
+          dateTime={entry.createdAt}
+          title={formatDateTime(entry.createdAt)}
+          className="shrink-0 self-center tabular-nums"
+        >
+          {new Date(entry.createdAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
+        </time>
+        {hasDetails ? (
+          <IconButton
+            size="xs"
+            label={open ? "Hide details" : "Show details"}
+            aria-expanded={open}
+            aria-controls={detailsId}
+            onClick={() => setOpen(!open)}
+          >
+            <ChevronDown aria-hidden className={cn("transition-transform", open && "rotate-180")} />
+          </IconButton>
+        ) : (
+          <span aria-hidden className="size-7 shrink-0" />
+        )}
+      </div>
+      {open ? (
+        <dl id={detailsId} className="flex flex-col gap-3 pb-4 pl-5 pr-5 sm:pl-14">
+          {entry.reason ? (
+            <div>
+              <dt className="font-medium">Reason</dt>
+              <dd className="whitespace-pre-line break-words text-foreground">{entry.reason}</dd>
             </div>
+          ) : null}
+          {changes.map((change) => (
+            <Change key={change.label} change={change} />
           ))}
         </dl>
       ) : null}
+    </li>
+  );
+}
 
-      {objectId ? (
-        <div>
-          <Button variant="outline" size="sm" onClick={() => onShowAll(objectId)}>
-            <span>
-              Show everything about <Subject entry={entry} names={names} />
-            </span>
-          </Button>
-        </div>
+function Change({ change: { label, before, after } }: { change: FieldChange }) {
+  return (
+    <div>
+      <dt className="font-medium">{label}</dt>
+      {before ? (
+        <dd className="whitespace-pre-line break-words">
+          <span className="sr-only">Before: </span>
+          <del className="decoration-muted-foreground/60">{before}</del>
+        </dd>
       ) : null}
-
-      {Object.keys(entry.metadata).length > 0 ? (
-        <details className="text-sm">
-          <summary className="cursor-pointer text-muted-foreground hover:text-foreground">Raw data</summary>
-          <pre className="mt-2 max-h-96 overflow-auto rounded bg-muted/40 p-3 text-xs">
-            {JSON.stringify(entry.metadata, null, 2)}
-          </pre>
-        </details>
-      ) : null}
-    </Stack>
+      <dd className="whitespace-pre-line break-words text-foreground">
+        <span className="sr-only">After: </span>
+        {after}
+      </dd>
+    </div>
   );
 }
