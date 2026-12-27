@@ -151,6 +151,12 @@ const DEPARTMENTS: DeptBlueprint[] = [
 const DEPT_PERMS = rankPermissionKeys("department");
 const has = (key: PermissionKey) => DEPT_PERMS.includes(key);
 
+/** Hours a week a department rank asks for: the lower half of the ladder patrols, the lowest rank least. */
+function deptRankHours(level: number, total: number): number | null {
+  if (level === total - 1) return 1;
+  return level >= total / 2 ? 3 : null;
+}
+
 /** Permissions for a department rank by its depth in the ladder (0 = highest). */
 function deptRankPerms(level: number, total: number): PermissionKey[] {
   const ratio = total <= 1 ? 0 : level / (total - 1);
@@ -648,7 +654,8 @@ async function main() {
             departmentId: dept.id,
             name: blueprint.ranks[level],
             position: level,
-            permissions: deptRankPerms(level, blueprint.ranks.length)
+            permissions: deptRankPerms(level, blueprint.ranks.length),
+            weeklyMinutes: (deptRankHours(level, blueprint.ranks.length) ?? 0) * 60 || null
           })
           .returning();
         ranks.push({ id: rank.id, name: rank.name });
@@ -688,6 +695,8 @@ async function main() {
       status: MemberStatus;
       displayName: string;
       isActive: boolean;
+      joinedAt: Date;
+      places: { departmentId: string; callsign: string }[];
     }
     const members: SeededMember[] = [];
     const staffAccountIds: string[] = [owner.id];
@@ -732,7 +741,8 @@ async function main() {
         .returning();
       bump("memberships");
 
-      members.push({ membershipId: membership.id, accountId: account.id, status, displayName, isActive });
+      const places: SeededMember["places"] = [];
+      members.push({ membershipId: membership.id, accountId: account.id, status, displayName, isActive, joinedAt, places });
 
       await tx.insert(schema.memberHistory).values({
         membershipId: membership.id,
@@ -767,11 +777,13 @@ async function main() {
         for (const dept of joined) {
           // Weight toward the lower half of the ladder.
           const level = Math.min(dept.ranks.length - 1, randInt(2, dept.ranks.length - 1));
+          const callsign = callsignFor(dept);
+          places.push({ departmentId: dept.id, callsign });
           await tx.insert(schema.memberDepartmentAssignments).values({
             membershipId: membership.id,
             departmentId: dept.id,
             assignedByAccountId: owner.id,
-            callsign: callsignFor(dept),
+            callsign,
             assignedAt: joinedAt
           });
           await tx.insert(schema.memberRankAssignments).values({
@@ -1300,6 +1312,43 @@ async function main() {
       });
     }
 
+    // Time on duty over the last weeks, at most one evening session a day ------------------------
+    for (const { membershipId, joinedAt, places } of activeMembers) {
+      if (places.length === 0) continue;
+      const keenness = 0.2 + Math.random() * 0.4;
+      for (let ago = 1; ago <= 42; ago += 1) {
+        const onDutyAt = daysAgo(ago);
+        onDutyAt.setUTCHours(0, randInt(0, 120), 0, 0);
+        if (onDutyAt < joinedAt || !chance(keenness)) continue;
+        const offDutyAt = new Date(onDutyAt.getTime() + randInt(35, 130) * 60_000);
+        await tx.insert(schema.cadUnits).values({ membershipId, ...pick(places), onDutyAt, offDutyAt });
+        bump("dutySessions");
+      }
+    }
+
+    // Leave: one away now, one back again, and two waiting for an answer --------------------------
+    // Whoever joined first gets the leave that's in the past.
+    const away = sample(activeMembers, 4).sort((a, b) => a.joinedAt.getTime() - b.joinedAt.getTime());
+    const leave: Omit<typeof schema.leaveRequests.$inferInsert, "membershipId">[] = [
+      { startsOn: isoDate(daysAgo(20)), endsOn: isoDate(daysAgo(15)), reason: "Moving house.", status: "approved" },
+      { startsOn: isoDate(daysAgo(3)), endsOn: isoDate(daysFromNow(8)), reason: "With family, no PC there.", status: "approved" },
+      { startsOn: isoDate(daysFromNow(2)), endsOn: isoDate(daysFromNow(9)), reason: "Exams at school." },
+      { startsOn: isoDate(daysFromNow(5)), endsOn: isoDate(daysFromNow(6)), reason: "Away for the weekend." }
+    ];
+    for (const [index, request] of leave.entries()) {
+      const member = away[index];
+      if (!member) continue;
+      const approved = request.status === "approved";
+      await tx.insert(schema.leaveRequests).values({
+        ...request,
+        membershipId: member.membershipId,
+        decidedByAccountId: approved ? owner.id : null,
+        decidedAt: approved ? daysAgo(21) : null,
+        createdAt: approved ? daysAgo(22) : daysAgo(1)
+      });
+      bump("leave");
+    }
+
       if (dryRun) throw new DryRunRollback();
     });
   } catch (error) {
@@ -1339,6 +1388,8 @@ async function main() {
     ["documents", "documents"],
     ["announcements", "announcements"],
     ["warnings", "warnings"],
+    ["dutySessions", "duty sessions"],
+    ["leave", "leave requests"],
     ["auditLogs", "audit log entries"]
   ];
   for (const [key, label] of labels) {

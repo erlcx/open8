@@ -49,7 +49,7 @@ export function WeekHours({ week, className }: { week: DutyWeek; className?: str
           </div>
         );
       })}
-      {elsewhere ? <p className="text-muted-foreground">{formatMinutes(minutes)} with other duty</p> : null}
+      {elsewhere ? <p className="text-muted-foreground">{formatMinutes(minutes)} on duty in all</p> : null}
       {leave ? <p className="text-muted-foreground">{leave}</p> : null}
     </div>
   );
