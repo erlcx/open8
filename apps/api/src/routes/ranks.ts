@@ -19,7 +19,7 @@ import { accessChanged } from "../lib/access-changed";
 import { loadAuthority, lockMembership } from "../lib/authority";
 import { optionalUploadedImage } from "../lib/uploaded-image";
 import { requireRequestContext } from "../lib/context";
-import { blocked, conflict, forbidden, notFound, validationError } from "../lib/errors";
+import { ApiError, blocked, conflict, forbidden, notFound, validationError } from "../lib/errors";
 import { triggerCommunitySync, triggerMemberSync } from "../lib/discord-sync";
 
 /**
@@ -183,7 +183,14 @@ export async function registerRankRoutes(app: FastifyInstance) {
         )
         .orderBy(asc(schema.ranks.departmentId), asc(schema.ranks.position), asc(schema.ranks.name));
 
-      return { ranks };
+      const scope = rankScope(departmentId ?? null);
+      return {
+        ranks: await withAuthority(access, ranks),
+        /** What the caller may put on a rank of this department, or of the community. */
+        grantable: rankPermissionKeys(scope).filter((key) =>
+          hasPermission(access.subject, { key, departmentId })
+        )
+      };
     }
   );
 
@@ -503,6 +510,60 @@ export async function registerRankRoutes(app: FastifyInstance) {
     "/v1/ranks/:rankId/members/:membershipId",
     async (request: FastifyRequest<{ Params: RankMemberParams }>) => removeRank(request)
   );
+}
+
+/**
+ * Say for each rank whether the caller may hand it out and whether they may change it, by the
+ * same rules as {@link giveRank} and the edit route, so screens only offer what will work.
+ */
+async function withAuthority(
+  access: CommunityAccess,
+  ranks: (typeof schema.ranks.$inferSelect)[]
+) {
+  const ladders = [...new Set(ranks.map((rank) => rank.departmentId))];
+  const loadLadders = async (key: "cms.members.manage" | "cms.ranks.manage") =>
+    new Map(
+      await Promise.all(
+        ladders
+          .filter((ladder) => canManageInDepartment(access.subject, key, ladder))
+          .map(async (ladder) => [ladder, await loadAuthority(db, access, key, ladder)] as const)
+      )
+    );
+  const [giving, managing] = await Promise.all([
+    loadLadders("cms.members.manage"),
+    loadLadders("cms.ranks.manage")
+  ]);
+
+  return ranks.map((rank) => {
+    const { departmentId, position, systemKey, isAdmin, permissions } = rank;
+    const giver = giving.get(departmentId);
+    const manager = managing.get(departmentId);
+    const keys = effectiveRankKeys(isAdmin, rankScope(departmentId), permissions);
+    return {
+      ...rank,
+      canGive:
+        !systemKey &&
+        giver !== undefined &&
+        passes(() => {
+          assertCanGrant(access.subject, keys, departmentId);
+          giver.assertAbovePosition(position);
+        }),
+      canManage:
+        systemKey !== "owner" &&
+        manager !== undefined &&
+        (systemKey === "everyone" || passes(() => manager.assertAbovePosition(position)))
+    };
+  });
+}
+
+function passes(guard: () => void) {
+  try {
+    guard();
+    return true;
+  } catch (error) {
+    if (error instanceof ApiError) return false;
+    throw error;
+  }
 }
 
 async function assignRank(request: FastifyRequest<{ Params: RankMemberParams }>) {

@@ -73,6 +73,7 @@ interface ResponseParams {
 interface ResponseListQuery {
   formId?: string;
   status?: string;
+  applicantId?: string;
 }
 
 /** Non-terminal response statuses — still in the review pipeline. */
@@ -373,6 +374,7 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
       const { access } = await requireApplicationsRead(request);
       const scope = applicationsScope(access, ["cms.applications.review"]);
       const formFilter = optionalQueryString(request.query.formId, "formId", 36);
+      const applicantFilter = optionalQueryString(request.query.applicantId, "applicantId", 36);
       const status = parseResponseStatusQuery(request.query.status);
 
       const rows = await db
@@ -391,6 +393,12 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
         .where(
           and(
             formFilter ? eq(schema.applicationResponses.formId, requireUuid(formFilter, "formId")) : undefined,
+            applicantFilter
+              ? eq(
+                  schema.applicationResponses.applicantAccountId,
+                  requireUuid(applicantFilter, "applicantId")
+                )
+              : undefined,
             status ? eq(schema.applicationResponses.status, status) : undefined,
             // Department-only reviewers see only their departments' responses.
             scope.all
@@ -422,9 +430,10 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
         throw forbidden();
       }
 
-      const [fields, events] = await Promise.all([
+      const [fields, events, membership] = await Promise.all([
         listFieldDefinitions(db, formScope(form)),
-        loadResponseEvents(response.id)
+        loadResponseEvents(response.id),
+        hasCommunityPermission(access.subject, "cms.members.read") ? findMembership(account.id) : null
       ]);
 
       return {
@@ -433,7 +442,9 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
           applicant: {
             ...serializeAccount(account, imageUrl),
             /** Whether a decision can reach them on Discord. */
-            hasDiscord: account.discordUserId !== null
+            hasDiscord: account.discordUserId !== null,
+            /** Their place in the community, for people who may see members. */
+            membership: membership ? { slug: membership.slug, status: membership.status } : null
           }
         },
         form: { ...form, fields },

@@ -146,7 +146,18 @@ export async function registerMemberRoutes(app: FastifyInstance) {
         )
         .orderBy(desc(schema.memberHistory.createdAt));
 
-      return { history: history.map((row) => ({ ...row.entry, actor: row.actor })) };
+      const moves =
+        hasCommunityPermission(access.subject, "cms.members.manage") ||
+        hasCommunityPermission(access.subject, "cms.audit.read")
+          ? await loadMemberMoves(request.params.membershipId)
+          : [];
+
+      return {
+        history: [
+          ...history.map((row) => ({ ...row.entry, actor: row.actor, rank: null, department: null })),
+          ...moves
+        ].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      };
     }
   );
 
@@ -203,6 +214,64 @@ export async function registerMemberRoutes(app: FastifyInstance) {
       return { member: { ...memberIdentity(membership), notes: membership.notes } };
     }
   );
+}
+
+/** Ranks and departments someone was given or lost. Only the audit log keeps those. */
+async function loadMemberMoves(membershipId: string) {
+  const change = sql<string>`${schema.auditLogs.metadata}->>'change'`;
+  const rows = await db
+    .select({
+      entry: schema.auditLogs,
+      change,
+      actor: { id: schema.platformAccounts.id, displayName: schema.platformAccounts.displayName },
+      rank: { name: schema.ranks.name },
+      department: {
+        name: schema.departments.name,
+        shortName: schema.departments.shortName,
+        color: schema.departments.color
+      }
+    })
+    .from(schema.auditLogs)
+    .leftJoin(
+      schema.platformAccounts,
+      eq(schema.auditLogs.actorAccountId, schema.platformAccounts.id)
+    )
+    .leftJoin(
+      schema.ranks,
+      and(
+        eq(schema.auditLogs.area, "rank"),
+        sql`${schema.ranks.id}::text = ${schema.auditLogs.objectId}`
+      )
+    )
+    .leftJoin(
+      schema.departments,
+      sql`${schema.departments.id}::text = coalesce(${schema.ranks.departmentId}::text, ${schema.auditLogs.objectId})`
+    )
+    .where(
+      and(
+        inArray(schema.auditLogs.area, ["rank", "department"]),
+        sql`${schema.auditLogs.metadata}->>'membershipId' = ${membershipId}`,
+        inArray(change, [
+          "member_promoted",
+          "member_demoted",
+          "member_assigned",
+          "member_removed",
+          "member_callsign_set"
+        ])
+      )
+    )
+    .orderBy(desc(schema.auditLogs.createdAt));
+
+  return rows.map(({ entry, change, ...names }) => ({
+    id: entry.id,
+    membershipId,
+    actorAccountId: entry.actorAccountId,
+    action: entry.action,
+    reason: entry.reason,
+    metadata: { change, callsign: entry.metadata.callsign },
+    createdAt: entry.createdAt,
+    ...names
+  }));
 }
 
 async function updateMemberStatus(
@@ -484,7 +553,9 @@ export async function getMemberDepartments(membershipIds: string[]) {
       .select({
         membershipId: schema.memberRankAssignments.membershipId,
         departmentId: schema.ranks.departmentId,
+        id: schema.ranks.id,
         name: schema.ranks.name,
+        position: schema.ranks.position,
         iconUrl: schema.ranks.iconUrl
       })
       .from(schema.memberRankAssignments)
@@ -499,14 +570,15 @@ export async function getMemberDepartments(membershipIds: string[]) {
       .orderBy(asc(schema.ranks.position))
   ]);
 
-  const highestRank = new Map<string, { name: string; iconUrl: string | null }>();
+  type Rank = Omit<(typeof ranks)[number], "membershipId" | "departmentId">;
+  const highestRank = new Map<string, Rank>();
   for (const { membershipId, departmentId, ...rank } of ranks) {
     const key = `${membershipId}:${departmentId}`;
     if (!highestRank.has(key)) highestRank.set(key, rank);
   }
 
   type Assignment = Omit<(typeof assignments)[number], "membershipId">;
-  const byMember = new Map<string, (Assignment & { rank: { name: string; iconUrl: string | null } | null })[]>();
+  const byMember = new Map<string, (Assignment & { rank: Rank | null })[]>();
   for (const { membershipId, ...assignment } of assignments) {
     const list = byMember.get(membershipId) ?? [];
     list.push({ ...assignment, rank: highestRank.get(`${membershipId}:${assignment.id}`) ?? null });

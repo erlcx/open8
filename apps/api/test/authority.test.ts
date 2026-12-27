@@ -179,6 +179,27 @@ describe("accepting applications", () => {
     expect((await send("formeditor", "GET", "/application-responses")).body.responses).toEqual([]);
   });
 
+  it("shows a reviewer someone's other applications, but only to their own department", async () => {
+    const mine = await makeDepartment("MINE");
+    const other = await makeDepartment("OTHER");
+    await hire("minereviewer", { departmentId: mine.id, permissions: ["cms.applications.review"] });
+    await join("serial");
+    const response = await apply("serial", await openForm(mine.id));
+    await apply("serial", await openForm(other.id));
+    await join("someoneelse");
+    await apply("someoneelse", await openForm(mine.id));
+
+    const detail = `/application-responses/${response}`;
+    const { applicant } = (await owner("GET", detail)).response;
+    expect(applicant.membership).toMatchObject({ status: "active" });
+    const { body } = await send("minereviewer", "GET", detail);
+    expect(body.response.applicant.membership).toBeNull();
+
+    const list = `/application-responses?applicantId=${applicant.id}`;
+    expect((await owner("GET", list)).responses).toHaveLength(2);
+    expect((await send("minereviewer", "GET", list)).body.responses).toMatchObject([{ id: response }]);
+  });
+
   it("is off while viewing as a rank", async () => {
     const { id: departmentId } = await makeDepartment("VIEW");
     const { statusCode } = await api.app.inject({
@@ -355,6 +376,69 @@ describe("a department's ladder", () => {
     expect(await status("sluglead", "POST", `${path}/members/${member}`)).toBe(200);
     expect(await status("sluglead", "DELETE", `${path}/members/${member}`)).toBe(200);
     expect(await status("sluglead", "GET", `/departments/${world.fire.slug}`)).toBe(403);
+  });
+});
+
+describe("what the rank list says you can do", () => {
+  it("matches what the API allows", async () => {
+    const { id: departmentId } = await makeDepartment("SAYS");
+    const above = await makeRank({ departmentId, position: 0 });
+    const { rankId: own } = await hire("sayslead", {
+      departmentId,
+      position: 1,
+      permissions: ["cms.departments.read", "cms.members.manage", "cms.ranks.manage"]
+    });
+    const strong = await makeRank({ departmentId, position: 2, permissions: ["cad.command"] });
+    const low = await makeRank({ departmentId, position: 3 });
+    const recruit = await join("saysrecruit");
+    await owner("POST", `/departments/${departmentId}/members/${recruit}`);
+
+    const { body } = await send("sayslead", "GET", `/ranks?departmentId=${departmentId}`);
+    expect(body.grantable.sort()).toEqual([
+      "cms.departments.read",
+      "cms.members.manage",
+      "cms.ranks.manage"
+    ]);
+    const says = Object.fromEntries(
+      body.ranks.map((rank: any) => [rank.id, [rank.canGive, rank.canManage]])
+    );
+    // A rank with a permission they lack can be renamed, but not handed out.
+    expect(says).toEqual({
+      [above]: [false, false],
+      [own]: [false, false],
+      [strong]: [false, true],
+      [low]: [true, true]
+    });
+    for (const [rankId, [canGive, canManage]] of Object.entries(says) as [string, boolean[]][]) {
+      const edit = await status("sayslead", "PATCH", `/ranks/${rankId}`, { name: `Says ${rankId}` });
+      expect(edit, rankId).toBe(canManage ? 200 : 403);
+      const give = await status("sayslead", "POST", `/ranks/${rankId}/members/${recruit}`);
+      expect(give, rankId).toBe(canGive ? 200 : 403);
+    }
+  });
+
+  it("knows the owner can't be edited and system ranks can't be given", async () => {
+    const { ranks } = await owner("GET", "/ranks");
+    const system = ranks.filter((rank: any) => rank.systemKey);
+    expect(
+      Object.fromEntries(system.map((r: any) => [r.systemKey, [r.canGive, r.canManage]]))
+    ).toEqual({ owner: [false, false], everyone: [false, true] });
+  });
+});
+
+describe("a member's history", () => {
+  it("tells staff about ranks and departments, and other members only about their status", async () => {
+    const { id: departmentId } = await makeDepartment("HIST");
+    const { id } = await hire("historic", { departmentId });
+    await hire("histreader", { permissions: ["cms.members.read"] });
+    const changes = async (user: string) =>
+      (await send(user, "GET", `/members/${id}/history`)).body.history.map(
+        (entry: any) => entry.metadata.change ?? entry.action
+      );
+    expect(await changes("owner")).toEqual(["member_promoted", "member_assigned", "member.invited"]);
+    expect(await changes("histreader")).toEqual(["member.invited"]);
+    const [promoted] = (await send("owner", "GET", `/members/${id}/history`)).body.history;
+    expect(promoted).toMatchObject({ rank: {}, department: { shortName: "HIST" } });
   });
 });
 
