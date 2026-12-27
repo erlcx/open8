@@ -20,7 +20,7 @@ import {
   cn
 } from "@open8/ui";
 
-import { CONNECTION_STATUS, statusDotClass } from "../../lib/connection-status";
+import { CONNECTION_STATUS } from "../../lib/connection-status";
 import { useRadioSettings } from "../../lib/settings";
 import { formatKeyCode } from "../../lib/keys";
 import { useVoice } from "./voice-context";
