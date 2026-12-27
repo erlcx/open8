@@ -47,6 +47,11 @@ export interface Open8Bridge {
    */
   onPushToTalk?(handler: (event: { pressed: boolean }) => void): () => void;
   /**
+   * Hear whether that hook is listening right now. It isn't when it's turned off, can't
+   * load, or lacks macOS Accessibility access. Returns an unsubscribe function.
+   */
+  onGlobalPttChange?(handler: (active: boolean) => void): () => void;
+  /**
    * Report this renderer's voice state to the shell (status strip + tray). Only the
    * one persistent Radio renderer calls this; safe no-op in a plain browser.
    */

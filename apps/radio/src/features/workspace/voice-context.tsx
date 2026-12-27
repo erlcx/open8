@@ -4,13 +4,14 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
   type ReactNode
 } from "react";
 
 import { VoiceEngine, type VoiceSnapshot } from "../../lib/voice/voice-engine";
 import { useRadioSettings } from "../../lib/settings";
-import { useDesktopBridge } from "../../lib/desktop";
+import { useDesktopBridge, type Open8Bridge } from "../../lib/desktop";
 
 interface VoiceContextValue {
   engine: VoiceEngine;
@@ -18,6 +19,8 @@ interface VoiceContextValue {
   /** Join a channel by id (mints a fresh token, then connects LiveKit). */
   join: (channelId: string, channelName: string) => void;
   leave: () => void;
+  /** The desktop's system-wide key is in charge of push-to-talk, not the one set here. */
+  globalPtt: boolean;
 }
 
 const VoiceContext = createContext<VoiceContextValue | null>(null);
@@ -56,18 +59,20 @@ export function VoiceProvider({
   }, [engine]);
 
   // Push-to-talk. On desktop the native global hook drives it (works while Roblox is
-  // focused); in the browser we scope it to window focus and ignore typing.
-  usePushToTalk(engine, settings.pttKey, Boolean(bridge?.onPushToTalk), voice.canSpeak && voice.connectionState !== "disconnected");
-  useDesktopPushToTalk(engine, bridge?.onPushToTalk);
+  // focused); otherwise it only works while this page has focus.
+  const globalPtt = useDesktopPushToTalk(engine, bridge);
+  const onAir = voice.canSpeak && voice.connectionState !== "disconnected";
+  usePushToTalk(engine, settings.pttKey, onAir && !globalPtt);
 
   const value = useMemo<VoiceContextValue>(
     () => ({
       engine,
       voice,
       join: (channelId, channelName) => void engine.connect(channelId, channelName),
-      leave: () => void engine.leave()
+      leave: () => void engine.leave(),
+      globalPtt
     }),
-    [engine, voice]
+    [engine, voice, globalPtt]
   );
 
   return <VoiceContext.Provider value={value}>{children}</VoiceContext.Provider>;
@@ -81,56 +86,65 @@ export function useVoice(): VoiceContextValue {
   return value;
 }
 
-/** Whether a keyboard event originates from a text-entry context we must not hijack. */
-function isTypingTarget(target: EventTarget | null): boolean {
+/**
+ * Whether this keydown belongs to whatever has focus. Typing always does. Space also works
+ * the focused button for keyboard users, but not one that only has focus from being clicked.
+ */
+function isTakenByFocus(event: KeyboardEvent): boolean {
+  const { target } = event;
   if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
+  if (target.isContentEditable || target.matches("input, textarea, select")) return true;
   return (
-    tag === "INPUT" ||
-    tag === "TEXTAREA" ||
-    tag === "SELECT" ||
-    target.isContentEditable
+    (event.code === "Space" || event.code === "Enter") &&
+    target.matches(":focus-visible") &&
+    target.closest("button, a, summary, [role]") !== null
   );
 }
 
-/** Browser-focus-scoped hold-to-talk on the configured key. Disabled on desktop. */
-function usePushToTalk(engine: VoiceEngine, pttKey: string, desktopOwnsPtt: boolean, enabled: boolean) {
+/** Hold-to-talk on the configured key while this page has focus. */
+function usePushToTalk(engine: VoiceEngine, pttKey: string, enabled: boolean) {
   useEffect(() => {
-    if (desktopOwnsPtt || !enabled) return;
+    if (!enabled) return;
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code !== pttKey || event.repeat) return;
-      if (isTypingTarget(event.target)) return;
-      // Space would otherwise scroll the page while held.
+      if (event.code !== pttKey || isTakenByFocus(event)) return;
+      // Space would otherwise scroll the page, or press the button that was clicked last.
       event.preventDefault();
-      engine.setPttActive(true);
+      if (!event.repeat) engine.setPttActive(true);
     };
+    const release = () => engine.setPttActive(false);
     const onKeyUp = (event: KeyboardEvent) => {
       if (event.code !== pttKey) return;
-      engine.setPttActive(false);
+      // Firefox presses the focused button on keyup.
+      if (!isTakenByFocus(event)) event.preventDefault();
+      release();
     };
-    // Releasing focus must drop transmission so the key never "sticks".
-    const onBlur = () => engine.setPttActive(false);
 
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
-    window.addEventListener("blur", onBlur);
+    // The keyup goes elsewhere once the page isn't in front, so the key would "stick".
+    window.addEventListener("blur", release);
+    document.addEventListener("visibilitychange", release);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
-      window.removeEventListener("blur", onBlur);
-      engine.setPttActive(false);
+      window.removeEventListener("blur", release);
+      document.removeEventListener("visibilitychange", release);
+      release();
     };
-  }, [engine, pttKey, desktopOwnsPtt, enabled]);
+  }, [engine, pttKey, enabled]);
 }
 
-/** Global push-to-talk delivered by the desktop shell's native keyboard hook. */
-function useDesktopPushToTalk(
-  engine: VoiceEngine,
-  onPushToTalk: ((handler: (event: { pressed: boolean }) => void) => () => void) | undefined
-) {
-  useEffect(() => {
-    if (!onPushToTalk) return;
-    return onPushToTalk(({ pressed }) => engine.setPttActive(pressed));
-  }, [engine, onPushToTalk]);
+/**
+ * Push-to-talk from the desktop shell's native keyboard hook. Returns whether the hook is
+ * listening; while it isn't, the page's own key does the job.
+ */
+function useDesktopPushToTalk(engine: VoiceEngine, bridge: Open8Bridge | null) {
+  const [active, setActive] = useState(false);
+  useEffect(
+    () => bridge?.onPushToTalk?.(({ pressed }) => engine.setPttActive(pressed)),
+    [engine, bridge]
+  );
+  useEffect(() => bridge?.onGlobalPttChange?.(setActive), [bridge]);
+  return active;
 }

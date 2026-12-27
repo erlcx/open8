@@ -1,16 +1,17 @@
 import type { RadioTransmitMode } from "@open8/types";
 
-/** One participant currently keyed up, as announced over the floor data channel. */
+/** One participant currently keyed up. */
 export interface FloorHolder {
   membershipId: string;
   displayName: string;
   priority: boolean;
-  /** Local receive time (ms); ties on the floor are broken by who keyed up first. */
+  /** This client's own clock when it noticed (ms), so nobody else's clock is trusted. */
   at: number;
 }
 
 /** This client's own transmit state, as the arbitration sees it. */
 export interface LocalFloorState {
+  membershipId: string;
   priority: boolean;
   transmitting: boolean;
   /** Local clock reading of our own key-up; only meaningful while transmitting. */
@@ -29,41 +30,42 @@ export const DUCK_VOLUME = 0.2;
  * Two rules, applied everywhere:
  *  - **Priority wins outright.** A priority speaker takes the floor from a
  *    non-priority one and ducks them on an open channel.
- *  - **Between equals, first key-up wins.** Without this, two priority speakers
- *    pressing at the same moment each treat the other as an override and cut each
- *    other off, leaving the net silent — the worst possible outcome for a radio.
- *
- * Every timestamp is this client's own clock (set when the message arrived, or when
- * we keyed up), so ordering never depends on trusting anyone else's clock.
+ *  - **Between equals, first key-up wins.** Two people who key up within
+ *    {@link COLLISION_MS} each saw themselves go first, so there the lowest id wins:
+ *    the one answer everybody reaches on their own.
  */
 
-/** Whether a remote transmitter beats the local member for the floor. */
-export function outranksLocal(holder: FloorHolder, local: LocalFloorState): boolean {
-  if (holder.priority !== local.priority) return holder.priority;
-  // Not transmitting means we hold nothing, so anyone keyed up is ahead of us.
-  if (!local.transmitting) return true;
-  return holder.at < local.transmitStartedAt;
+/** Longer than a key-up takes to reach everyone, so it covers both sides of a collision. */
+const COLLISION_MS = 500;
+
+/** Who holds the floor. Null when nobody is transmitting. */
+export function floorHolder(floor: Iterable<FloorHolder>): FloorHolder | null {
+  let contenders = Array.from(floor);
+  if (contenders.some((holder) => holder.priority)) {
+    contenders = contenders.filter((holder) => holder.priority);
+  }
+  const first = Math.min(...contenders.map((holder) => holder.at));
+  return contenders
+    .filter((holder) => holder.at - first < COLLISION_MS)
+    .reduce<FloorHolder | null>(
+      (best, holder) => (best && best.membershipId < holder.membershipId ? best : holder),
+      null
+    );
 }
 
-/** Remote transmitters that outrank the local member, earliest key-up first. */
-export function floorBlockers(
+/** The remote transmitter that keeps the local member off a one-at-a-time channel, if any. */
+export function floorBlocker(
   floor: Iterable<FloorHolder>,
   local: LocalFloorState
-): FloorHolder[] {
-  return Array.from(floor)
-    .filter((holder) => outranksLocal(holder, local))
-    .sort((a, b) => a.at - b.at);
-}
-
-/**
- * The remote participant who holds the floor: highest priority, then earliest
- * key-up. Null when no remote is transmitting.
- */
-export function floorHolder(floor: Iterable<FloorHolder>): FloorHolder | null {
-  const holders = Array.from(floor).sort(
-    (a, b) => Number(b.priority) - Number(a.priority) || a.at - b.at
-  );
-  return holders[0] ?? null;
+): FloorHolder | null {
+  if (!local.transmitting) {
+    // We hold nothing yet, so only priority gets past someone who is already talking.
+    const holder = floorHolder(floor);
+    return local.priority && !holder?.priority ? null : holder;
+  }
+  const self = { ...local, displayName: "", at: local.transmitStartedAt };
+  const winner = floorHolder([...floor, self]);
+  return winner === self ? null : winner;
 }
 
 /**
@@ -84,10 +86,8 @@ export function floorGain(
 
   if (mode === "single") {
     // While we hold the floor, nobody else comes through at all.
-    if (local.transmitting && floorBlockers(floor.values(), local).length === 0) return 0;
-    const holder = floorHolder(floor.values());
-    if (!holder) return 1;
-    return holder.membershipId === membershipId ? 1 : 0;
+    if (local.transmitting && !floorBlocker(floor.values(), local)) return 0;
+    return floorHolder(floor.values())?.membershipId === membershipId ? 1 : 0;
   }
 
   const priorityActive =

@@ -17,6 +17,8 @@ const PresenceContext = createContext<PresenceContextValue | null>(null);
 
 /** Reconnect backoff schedule (ms) for the presence WebSocket. */
 const RECONNECT_BACKOFF = [1_000, 2_000, 4_000, 8_000];
+/** The close code the API uses for someone who is signed out or lost access. */
+const ACCESS_REFUSED = 1008;
 
 export function PresenceProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
@@ -33,15 +35,14 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
     const connect = () => {
       socket = new WebSocket(radioRealtimeUrl());
 
-      socket.onopen = () => {
-        attempt = 0;
-        setConnected(true);
-      };
+      socket.onopen = () => setConnected(true);
 
       socket.onmessage = (event) => {
         const message = parseEvent(event.data);
         if (!message) return;
 
+        // Only a message proves we were let in: a refusal also opens the socket first.
+        attempt = 0;
         switch (message.type) {
           case "presence.snapshot":
             setParticipants(new Map(message.participants.map((p) => [p.membershipId, p])));
@@ -63,18 +64,25 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
               return next;
             });
             break;
+          case "member.moved":
+            engine.followMove(message);
+            break;
           case "access.changed":
-            // Grants/channels changed: refresh the tree and re-resolve the live
-            // connection's token (which drops us cleanly if access was revoked).
+            // The server changes or ends the live connection itself.
             void queryClient.invalidateQueries({ queryKey: radioKeys.scope });
-            void engine.reauthorize();
             break;
         }
       };
 
-      socket.onclose = () => {
+      socket.onclose = (event) => {
         setConnected(false);
         if (stopped) return;
+        // Refused: ask again what we may see. Without access this workspace goes away, and
+        // the retries with it.
+        if (event.code === ACCESS_REFUSED) {
+          void queryClient.invalidateQueries({ queryKey: radioKeys.scope });
+          void queryClient.invalidateQueries({ queryKey: ["auth", "session"] });
+        }
         const delay = RECONNECT_BACKOFF[Math.min(attempt, RECONNECT_BACKOFF.length - 1)];
         attempt += 1;
         reconnectTimer = window.setTimeout(connect, delay);

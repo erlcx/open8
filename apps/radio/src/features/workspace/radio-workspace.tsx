@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { RadioTopBar } from "../../components/radio-top-bar";
@@ -35,7 +35,7 @@ export function RadioWorkspace() {
 function WorkspaceBody() {
   const { channelSlug } = useParams<{ channelSlug?: string }>();
   const navigate = useNavigate();
-  const { voice } = useVoice();
+  const { voice, engine } = useVoice();
   const tree = useRadioTree().data;
 
   // The URL is the source of truth for which channel is on the stage, so a channel is
@@ -52,23 +52,33 @@ function WorkspaceBody() {
     return null;
   }, [tree, channelSlug, voice.activeChannelId]);
 
-  // Joining from anywhere (the sidebar's double-click, the desktop tray) should move
-  // the stage with you rather than leaving it on whatever you were browsing.
+  // Joining from anywhere (the sidebar's double-click, a staff move) should move the
+  // stage with you once, and leave you free to browse other channels afterwards.
+  const followed = useRef<string | null>(null);
   useEffect(() => {
-    if (!tree || !voice.activeChannelId) return;
+    if (!tree || voice.activeChannelId === followed.current) return;
+    followed.current = voice.activeChannelId;
     const active = tree.channels.find((channel) => channel.id === voice.activeChannelId);
-    if (active && active.slug !== channelSlug) {
-      navigate(`/channels/${active.slug}`, { replace: true });
-    }
-  }, [tree, voice.activeChannelId, channelSlug, navigate]);
+    if (active) navigate(`/channels/${active.slug}`, { replace: true });
+  }, [tree, voice.activeChannelId, navigate]);
 
-  // A channel that was deleted (or that we lost access to) shouldn't strand the URL.
+  useEffect(() => {
+    const active = tree?.channels.find((channel) => channel.id === voice.activeChannelId);
+    if (active) engine.updateChannel(active);
+  }, [tree, voice.activeChannelId, engine]);
+
+  // A renamed channel has a new slug, and a deleted one (or one we lost access to)
+  // shouldn't strand the URL.
+  const shownId = useRef<string | null>(null);
   useEffect(() => {
     if (!tree || !channelSlug) return;
-    if (!tree.channels.some((channel) => channel.slug === channelSlug)) {
-      navigate("/", { replace: true });
+    if (selected) {
+      shownId.current = selected.id;
+      return;
     }
-  }, [tree, channelSlug, navigate]);
+    const renamed = tree.channels.find((channel) => channel.id === shownId.current);
+    navigate(renamed ? `/channels/${renamed.slug}` : "/", { replace: true });
+  }, [tree, channelSlug, selected, navigate]);
 
   return (
     <div className="flex min-h-0 flex-1">

@@ -26,6 +26,7 @@ import {
 } from "@open8/ui";
 
 import { useRadioTree } from "../../lib/radio";
+import { floorHolder } from "../../lib/voice/floor";
 import type { RadioChannelNode } from "../../lib/api";
 import { useVoice } from "./voice-context";
 import { usePresence } from "./presence-context";
@@ -203,7 +204,7 @@ export function ChannelStage({
  */
 function FloorStatus() {
   const { voice } = useVoice();
-  const holders = voice.transmitters;
+  const holder = floorHolder(voice.transmitters);
 
   if (voice.transmitting) {
     return (
@@ -223,8 +224,7 @@ function FloorStatus() {
     );
   }
 
-  if (holders.length > 0) {
-    const holder = holders[0];
+  if (holder) {
     return (
       <div className="flex items-center gap-2 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
         <Volume2 className="size-4 shrink-0" aria-hidden />

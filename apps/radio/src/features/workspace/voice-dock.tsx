@@ -26,7 +26,6 @@ import {
 import { CONNECTION_STATUS, statusDotClass } from "../../lib/connection-status";
 import { useRadioSettings } from "../../lib/settings";
 import { formatKeyCode } from "../../lib/keys";
-import { useDesktopBridge } from "../../lib/desktop";
 import { useVoice } from "./voice-context";
 import { AudioSettingsDialog } from "./audio-settings-dialog";
 
@@ -36,15 +35,13 @@ import { AudioSettingsDialog } from "./audio-settings-dialog";
  * transmit indicator is in the same place no matter what the main pane is showing.
  */
 export function VoiceDock() {
-  const { voice, engine, leave } = useVoice();
+  const { voice, engine, leave, globalPtt } = useVoice();
   const settings = useRadioSettings();
-  const bridge = useDesktopBridge();
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const connected = voice.connectionState !== "disconnected";
   const status = CONNECTION_STATUS[voice.connectionState];
   const pttLabel = formatKeyCode(settings.pttKey);
-  const globalPtt = Boolean(bridge?.onPushToTalk);
   const identity = voice.identity;
 
   return (
@@ -56,7 +53,7 @@ export function VoiceDock() {
         )}
       >
         {/* Transmit state — the widest, loudest thing in the dock while you're live. */}
-        {connected ? (
+        {identity ? (
           <TransmitBar
             transmitting={voice.transmitting}
             canSpeak={voice.canSpeak}
@@ -85,11 +82,7 @@ export function VoiceDock() {
               No microphone found. You can hear others, but you can't transmit.
             </Banner>
           ) : null}
-          {(voice.connectionState === "no_permission" ||
-            voice.connectionState === "channel_locked") &&
-          voice.error ? (
-            <Banner tone="error">{voice.error}</Banner>
-          ) : null}
+          {voice.error ? <Banner tone="error">{voice.error}</Banner> : null}
 
           <div className="flex items-center gap-2">
             {/* Identity: the callsign you're transmitting under, resolved server-side. */}

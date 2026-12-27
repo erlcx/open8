@@ -24,9 +24,10 @@ export function RadioLayout() {
 
   // Granted: the workspace shell renders its own Top Bar and stays mounted. It reads
   // the same cached tree query so it updates live without remounting (and the voice
-  // connection persists) across refetches. Leaving it hangs up, which is what turning
-  // Radio off should do.
-  if (query.data && !isProductOff(query.error)) {
+  // connection persists) across refetches, even failed ones. Leaving it hangs up, which
+  // is what losing access or turning Radio off should do.
+  const refused = query.error instanceof ApiError && [401, 403, 404].includes(query.error.status);
+  if (query.data && !refused) {
     return <RadioWorkspace />;
   }
 

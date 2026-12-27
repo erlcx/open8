@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DUCK_VOLUME, floorBlockers, floorGain, floorHolder, type FloorHolder } from "./floor";
+import { DUCK_VOLUME, floorBlocker, floorGain, floorHolder, type FloorHolder } from "./floor";
 
 function holder(
   membershipId: string,
@@ -14,37 +14,45 @@ function floorOf(...holders: FloorHolder[]): Map<string, FloorHolder> {
   return new Map(holders.map((h) => [h.membershipId, h]));
 }
 
-const IDLE = { priority: false, transmitting: false, transmitStartedAt: 0 };
-const IDLE_PRIORITY = { priority: true, transmitting: false, transmitStartedAt: 0 };
+const IDLE = { membershipId: "me", priority: false, transmitting: false, transmitStartedAt: 0 };
+const IDLE_PRIORITY = { membershipId: "me", priority: true, transmitting: false, transmitStartedAt: 0 };
 
-describe("floorBlockers", () => {
-  it("treats anyone keyed up as a blocker when we aren't transmitting", () => {
-    const blockers = floorBlockers([holder("a", 100)], IDLE);
-    expect(blockers.map((h) => h.membershipId)).toEqual(["a"]);
+describe("floorBlocker", () => {
+  const talking = (membershipId: string, transmitStartedAt: number, priority = false) => ({
+    membershipId,
+    priority,
+    transmitting: true,
+    transmitStartedAt
   });
 
-  it("lets a priority speaker through a non-priority transmission", () => {
-    const local = { priority: false, transmitting: true, transmitStartedAt: 50 };
-    expect(floorBlockers([holder("a", 100, true)], local)).toHaveLength(1);
+  it("refuses a key-up while anyone is talking", () => {
+    expect(floorBlocker([holder("a", 100)], IDLE)?.membershipId).toBe("a");
+    expect(floorBlocker([], IDLE)).toBeNull();
   });
 
-  it("does not let a non-priority speaker take the floor from a priority one", () => {
-    const local = { priority: true, transmitting: true, transmitStartedAt: 100 };
-    expect(floorBlockers([holder("a", 50)], local)).toHaveLength(0);
+  it("lets priority key up over normal traffic, but not over other priority traffic", () => {
+    expect(floorBlocker([holder("a", 100)], IDLE_PRIORITY)).toBeNull();
+    expect(floorBlocker([holder("a", 100, true)], IDLE_PRIORITY)?.membershipId).toBe("a");
   });
 
-  it("gives the floor to whoever keyed up first between equal speakers", () => {
-    const early = { priority: true, transmitting: true, transmitStartedAt: 50 };
-    const late = { priority: true, transmitting: true, transmitStartedAt: 150 };
-    // Two priority speakers pressing together must not cut each other off: exactly
-    // one of them sees the other as a blocker.
-    expect(floorBlockers([holder("a", 100, true)], early)).toHaveLength(0);
-    expect(floorBlockers([holder("a", 100, true)], late)).toHaveLength(1);
+  it("cuts a normal transmission when a priority speaker keys up, never the reverse", () => {
+    expect(floorBlocker([holder("a", 9_000, true)], talking("me", 50))).not.toBeNull();
+    expect(floorBlocker([holder("a", 50)], talking("me", 9_000, true))).toBeNull();
   });
 
-  it("orders blockers by who keyed up first", () => {
-    const blockers = floorBlockers([holder("late", 200), holder("early", 100)], IDLE);
-    expect(blockers.map((h) => h.membershipId)).toEqual(["early", "late"]);
+  it("keeps the floor with whoever keyed up first", () => {
+    expect(floorBlocker([holder("a", 5_000)], talking("me", 50))).toBeNull();
+    expect(floorBlocker([holder("a", 50)], talking("me", 5_000))?.membershipId).toBe("a");
+  });
+
+  it("gives simultaneous key-ups exactly one winner, the same for everyone", () => {
+    // Each of them started before hearing the other.
+    const seenByA = floorBlocker([holder("b", 180)], talking("a", 100));
+    const seenByB = floorBlocker([holder("a", 170)], talking("b", 90));
+    const seenByListener = floorHolder([holder("b", 130), holder("a", 140)]);
+    expect(seenByA).toBeNull();
+    expect(seenByB?.membershipId).toBe("a");
+    expect(seenByListener?.membershipId).toBe("a");
   });
 });
 
@@ -54,11 +62,11 @@ describe("floorHolder", () => {
   });
 
   it("prefers priority over an earlier key-up", () => {
-    expect(floorHolder([holder("early", 100), holder("prio", 200, true)])?.membershipId).toBe("prio");
+    expect(floorHolder([holder("early", 100), holder("prio", 5_000, true)])?.membershipId).toBe("prio");
   });
 
   it("falls back to the earliest key-up among equals", () => {
-    expect(floorHolder([holder("late", 200), holder("early", 100)])?.membershipId).toBe("early");
+    expect(floorHolder([holder("a-late", 5_000), holder("early", 100)])?.membershipId).toBe("early");
   });
 });
 
@@ -76,13 +84,13 @@ describe("floorGain on a single channel", () => {
   });
 
   it("silences every remote while we hold the floor ourselves", () => {
-    const local = { priority: true, transmitting: true, transmitStartedAt: 50 };
+    const local = { membershipId: "me", priority: true, transmitting: true, transmitStartedAt: 50 };
     const floor = floorOf(holder("a", 100));
     expect(floorGain("a", floor, local, mode)).toBe(0);
   });
 
   it("still plays the holder when they outrank our own transmission", () => {
-    const local = { priority: false, transmitting: true, transmitStartedAt: 150 };
+    const local = { membershipId: "me", priority: false, transmitting: true, transmitStartedAt: 150 };
     const floor = floorOf(holder("a", 100, true));
     expect(floorGain("a", floor, local, mode)).toBe(1);
   });
@@ -104,7 +112,7 @@ describe("floorGain on an open channel", () => {
   });
 
   it("ducks everyone else while we transmit with priority", () => {
-    const local = { priority: true, transmitting: true, transmitStartedAt: 50 };
+    const local = { membershipId: "me", priority: true, transmitting: true, transmitStartedAt: 50 };
     const floor = floorOf(holder("other", 100));
     expect(floorGain("other", floor, local, mode)).toBe(DUCK_VOLUME);
   });
