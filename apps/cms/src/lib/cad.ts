@@ -47,7 +47,6 @@ export function useUpdateCadSettings() {
     onSuccess: (settings) => {
       queryClient.setQueryData<CadSettingsResponse>(key, (current) => current && { ...current, settings });
     },
-    // After a failure too: the part that did get saved then counts as saved.
     onSettled: () => {
       invalidateCommunity(queryClient);
     }

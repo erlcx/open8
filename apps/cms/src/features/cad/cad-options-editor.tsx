@@ -1,6 +1,5 @@
 import { ChevronDown, ChevronUp, Trash2 } from "lucide-react";
 import {
-  Badge,
   Button,
   Card,
   Field,
@@ -11,7 +10,8 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue
+  SelectValue,
+  cn
 } from "@open8/ui";
 import { cadOptionColors, type CadOption, type CadOptionColor } from "@open8/types";
 
@@ -21,13 +21,26 @@ import type { CadOptionInput } from "../../lib/api";
 const MAX_OPTIONS = 20;
 
 const COLOR_NAMES: Record<CadOptionColor, string> = {
-  neutral: "Grey",
-  primary: "Your color",
+  neutral: "Gray",
+  primary: "Community color",
   info: "Blue",
   success: "Green",
   warning: "Amber",
   destructive: "Red"
 };
+
+const SWATCHES: Record<CadOptionColor, string> = {
+  neutral: "bg-muted-foreground",
+  primary: "bg-primary",
+  info: "bg-info",
+  success: "bg-success",
+  warning: "bg-warning",
+  destructive: "bg-destructive"
+};
+
+function Swatch({ color }: { color: CadOptionColor }) {
+  return <span aria-hidden className={cn("block size-4 shrink-0 rounded-full", SWATCHES[color])} />;
+}
 
 export interface OptionRow {
   /** React key; entries that aren't saved yet have no key of their own. */
@@ -97,31 +110,41 @@ export function CadOptionsEditor({
         {rows.map((row, index) => {
           const name = row.label.trim() || `new ${noun}`;
           return (
-            <li key={row.id} className="flex flex-wrap items-center gap-2 py-2 pl-5 pr-3 sm:flex-nowrap">
+            <li key={row.id} className="flex items-center gap-2 py-2 pl-3 pr-2 sm:pl-5 sm:pr-3">
+              <Select
+                value={row.color}
+                onValueChange={(color) => edit(row.id, { color: color as CadOptionColor })}
+              >
+                <SelectTrigger
+                  aria-label={`Color of ${name}: ${COLOR_NAMES[row.color]}`}
+                  title={COLOR_NAMES[row.color]}
+                  className="w-16 shrink-0 px-2.5"
+                >
+                  <SelectValue>
+                    <Swatch color={row.color} />
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent className="max-w-none">
+                  {cadOptionColors.map((color) => (
+                    <SelectItem key={color} value={color}>
+                      <span className="flex items-center gap-2.5">
+                        <Swatch color={color} />
+                        {COLOR_NAMES[color]}
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <Input
                 aria-label={`Name of ${name}`}
                 value={row.label}
                 onChange={(event) => edit(row.id, { label: event.target.value })}
                 placeholder={example}
                 maxLength={40}
+                className="min-w-0"
                 autoFocus={row.key === undefined}
               />
-              <Select
-                value={row.color}
-                onValueChange={(color) => edit(row.id, { color: color as CadOptionColor })}
-              >
-                <SelectTrigger aria-label={`Color of ${name}`} className="w-36 shrink-0">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {cadOptionColors.map((color) => (
-                    <SelectItem key={color} value={color}>
-                      <Badge variant={color}>{COLOR_NAMES[color]}</Badge>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <div className="ml-auto flex shrink-0 items-center gap-1">
+              <div className="flex shrink-0 items-center">
                 <IconButton
                   size="sm"
                   variant="ghost"
@@ -140,21 +163,25 @@ export function CadOptionsEditor({
                 >
                   <ChevronDown />
                 </IconButton>
-                <IconButton
-                  size="sm"
-                  variant="ghost"
-                  label={`Remove ${name}`}
-                  disabled={rows.length === 1 || builtIn.includes(row.key ?? "")}
-                  onClick={() => remove(index)}
-                >
-                  <Trash2 />
-                </IconButton>
+                {builtIn.includes(row.key ?? "") ? (
+                  <span aria-hidden className="size-8" />
+                ) : (
+                  <IconButton
+                    size="sm"
+                    variant="ghost"
+                    label={`Remove ${name}`}
+                    disabled={rows.length === 1}
+                    onClick={() => remove(index)}
+                  >
+                    <Trash2 />
+                  </IconButton>
+                )}
               </div>
             </li>
           );
         })}
       </ul>
-      <div className="flex flex-wrap items-end justify-between gap-4 border-t border-border px-5 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-3 py-3 sm:px-5">
         <Button
           type="button"
           size="sm"

@@ -473,7 +473,14 @@ function cadChanges(metadata: Values): FieldChange[] {
   return changes;
 }
 
-const labelOf = (key: string) => humanize(key.replace(/Url$/, ""));
+/** Fields whose key isn't what the page calls them. */
+const FIELD_LABELS: Record<string, string> = {
+  accessMode: "How people get in",
+  radioEnabled: "Radio",
+  body: "Text"
+};
+
+const labelOf = (key: string) => FIELD_LABELS[key] ?? humanize(key.replace(/Url$/, ""));
 
 /** A stored value as a person would say it, or null when there's no good way to. */
 function readable(key: string, value: unknown): string | null {

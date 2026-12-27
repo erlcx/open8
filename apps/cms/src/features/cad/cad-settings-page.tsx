@@ -13,14 +13,16 @@ import {
   LoadingState,
   PageHeader,
   SaveBar,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
+  SegmentedControl,
+  SegmentedControlItem,
   Stack,
   Switch,
-  useToast
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  useToast,
+  withImageSize
 } from "@open8/ui";
 import {
   builtInUnitStatuses,
@@ -38,6 +40,7 @@ import {
 } from "../../lib/api";
 import { useCadSettings, useUpdateCadSettings } from "../../lib/cad";
 import { useDraft } from "../../lib/use-draft";
+import { useSearchParamState } from "../../lib/use-search-param";
 import { useUnsavedChanges } from "../../lib/use-unsaved-changes";
 import { useCommunityContext } from "../communities/community-layout";
 import { CadOptionsEditor, toInput, toRows, type OptionRow } from "./cad-options-editor";
@@ -48,18 +51,15 @@ export function CadSettingsPage() {
 
   return (
     <Stack gap="lg" className="max-w-3xl">
-      <PageHeader title="CAD modules" />
+      <PageHeader title="CAD" />
       {!viewer.canManageCadSettings ? (
-        <Forbidden description="You don't have permission to configure the CAD." />
+        <Forbidden description="Your ranks don't let you change the CAD." />
       ) : query.isPending ? (
         <LoadingState label="Loading CAD settings…" />
       ) : query.isError ? (
         <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
       ) : (
-        <>
-          <Switches {...query.data} />
-          <SavedSettings settings={query.data.settings} />
-        </>
+        <Settings {...query.data} />
       )}
     </Stack>
   );
@@ -83,7 +83,7 @@ function Section({
   );
 }
 
-/** What the CAD has in it. Each switch saves at once. */
+/** What the CAD has in it. Each switch saves at once, unlike the other tabs. */
 function Switches({ settings, catalog }: CadSettingsResponse) {
   const { toast } = useToast();
   const update = useUpdateCadSettings();
@@ -106,12 +106,14 @@ function Switches({ settings, catalog }: CadSettingsResponse) {
           onChange={(on) => change(label, on, { modules: { [key]: on } })}
         />
       ))}
-      <SwitchRow
-        label="Patient care notes"
-        description="Lets Fire/EMS write medical notes on an incident report."
-        checked={settings.fireEms.patientCareNotes}
-        onChange={(on) => change("Patient care notes", on, { fireEms: { patientCareNotes: on } })}
-      />
+      {settings.modules.fire_ems ? (
+        <SwitchRow
+          label="Patient care notes"
+          description="Fire and EMS can write medical notes on an incident report."
+          checked={settings.fireEms.patientCareNotes}
+          onChange={(on) => change("Patient care notes", on, { fireEms: { patientCareNotes: on } })}
+        />
+      ) : null}
     </Card>
   );
 }
@@ -181,9 +183,10 @@ function toDraft({ map, history, ...lists }: CadModuleSettings): Draft {
   };
 }
 
-/** Everything that waits for the save bar. */
-function SavedSettings({ settings }: { settings: CadModuleSettings }) {
+/** The switches, and three tabs of one draft that the save bar saves together. */
+function Settings({ settings, catalog }: CadSettingsResponse) {
   const { toast } = useToast();
+  const [tab, setTab] = useSearchParamState("tab", "features", { replace: true });
   const update = useUpdateCadSettings();
   const saved = toDraft(settings);
   const { draft, edit, discard, dirty } = useDraft(saved);
@@ -219,12 +222,10 @@ function SavedSettings({ settings }: { settings: CadModuleSettings }) {
           edit(toDraft(next));
           toast({ title: "CAD settings saved", variant: "success" });
         },
-        // The server saves one part after the other, so it can stop halfway. The settings are
-        // loaded again after a failure, and whatever didn't make it still counts as unsaved.
         onError: (error) =>
           toast({
-            title: "Couldn't save everything",
-            description: `${errorMessage(error)} What wasn't saved is still on this page.`,
+            title: "Nothing was saved. Your changes are still here",
+            description: errorMessage(error),
             variant: "destructive"
           })
       }
@@ -233,69 +234,87 @@ function SavedSettings({ settings }: { settings: CadModuleSettings }) {
 
   return (
     <form
-      className="flex flex-col gap-10 pt-4"
+      className="flex flex-col gap-6"
       onSubmit={(event) => {
         event.preventDefault();
         if (dirty && !problem) save();
       }}
     >
-      <Section
-        title="Unit statuses"
-        description={`The CAD needs ${new Intl.ListFormat("en-GB").format(builtInNames)}. You can rename them, but not remove them.`}
-      >
-        <CadOptionsEditor
-          noun="status"
-          example="At hospital"
-          builtIn={builtInUnitStatuses}
-          rows={draft.unitStatuses}
-          onChange={(unitStatuses) => edit({ unitStatuses })}
-        />
-      </Section>
-      <Section title="Call priorities" description="The first is P1. Its calls are at the top of the board.">
-        <CadOptionsEditor
-          noun="priority"
-          example="Officer down"
-          defaultLabel="New calls start as"
-          rows={draft.callPriorities}
-          onChange={(callPriorities) => edit({ callPriorities })}
-        />
-      </Section>
-      <Section title="Incident types" description="What Fire/EMS can file a report about.">
-        <CadOptionsEditor
-          noun="type"
-          example="Hazmat"
-          rows={draft.incidentTypes}
-          onChange={(incidentTypes) => edit({ incidentTypes })}
-        />
-      </Section>
-      <Section title="Live map">
-        <MapFields
-          map={draft.map}
-          onChange={(map) => edit({ map })}
-          builtIn={settings.map.calibrationSource === "platform" ? settings.map.calibration : null}
-        />
-      </Section>
-      <Section title="History">
-        <Card className="p-5">
-          <Field>
-            <FieldLabel>Days to show</FieldLabel>
-            <FieldControl>
-              <Input
-                type="number"
-                inputMode="numeric"
-                value={draft.retentionDays}
-                onChange={(event) => edit({ retentionDays: event.target.value })}
-                placeholder="90"
-                className="w-32"
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList className="gap-4 overflow-x-auto overflow-y-hidden whitespace-nowrap sm:gap-6">
+          <TabsTrigger value="features">Features</TabsTrigger>
+          <TabsTrigger value="lists">Statuses and priorities</TabsTrigger>
+          <TabsTrigger value="map">Map</TabsTrigger>
+          <TabsTrigger value="history">History</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="features">
+          <Switches settings={settings} catalog={catalog} />
+        </TabsContent>
+
+        <TabsContent value="lists" className="flex flex-col gap-10">
+          <Section
+            title="Unit statuses"
+            description={`The CAD needs ${new Intl.ListFormat("en-US").format(builtInNames)}. You can rename them, but not remove them.`}
+          >
+            <CadOptionsEditor
+              noun="status"
+              example="At hospital"
+              builtIn={builtInUnitStatuses}
+              rows={draft.unitStatuses}
+              onChange={(unitStatuses) => edit({ unitStatuses })}
+            />
+          </Section>
+          <Section
+            title="Call priorities"
+            description="The first is the most urgent, and its calls are at the top of the board."
+          >
+            <CadOptionsEditor
+              noun="priority"
+              example="Officer down"
+              defaultLabel="New calls start as"
+              rows={draft.callPriorities}
+              onChange={(callPriorities) => edit({ callPriorities })}
+            />
+          </Section>
+          {settings.modules.fire_ems ? (
+            <Section title="Incident types" description="What Fire and EMS can write a report about.">
+              <CadOptionsEditor
+                noun="type"
+                example="Hazmat"
+                rows={draft.incidentTypes}
+                onChange={(incidentTypes) => edit({ incidentTypes })}
               />
-            </FieldControl>
-            <FieldDescription>
-              How far back closed calls and old records go in the CAD. Leave it empty to show everything.
-              Nothing gets deleted.
-            </FieldDescription>
-          </Field>
-        </Card>
-      </Section>
+            </Section>
+          ) : null}
+        </TabsContent>
+
+        <TabsContent value="map">
+          <MapFields map={draft.map} onChange={(map) => edit({ map })} current={settings.map} />
+        </TabsContent>
+
+        <TabsContent value="history">
+          <Card className="p-5">
+            <Field>
+              <FieldLabel>Days to show</FieldLabel>
+              <FieldControl>
+                <Input
+                  type="number"
+                  inputMode="numeric"
+                  value={draft.retentionDays}
+                  onChange={(event) => edit({ retentionDays: event.target.value })}
+                  placeholder="90"
+                  className="w-32"
+                />
+              </FieldControl>
+              <FieldDescription>
+                How far back closed calls and old records go in the CAD. Leave it empty to show
+                everything. Nothing gets deleted.
+              </FieldDescription>
+            </Field>
+          </Card>
+        </TabsContent>
+      </Tabs>
 
       <SaveBar dirty={dirty} saving={update.isPending} onDiscard={discard} problem={problem} />
     </form>
@@ -305,38 +324,38 @@ function SavedSettings({ settings }: { settings: CadModuleSettings }) {
 function MapFields({
   map,
   onChange,
-  builtIn
+  current
 }: {
   map: Draft["map"];
   onChange: (map: Draft["map"]) => void;
-  /** The edges of the built-in map, when that's what's in use. */
-  builtIn: CadMapCalibration | null;
+  /** The map in use. */
+  current: CadMapConfig;
 }) {
   const ownEdges = Object.values(map.extents).some(Boolean);
+  const builtIn = current.calibrationSource === "platform" ? current.calibration : null;
 
   return (
-    <Card className="flex flex-col gap-4 p-5">
-      <Field>
-        <FieldLabel>Map</FieldLabel>
-        <Select
-          value={map.source}
-          onValueChange={(source) =>
-            onChange(
-              source === "custom"
-                ? { ...map, source }
-                : { source: "erlc_default", imageUrl: null, extents: NO_EXTENTS }
-            )
-          }
-        >
-          <SelectTrigger className="max-w-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="erlc_default">Built-in ER:LC map</SelectItem>
-            <SelectItem value="custom">Your own picture</SelectItem>
-          </SelectContent>
-        </Select>
-      </Field>
+    <Card className="flex flex-col gap-5 p-5">
+      <SegmentedControl
+        aria-label="Map"
+        className="self-start bg-background"
+        value={map.source}
+        onValueChange={(source) => {
+          if (source === "custom") onChange({ ...map, source });
+          if (source === "erlc_default") onChange({ source, imageUrl: null, extents: NO_EXTENTS });
+        }}
+      >
+        <SegmentedControlItem value="erlc_default">ER:LC map</SegmentedControlItem>
+        <SegmentedControlItem value="custom">Your own picture</SegmentedControlItem>
+      </SegmentedControl>
+
+      {map.source === "erlc_default" && current.source === "erlc_default" && current.imageUrl ? (
+        <img
+          src={withImageSize(current.imageUrl, "md")}
+          alt="The ER:LC map"
+          className="max-h-80 self-start rounded object-contain"
+        />
+      ) : null}
 
       {map.source === "custom" ? (
         <>
@@ -353,8 +372,8 @@ function MapFields({
           <fieldset>
             <legend className="text-sm font-medium">Where the picture's edges are in the game</legend>
             <p className="text-sm text-muted-foreground">
-              Point at someone on the live map to read their coordinates. Leave all four empty if your
-              picture covers the same area as the built-in map.
+              Leave all four empty if your picture covers the same area as the ER:LC map. To find an
+              edge, point at someone on the live map to read their coordinates.
             </p>
             <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
               {EDGES.map(({ key, label }) => (
@@ -380,7 +399,7 @@ function MapFields({
         <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
           The edges of this map were changed for your community.
           <Button variant="outline" size="sm" type="button" onClick={() => onChange({ ...map, extents: NO_EXTENTS })}>
-            Use the built-in edges
+            Use the normal edges
           </Button>
         </div>
       ) : null}
