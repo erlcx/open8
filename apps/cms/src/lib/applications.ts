@@ -9,7 +9,7 @@ import {
   type DenyApplicationInput,
   type UpdateApplicationFormInput
 } from "./api";
-import { invalidateCommunity } from "./query-keys";
+import { invalidateAfterDelete, invalidateCommunity } from "./query-keys";
 import { useFollowSlug } from "./use-follow-slug";
 
 /**
@@ -78,7 +78,7 @@ export function useDeleteApplicationForm(formRef: string) {
   return useMutation({
     mutationFn: () => api.deleteApplicationForm(formRef),
     onSuccess: () => {
-      invalidateCommunity(queryClient);
+      invalidateAfterDelete(queryClient, applicationKeys.form(formRef));
     }
   });
 }

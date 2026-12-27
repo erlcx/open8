@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, type CreateDocumentInput, type UpdateDocumentInput } from "./api";
-import { invalidateCommunity } from "./query-keys";
+import { invalidateAfterDelete, invalidateCommunity } from "./query-keys";
 import { useFollowSlug } from "./use-follow-slug";
 
 /** Query keys for documents, all nested under the community scope. */
@@ -73,7 +73,7 @@ export function useDeleteDocument(documentRef: string) {
   return useMutation({
     mutationFn: () => api.deleteDocument(documentRef),
     onSuccess: () => {
-      invalidateCommunity(queryClient);
+      invalidateAfterDelete(queryClient, documentKeys.detail(documentRef), documentKeys.versions(documentRef));
     }
   });
 }

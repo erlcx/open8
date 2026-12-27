@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, type CreateRankInput, type RankList, type RankOrderItem, type UpdateRankInput } from "./api";
-import { invalidateCommunity } from "./query-keys";
+import { invalidateAfterDelete, invalidateCommunity } from "./query-keys";
 
 const rankKeys = {
   all: () => ["community", "ranks"] as const,
@@ -97,8 +97,8 @@ export function useDeleteRank() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (rankId: string) => api.deleteRank(rankId),
-    onSuccess: () => {
-      invalidateCommunity(queryClient);
+    onSuccess: (_result, rankId) => {
+      invalidateAfterDelete(queryClient, rankKeys.detail(rankId));
     }
   });
 }

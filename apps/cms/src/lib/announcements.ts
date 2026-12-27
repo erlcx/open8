@@ -3,7 +3,7 @@ import { useToast } from "@open8/ui";
 import { errorMessage } from "@open8/api-client";
 
 import { api, type AnnouncementRow, type CreateAnnouncementInput, type UpdateAnnouncementInput } from "./api";
-import { invalidateCommunity } from "./query-keys";
+import { invalidateAfterDelete, invalidateCommunity } from "./query-keys";
 import { useFollowSlug } from "./use-follow-slug";
 
 /** Query keys for announcements, all nested under the community scope. */
@@ -80,7 +80,7 @@ export function useDeleteAnnouncement(announcementRef: string) {
   return useMutation({
     mutationFn: () => api.deleteAnnouncement(announcementRef),
     onSuccess: () => {
-      invalidateCommunity(queryClient);
+      invalidateAfterDelete(queryClient, announcementKeys.detail(announcementRef));
     }
   });
 }

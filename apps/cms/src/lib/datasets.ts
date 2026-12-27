@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, type CreateDatasetInput, type UpdateDatasetInput } from "./api";
-import { invalidateCommunity } from "./query-keys";
+import { invalidateAfterDelete, invalidateCommunity } from "./query-keys";
 import { useFollowSlug } from "./use-follow-slug";
 
 export const datasetKeys = {
@@ -51,7 +51,7 @@ export function useDeleteDataset(datasetRef: string) {
   return useMutation({
     mutationFn: () => api.deleteDataset(datasetRef),
     onSuccess: () => {
-      invalidateCommunity(queryClient);
+      invalidateAfterDelete(queryClient, datasetKeys.detail(datasetRef));
     }
   });
 }

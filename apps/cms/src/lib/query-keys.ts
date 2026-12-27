@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/react-query";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
 /**
  * Everything the CMS caches about the community is keyed `["community", …]`,
@@ -22,4 +22,19 @@ export const communityKeys = {
  */
 export function invalidateCommunity(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: communityKeys.scope });
+}
+
+/**
+ * After deleting something: refresh everything but its own page, which is still open for a
+ * moment and would only be told that it's gone.
+ */
+export function invalidateAfterDelete(queryClient: QueryClient, ...deleted: QueryKey[]) {
+  for (const queryKey of deleted) {
+    void queryClient.invalidateQueries({ queryKey, refetchType: "none" });
+  }
+  const gone = new Set(deleted.flatMap((queryKey) => queryClient.getQueryCache().findAll({ queryKey })));
+  return queryClient.invalidateQueries({
+    queryKey: communityKeys.scope,
+    predicate: (query) => !gone.has(query)
+  });
 }

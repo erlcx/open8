@@ -7,7 +7,7 @@ import {
   type UpdateLicenseInput,
   type UpdateLicenseTypeInput
 } from "./api";
-import { invalidateCommunity } from "./query-keys";
+import { invalidateAfterDelete, invalidateCommunity } from "./query-keys";
 import { useFollowSlug } from "./use-follow-slug";
 
 // --- license types (owner-defined: Driver, CCW, …) -------------------------
@@ -62,7 +62,7 @@ export function useDeleteLicenseType(typeRef: string) {
   return useMutation({
     mutationFn: () => api.deleteLicenseType(typeRef),
     onSuccess: () => {
-      invalidateCommunity(queryClient);
+      invalidateAfterDelete(queryClient, licenseTypeKeys.detail(typeRef));
     }
   });
 }

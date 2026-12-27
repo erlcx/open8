@@ -25,7 +25,8 @@ interface CommunityNavProps {
 /** The first of the Members tabs this person may open. */
 function membersEntry(viewer: CommunityViewer) {
   if (viewer.canReadMembers) return "/members";
-  return viewer.canManageActivity ? "/hours" : "/warnings";
+  if (viewer.canManageActivity) return "/hours";
+  return viewer.canManageWarnings ? "/warnings" : "/characters";
 }
 
 export function CommunityNav({ community, viewer }: CommunityNavProps) {
@@ -46,7 +47,11 @@ export function CommunityNav({ community, viewer }: CommunityNavProps) {
         "/warnings",
         ...(viewer.canReadRecords ? ["/characters"] : [])
       ],
-      show: viewer.canReadMembers || viewer.canManageActivity || viewer.canManageWarnings
+      show:
+        viewer.canReadMembers ||
+        viewer.canManageActivity ||
+        viewer.canManageWarnings ||
+        viewer.canReadRecords
     },
     // Staff who can read everyone's characters find them beside the members instead.
     { label: "My characters", to: "/characters", icon: <Contact />, show: !viewer.canReadRecords },
