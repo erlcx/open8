@@ -12,20 +12,19 @@ a fallback. The platform API seeds its default-asset registry from
 - **Rank insignia** (`rank-*.png`) — gold chevrons, bars, and a command star.
 - **Department icons** (`dept-*.png`) — police, fire, EMS (Star of Life), dispatch,
   civilian, as white glyphs on a colored tile.
-- **ER:LC live map** (`erlc-map-fall.webp`) — the official ER:LC "Fall (blank)"
-  map, used as the default base image for the CAD live map on ER:LC communities.
-  Its `metadata.mapCalibration` maps game `x`/`z` onto the (square) image. PRC's
-  `LocationX`/`LocationZ` are pixel coordinates on this very image, measured from
-  its top-left corner, so the calibration is just `0..3121` on both axes. A
-  community can override the image and calibration in CAD settings.
+- **ER:LC live map** (`erlc-map.webp`) — the official ER:LC "Fall (postals)" map, the
+  CAD's default map. `metadata.mapCalibration` says where the picture's edges are in the
+  game. PRC documents `LocationX`/`LocationZ` as measured from the middle of the map (+X
+  right, +Z down); we take one unit as one pixel, which hasn't been checked against a live
+  server on the current map. A community can correct the edges in CAD settings.
 
 ## Provenance & licensing
 
 - Rank insignia and department glyphs are generated from the sibling `*.svg`
   sources — standard geometric symbols (chevrons/bars/stars/Star of Life/etc.),
   not third-party artwork.
-- `erlc-map-fall.webp` is the official ER:LC map published by Police Roleplay
-  Community at `https://api.erlc.gg/maps/fall_blank.png` (converted to WebP). It is
+- `erlc-map.webp` is the official ER:LC map published by Police Roleplay
+  Community at `https://api.erlc.gg/maps/fall_postals.png` (converted to WebP). It is
   used to render the live map for ER:LC private-server communities.
 
 ## Regenerating
@@ -37,7 +36,7 @@ the manifest with dimensions + content hashes). To change an asset, edit its `.s
 
 ```bash
 # fetch the map once (api.erlc.gg requires a browser User-Agent)
-curl -L -H 'User-Agent: Mozilla/5.0' -o /tmp/erlc-assets/fall_blank.png https://api.erlc.gg/maps/fall_blank.png
+curl -L -H 'User-Agent: Mozilla/5.0' -o /tmp/erlc-assets/fall_postals.png https://api.erlc.gg/maps/fall_postals.png
 node apps/cdn/assets/system/generate.mjs
 ```
 

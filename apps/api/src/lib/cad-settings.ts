@@ -11,7 +11,7 @@ import {
   type CadModule
 } from "@open8/types";
 
-const DEFAULT_ERLC_MAP_ASSET_ID = "erlc-map-fall";
+const DEFAULT_ERLC_MAP_ASSET_ID = "erlc-map";
 
 /** Whether a string is a known CAD module key. */
 export function isCadModule(value: string): value is CadModule {

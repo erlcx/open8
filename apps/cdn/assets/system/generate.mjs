@@ -13,7 +13,7 @@ const require = createRequire(join(OUT, "../../"));
 const sharp = require("sharp");
 
 // The ER:LC map source PNG (download once — see README). Override with ERLC_MAP_SRC.
-const MAP_SRC = process.env.ERLC_MAP_SRC ?? "/tmp/erlc-assets/fall_blank.png";
+const MAP_SRC = process.env.ERLC_MAP_SRC ?? "/tmp/erlc-assets/fall_postals.png";
 
 mkdirSync(OUT, { recursive: true });
 
@@ -167,12 +167,12 @@ for (const a of rasterAssets) {
 // The ER:LC live-map base image → full-resolution WebP.
 const mapPng = readFileSync(MAP_SRC);
 const mapMeta = await sharp(mapPng).metadata();
-const mapWebp = await sharp(mapPng).webp({ quality: 82 }).toBuffer();
-writeFileSync(join(OUT, "erlc-map-fall.webp"), mapWebp);
+const mapWebp = await sharp(mapPng).webp({ quality: 80 }).toBuffer();
+writeFileSync(join(OUT, "erlc-map.webp"), mapWebp);
 manifestAssets.push({
-  id: "erlc-map-fall",
-  label: "ER:LC — Liberty County (Fall)",
-  file: "erlc-map-fall.webp",
+  id: "erlc-map",
+  label: "ER:LC map with postals",
+  file: "erlc-map.webp",
   contentType: "image/webp",
   width: mapMeta.width,
   height: mapMeta.height,
@@ -181,18 +181,15 @@ manifestAssets.push({
   hash: sha256(mapWebp),
   metadata: {
     provider: "erlc",
-    source: "https://api.erlc.gg/maps/fall_blank.png",
-    // World→image calibration for the live map. The world extents map linearly
-    // onto the (square) image; a consumer normalizes (x - min)/(max - min).
-    // ER:LC's `LocationX`/`LocationZ` are already *pixel* coordinates on this
-    // official image, measured from its top-left corner — so the extents are
-    // simply 0..<image size> on both axes. Adjustable per community in CAD
-    // settings for anyone using a differently cropped base map.
+    source: "https://api.erlc.gg/maps/fall_postals.png",
+    // Where the picture's edges are in the game. PRC documents `LocationX`/`LocationZ` as
+    // measured from the middle of the map, +X right and +Z down, and we take one unit as
+    // one pixel of this picture. Communities can correct it in the CAD settings.
     mapCalibration: {
-      worldMinX: 0,
-      worldMaxX: mapMeta.width,
-      worldMinZ: 0,
-      worldMaxZ: mapMeta.height
+      worldMinX: -mapMeta.width / 2,
+      worldMaxX: mapMeta.width / 2,
+      worldMinZ: -mapMeta.height / 2,
+      worldMaxZ: mapMeta.height / 2
     }
   }
 });

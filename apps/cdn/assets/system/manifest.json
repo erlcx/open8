@@ -146,25 +146,25 @@
       "hash": "154ed1e38a16897b"
     },
     {
-      "id": "erlc-map-fall",
-      "label": "ER:LC — Liberty County (Fall)",
-      "file": "erlc-map-fall.webp",
+      "id": "erlc-map",
+      "label": "ER:LC map with postals",
+      "file": "erlc-map.webp",
       "contentType": "image/webp",
-      "width": 3121,
-      "height": 3121,
+      "width": 5355,
+      "height": 5355,
       "purposes": [
         "cad_map"
       ],
       "version": "1",
-      "hash": "7923661153c20b96",
+      "hash": "05eee0c19e9b5b25",
       "metadata": {
         "provider": "erlc",
-        "source": "https://api.erlc.gg/maps/fall_blank.png",
+        "source": "https://api.erlc.gg/maps/fall_postals.png",
         "mapCalibration": {
-          "worldMinX": 0,
-          "worldMaxX": 3121,
-          "worldMinZ": 0,
-          "worldMaxZ": 3121
+          "worldMinX": -2677.5,
+          "worldMaxX": 2677.5,
+          "worldMinZ": -2677.5,
+          "worldMaxZ": 2677.5
         }
       }
     }

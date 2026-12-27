@@ -433,12 +433,8 @@ function fitRect(panel: Size | null, natural: Size | null): Size | null {
 /**
  * Project a player's world location to a 0–100% position within the image.
  *
- * For ER:LC the "world" units are not studs about the map centre: `LocationX` /
- * `LocationZ` are pixel coordinates on PRC's official 3121×3121 map image,
- * measured from its top-left corner (+X right, +Z down). The default calibration
- * is therefore 0..3121 on both axes — verified against real telemetry, e.g.
- * (1955, 1178) resolves to postal 910 / 9101 Maple Street, which is exactly
- * where that pixel falls on the official postals map.
+ * ER:LC measures from the middle of its map, +X right and +Z down. The map asset's
+ * manifest says where the picture's edges fall in that system.
  */
 function projectPlayer(player: LivePlayer, cal: CadMapCalibration): { left: number; top: number } | null {
   if (!player.location) return null;
