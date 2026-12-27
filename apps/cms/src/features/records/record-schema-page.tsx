@@ -5,7 +5,7 @@ import { useDatasets } from "../../lib/datasets";
 import { useRecordFields } from "../../lib/record-schemas";
 import { errorMessage, isForbidden } from "@open8/api-client";
 import { usePageTitle } from "../../lib/use-page-title";
-import { BackLink } from "../../components/back-link";
+import { BackLink } from "@open8/app-shell";
 import { useCommunityContext } from "../communities/community-layout";
 import { FieldsEditor } from "./fields-editor";
 import { RECORD_TYPE_BY_KEY, isFirstClassRecordType } from "./record-types";

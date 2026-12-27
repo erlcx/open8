@@ -27,7 +27,7 @@ import { errorMessage } from "@open8/api-client";
 import { Audience } from "../../components/audience";
 import { NewPostDialog } from "../../components/new-post-dialog";
 import { formatDate } from "../../lib/format";
-import { useSearchParamState } from "../../lib/use-search-param";
+import { useSearchParamState } from "@open8/app-shell";
 import { useCommunityContext } from "../communities/community-layout";
 
 export function DocumentsPage() {

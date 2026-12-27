@@ -51,7 +51,7 @@ import type { MediaLibraryImage, ScopedDefault } from "../../lib/api";
 import { errorMessage } from "@open8/api-client";
 import { useArchiveScopedImage, useMediaLibrary, useUpdateScopedImage } from "../../lib/media";
 import { formatDate } from "../../lib/format";
-import { usePageParam, useSearchParamState } from "../../lib/use-search-param";
+import { usePageParam, useSearchParamState } from "@open8/app-shell";
 import { useCommunityContext } from "../communities/community-layout";
 
 const scopeLabel = new Map<ImageScope, string>(imageScopeCatalog.map((s) => [s.key, s.label]));

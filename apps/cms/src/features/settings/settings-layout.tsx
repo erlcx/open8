@@ -3,7 +3,7 @@ import { Link, Navigate, Outlet, useLocation } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
 import { Card, cn, EmptyState, PageHeader, Stack } from "@open8/ui";
 
-import { BackLink } from "../../components/back-link";
+import { BackLink } from "@open8/app-shell";
 import { useCommunityContext } from "../communities/community-layout";
 import { visibleSections } from "./sections";
 

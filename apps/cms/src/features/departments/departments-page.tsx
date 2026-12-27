@@ -31,7 +31,7 @@ import { useArchiveDepartment, useDepartments } from "../../lib/departments";
 import { errorMessage, isForbidden } from "@open8/api-client";
 import type { DepartmentListItem } from "../../lib/api";
 import { useConfirm } from "../../lib/use-confirm";
-import { useSearchParamState } from "../../lib/use-search-param";
+import { useSearchParamState } from "@open8/app-shell";
 import { useCommunityContext } from "../communities/community-layout";
 import { archiveConsequence } from "./archive-copy";
 import { DepartmentFormDialog } from "./department-form-dialog";

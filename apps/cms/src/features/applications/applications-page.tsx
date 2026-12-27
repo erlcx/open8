@@ -27,7 +27,7 @@ import type { ApplicationFormListItem, ApplicationResponseListItem } from "../..
 import { useApplicationForms, useApplicationResponses } from "../../lib/applications";
 import { errorMessage, isForbidden } from "@open8/api-client";
 import { formatDateTime } from "../../lib/format";
-import { useSearchParamState } from "../../lib/use-search-param";
+import { useSearchParamState } from "@open8/app-shell";
 import { useCommunityContext } from "../communities/community-layout";
 import { ApplicantIdentity } from "./applicant-identity";
 import { ApplicationFormDialog } from "./application-form-dialog";

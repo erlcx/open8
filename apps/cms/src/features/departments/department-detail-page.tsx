@@ -25,14 +25,13 @@ import {
 } from "@open8/ui";
 import { errorMessage, isForbidden } from "@open8/api-client";
 
-import { BackLink } from "../../components/back-link";
+import { BackLink, useSearchParamState } from "@open8/app-shell";
 import { MemberLink } from "../../components/member-link";
 import type { DepartmentDetail, DepartmentMember } from "../../lib/api";
 import { useDepartment, useRemoveDepartmentMember } from "../../lib/departments";
 import { useRanks } from "../../lib/ranks";
 import { useConfirm } from "../../lib/use-confirm";
 import { usePageTitle } from "../../lib/use-page-title";
-import { useSearchParamState } from "../../lib/use-search-param";
 import { useCommunityContext } from "../communities/community-layout";
 import { ChangeRankDialog, type RankChange } from "../members/change-rank-dialog";
 import { MemberAvatar } from "../members/member-avatar";

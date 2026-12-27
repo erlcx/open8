@@ -18,7 +18,7 @@ import {
 } from "@open8/ui";
 import { errorMessage } from "@open8/api-client";
 
-import { BackLink } from "../../components/back-link";
+import { BackLink } from "@open8/app-shell";
 import { api } from "../../lib/api";
 import { useDiscord } from "../../lib/discord";
 import { useCommunityContext } from "../communities/community-layout";

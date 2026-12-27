@@ -26,7 +26,7 @@ import {
 } from "@open8/ui";
 
 import { errorMessage } from "@open8/api-client";
-import { BackLink } from "../../components/back-link";
+import { BackLink } from "@open8/app-shell";
 import { CopyInput } from "../../components/copy-input";
 import type { GameConnection, GameServerSummary } from "../../lib/api";
 import {

@@ -42,11 +42,10 @@ import {
 import type { DatasetDetail } from "../../lib/api";
 import { useDataset, useDatasets, useDeleteDataset, useUpdateDataset } from "../../lib/datasets";
 import { errorMessage, isForbidden } from "@open8/api-client";
-import { BackLink } from "../../components/back-link";
+import { BackLink, useSearchParamState } from "@open8/app-shell";
 import { DeleteSection } from "../../components/delete-section";
 import { useDraft } from "../../lib/use-draft";
 import { usePageTitle } from "../../lib/use-page-title";
-import { useSearchParamState } from "../../lib/use-search-param";
 import { alreadySaved, useUnsavedChanges } from "../../lib/use-unsaved-changes";
 import { FieldLine } from "../civilians/custom-fields";
 import { useCommunityContext } from "../communities/community-layout";

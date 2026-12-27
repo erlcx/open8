@@ -19,7 +19,7 @@ import {
 import type { Character, FieldDefinition } from "../../lib/api";
 import { useCharacter, useDeleteCharacter } from "../../lib/characters";
 import { errorMessage, isForbidden } from "@open8/api-client";
-import { BackLink } from "../../components/back-link";
+import { BackLink } from "@open8/app-shell";
 import { MemberLink } from "../../components/member-link";
 import { useCommunityContext } from "../communities/community-layout";
 import { useConfirm } from "../../lib/use-confirm";

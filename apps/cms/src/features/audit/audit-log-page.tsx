@@ -27,7 +27,7 @@ import { errorMessage } from "@open8/api-client";
 import type { AuditLogEntry } from "../../lib/api";
 import { useAuditLogFilterOptions, useAuditLogs } from "../../lib/audit";
 import { formatDateTime } from "../../lib/format";
-import { usePageParam } from "../../lib/use-search-param";
+import { usePageParam } from "@open8/app-shell";
 import { useCommunityContext } from "../communities/community-layout";
 import {
   actionOptions,

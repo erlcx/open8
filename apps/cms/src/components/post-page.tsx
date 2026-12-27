@@ -33,11 +33,10 @@ import { ApiError, errorMessage } from "@open8/api-client";
 import type { DocumentAudienceOptions, UpdateDocumentInput } from "../lib/api";
 import { useConfirm } from "../lib/use-confirm";
 import { useDraft } from "../lib/use-draft";
-import { useSearchParamState } from "../lib/use-search-param";
+import { BackLink, useSearchParamState } from "@open8/app-shell";
 import { alreadySaved, useUnsavedChanges } from "../lib/use-unsaved-changes";
 import { useCommunityContext } from "../features/communities/community-layout";
 import { Audience, AudienceFields, audienceOnly, audienceProblem, type AudienceTarget } from "./audience";
-import { BackLink } from "./back-link";
 import { Markdown, withoutTitle } from "./markdown";
 import { MarkdownEditor } from "./markdown-editor";
 

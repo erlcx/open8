@@ -23,7 +23,7 @@ import {
 } from "@open8/ui";
 import { errorMessage, isForbidden } from "@open8/api-client";
 
-import { BackLink } from "../../components/back-link";
+import { BackLink } from "@open8/app-shell";
 import type { MemberDetail } from "../../lib/api";
 import { useApplicationResponses } from "../../lib/applications";
 import { useCharacters } from "../../lib/characters";

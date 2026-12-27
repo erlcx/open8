@@ -32,7 +32,7 @@ import { errorMessage, isForbidden } from "@open8/api-client";
 import type { MemberListItem, MemberPosting } from "../../lib/api";
 import { formatDate } from "../../lib/format";
 import { useMembers } from "../../lib/members";
-import { useSearchParamState } from "../../lib/use-search-param";
+import { useSearchParamState } from "@open8/app-shell";
 import { useCommunityContext } from "../communities/community-layout";
 import { ChangeRankDialog, type RankChange } from "./change-rank-dialog";
 import { InvitedView } from "./invited-view";

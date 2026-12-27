@@ -40,7 +40,7 @@ import {
 } from "../../lib/api";
 import { useCadSettings, useUpdateCadSettings } from "../../lib/cad";
 import { useDraft } from "../../lib/use-draft";
-import { useSearchParamState } from "../../lib/use-search-param";
+import { useSearchParamState } from "@open8/app-shell";
 import { useUnsavedChanges } from "../../lib/use-unsaved-changes";
 import { useCommunityContext } from "../communities/community-layout";
 import { CadOptionsEditor, toInput, toRows, type OptionRow } from "./cad-options-editor";

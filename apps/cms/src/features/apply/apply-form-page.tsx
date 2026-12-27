@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError, errorMessage } from "@open8/api-client";
-import { useSession } from "@open8/app-shell";
+import { BackLink, useSession } from "@open8/app-shell";
 import {
   Alert,
   AlertDescription,
@@ -16,7 +16,6 @@ import {
   Stack
 } from "@open8/ui";
 
-import { BackLink } from "../../components/back-link";
 import { useApplyForm, useApplyForms, useMyApplications, useSubmitApplication } from "../../lib/applications";
 import { usePageTitle } from "../../lib/use-page-title";
 import { alreadySaved, useUnsavedChanges } from "../../lib/use-unsaved-changes";

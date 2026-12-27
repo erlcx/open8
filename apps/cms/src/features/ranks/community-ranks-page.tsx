@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { Button, Card, ErrorState, Forbidden, LoadingState, PageHeader, Stack } from "@open8/ui";
 import { errorMessage, isForbidden } from "@open8/api-client";
 
-import { BackLink } from "../../components/back-link";
+import { BackLink } from "@open8/app-shell";
 import type { ListedRank, Rank } from "../../lib/api";
 import { useMembers } from "../../lib/members";
 import { useRank, useRanks } from "../../lib/ranks";
