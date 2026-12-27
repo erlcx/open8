@@ -3,6 +3,7 @@ import * as SelectPrimitive from "@radix-ui/react-select";
 import { Check, ChevronDown } from "lucide-react";
 
 import { cn } from "../lib/utils";
+import { useFieldControlProps } from "./field";
 
 export const Select = SelectPrimitive.Root;
 export const SelectGroup = SelectPrimitive.Group;
@@ -14,6 +15,7 @@ export const SelectTrigger = React.forwardRef<
 >(({ className, children, ...props }, ref) => (
   <SelectPrimitive.Trigger
     ref={ref}
+    {...useFieldControlProps()}
     className={cn(
       // [&>span]: the SelectValue wrapper — let it shrink and truncate so a long
       // value (or icon + label) stays on one line instead of wrapping.

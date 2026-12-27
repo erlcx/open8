@@ -72,18 +72,26 @@ export const FieldLabel = React.forwardRef<
 });
 FieldLabel.displayName = "FieldLabel";
 
+function controlProps({ id, invalid, descriptionId, errorId }: FieldContextValue) {
+  return {
+    id,
+    "aria-invalid": invalid || undefined,
+    "aria-describedby": invalid ? errorId : descriptionId,
+  };
+}
+
 /** Wraps a single form control and injects id + aria wiring from the field. */
 export function FieldControl({ children }: { children: React.ReactElement }) {
-  const { id, invalid, descriptionId, errorId } = useFieldContext("FieldControl");
-  return (
-    <Slot
-      id={id}
-      aria-invalid={invalid || undefined}
-      aria-describedby={invalid ? errorId : descriptionId}
-    >
-      {children}
-    </Slot>
-  );
+  return <Slot {...controlProps(useFieldContext("FieldControl"))}>{children}</Slot>;
+}
+
+/**
+ * The same wiring for a control whose focusable part is inside it, where a `FieldControl`
+ * around it can't reach. Nothing outside a field.
+ */
+export function useFieldControlProps() {
+  const ctx = React.useContext(FieldContext);
+  return ctx ? controlProps(ctx) : undefined;
 }
 
 export const FieldDescription = React.forwardRef<HTMLParagraphElement, React.ComponentPropsWithoutRef<"p">>(

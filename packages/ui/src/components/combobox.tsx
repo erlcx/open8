@@ -4,6 +4,7 @@ import { Check, ChevronsUpDown } from "lucide-react";
 import { cn } from "../lib/utils";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "./command";
 import { EntityIcon } from "./entity-icon";
+import { useFieldControlProps } from "./field";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 
 export interface ComboboxOption {
@@ -43,11 +44,13 @@ export function Combobox({
 }: ComboboxProps) {
   const [open, setOpen] = React.useState(false);
   const listId = React.useId();
+  const fieldProps = useFieldControlProps();
   const selected = options.find((o) => o.value === value);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
+        {...fieldProps}
         type="button"
         role="combobox"
         aria-expanded={open}

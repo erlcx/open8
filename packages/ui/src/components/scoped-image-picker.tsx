@@ -54,7 +54,7 @@ const ACCEPT_HINT = "PNG, JPEG, WebP or GIF · up to 8 MB";
 
 /**
  * A scoped image control: a preview plus a picker dialog to upload a new image,
- * reuse an existing community image, or pick a platform default. Decoupled from any
+ * reuse an existing community image, or pick a built-in one. Decoupled from any
  * transport — the caller injects `upload`, `browse`, and `onRegister`. A freshly
  * uploaded image is registered into the scoped library so it becomes reusable.
  * Sensitive scopes pass `browsable={false}` to stay upload-only.
@@ -242,7 +242,7 @@ function PickerDialog({
       <DialogHeader>
         <DialogTitle>{title}</DialogTitle>
         <p className="text-sm text-muted-foreground">
-          Upload a new image, reuse one you've already added, or pick a platform default.
+          Upload a new image, reuse one you've already added, or pick a built-in one.
         </p>
       </DialogHeader>
 
@@ -350,11 +350,13 @@ function PickerLibraryTabs({
       <TabsContent value="defaults" className="mt-0">
         {state.status === "loading" ? (
           <GridLoading />
+        ) : state.status === "error" ? (
+          <ErrorState title="Couldn't load the defaults" description="Please try again." />
         ) : state.defaults.length === 0 ? (
           <EmptyState
             icon={<Sparkles aria-hidden />}
             title="No defaults"
-            description="There are no platform defaults for this field."
+            description="There are no built-in images for this field."
           />
         ) : (
           <ImageGrid items={state.defaults} value={value} onSelect={onSelect} />
@@ -390,6 +392,8 @@ function ImageGrid({
             key={item.id}
             type="button"
             title={item.label ?? undefined}
+            aria-label={item.label ?? "Untitled image"}
+            aria-pressed={selected}
             onClick={() => onSelect(item.url)}
             className="group flex flex-col gap-1.5 text-left"
           >
