@@ -9,6 +9,7 @@ import { requireRequestContext } from "../lib/context";
 import { discordConfigured } from "../lib/env";
 import { countWaitingApplications } from "./applications";
 import { getMemberDepartments } from "./members";
+import { countWaitingAppeals } from "./warnings";
 
 export async function registerHomeRoutes(app: FastifyInstance) {
   /** The caller's own place in the community, and what's waiting for them. */
@@ -17,7 +18,7 @@ export async function registerHomeRoutes(app: FastifyInstance) {
     const access = await getCommunityAccess(context);
     const { membership } = access;
 
-    const [departments, [staffRank], character, discordConnected, applicationsWaiting, checklist] = await Promise.all([
+    const [departments, [staffRank], character, discordConnected, applicationsWaiting, appealsWaiting, checklist] = await Promise.all([
       getMemberDepartments([membership.id]),
       db
         .select({ name: schema.ranks.name, iconUrl: schema.ranks.iconUrl })
@@ -41,6 +42,7 @@ export async function registerHomeRoutes(app: FastifyInstance) {
       }),
       isDiscordConnected(),
       countWaitingApplications(access),
+      countWaitingAppeals(access),
       loadChecklist(access)
     ]);
 
@@ -57,6 +59,7 @@ export async function registerHomeRoutes(app: FastifyInstance) {
       },
       discordConnected,
       applicationsWaiting,
+      appealsWaiting,
       checklist
     };
   });

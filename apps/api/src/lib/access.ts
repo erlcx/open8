@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, isNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { db, schema, type DbExecutor } from "@open8/db";
 import {
   canAccessCommunity,
@@ -168,12 +168,13 @@ function rankAssignments(rank: RankPermissionSource): PermissionAssignment[] {
 }
 
 /**
- * The ranks that count for a member right now. A department rank only does while the
- * member is in the department and the department isn't archived.
+ * The ranks that count for these members right now. A department rank only does while its
+ * holder is in the department and the department isn't archived.
  */
-export async function loadActiveRanks(tx: DbExecutor, membershipId: string) {
+export async function loadActiveRanks(tx: DbExecutor, membershipIds: string[]) {
   return tx
     .select({
+      membershipId: schema.memberRankAssignments.membershipId,
       permissions: schema.ranks.permissions,
       departmentId: schema.ranks.departmentId,
       isAdmin: schema.ranks.isAdmin,
@@ -189,13 +190,16 @@ export async function loadActiveRanks(tx: DbExecutor, membershipId: string) {
       schema.memberDepartmentAssignments,
       and(
         eq(schema.memberDepartmentAssignments.departmentId, schema.departments.id),
-        eq(schema.memberDepartmentAssignments.membershipId, membershipId),
+        eq(
+          schema.memberDepartmentAssignments.membershipId,
+          schema.memberRankAssignments.membershipId
+        ),
         isNull(schema.memberDepartmentAssignments.removedAt)
       )
     )
     .where(
       and(
-        eq(schema.memberRankAssignments.membershipId, membershipId),
+        inArray(schema.memberRankAssignments.membershipId, membershipIds),
         isNull(schema.memberRankAssignments.removedAt),
         isNull(schema.ranks.archivedAt),
         or(isNull(schema.ranks.departmentId), isNotNull(schema.memberDepartmentAssignments.id))
@@ -236,7 +240,7 @@ export function memberIdentity(membership: typeof schema.communityMemberships.$i
  */
 async function loadMembershipPermissions(membershipId: string) {
   const [rankRows, everyoneRank] = await Promise.all([
-    loadActiveRanks(db, membershipId),
+    loadActiveRanks(db, [membershipId]),
     db.query.ranks.findFirst({
       where: and(eq(schema.ranks.systemKey, "everyone"), isNull(schema.ranks.archivedAt))
     })

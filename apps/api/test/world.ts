@@ -77,7 +77,8 @@ export async function createWorld(api: TestApi) {
         "cms.ranks.manage",
         "cms.members.read",
         "cms.members.manage",
-        "cms.applications.review"
+        "cms.applications.review",
+        "cms.warnings.manage"
       ]
     }),
     officer: await giveRank("officer", {

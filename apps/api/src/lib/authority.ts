@@ -13,26 +13,29 @@ type ManageKey =
   | "cms.activity.manage"
   | "cms.warnings.manage";
 
-/** Where a member stands. Positions count down: 0 is the top, Infinity is no rank. */
-async function loadStanding(
+/** Where members stand. Positions count down: 0 is the top, Infinity is no rank. */
+async function loadStandings(
   tx: DbExecutor,
-  membershipId: string,
+  membershipIds: string[],
   key: ManageKey,
   departmentId: string | null
 ) {
-  const ranks = await loadActiveRanks(tx, membershipId);
-  const highest = (ladder: string | null) =>
-    Math.min(
-      Infinity,
-      ...ranks.filter((rank) => rank.departmentId === ladder).map((rank) => rank.position)
-    );
-  return {
-    community: highest(null),
-    department: departmentId ? highest(departmentId) : Infinity,
-    /** Holds a community rank that manages every department, so stands above their ladders. */
-    managesEveryDepartment: ranks.some(
-      (rank) => !rank.departmentId && (rank.isAdmin || rank.permissions.includes(key))
-    )
+  const all = await loadActiveRanks(tx, membershipIds);
+  return (membershipId: string) => {
+    const ranks = all.filter((rank) => rank.membershipId === membershipId);
+    const highest = (ladder: string | null) =>
+      Math.min(
+        Infinity,
+        ...ranks.filter((rank) => rank.departmentId === ladder).map((rank) => rank.position)
+      );
+    return {
+      community: highest(null),
+      department: departmentId ? highest(departmentId) : Infinity,
+      /** Holds a community rank that manages every department, so stands above their ladders. */
+      managesEveryDepartment: ranks.some(
+        (rank) => !rank.departmentId && (rank.isAdmin || rank.permissions.includes(key))
+      )
+    };
   };
 }
 
@@ -48,9 +51,30 @@ export async function loadAuthority(
   departmentId: string | null
 ) {
   const isOwner = isCommunityOwner(access.subject);
-  const own = await loadStanding(tx, access.membership.id, key, departmentId);
+  const ownId = access.membership.id;
+  const own = (await loadStandings(tx, [ownId], key, departmentId))(ownId);
   const aboveLadder = isOwner || (departmentId !== null && own.managesEveryDepartment);
   const level = aboveLadder ? -Infinity : departmentId ? own.department : own.community;
+
+  /** Those of these members the caller is above, by id. */
+  async function outranked(targets: Pick<Membership, "id" | "accountId">[]) {
+    if (isOwner) return new Set(targets.map(({ id }) => id));
+    const standingOf = await loadStandings(
+      tx,
+      targets.map(({ id }) => id),
+      key,
+      departmentId
+    );
+    const isBelow = (target: Pick<Membership, "id" | "accountId">) => {
+      if (target.accountId === access.community.ownerAccountId) return false;
+      const other = standingOf(target.id);
+      const asStaff = departmentId === null || own.managesEveryDepartment;
+      if (asStaff && own.community < other.community) return true;
+      // Department leads answer for their own ladder, but not for community staff in it.
+      return !other.managesEveryDepartment && own.department < other.department;
+    };
+    return new Set(targets.filter(isBelow).map(({ id }) => id));
+  }
 
   return {
     assertAbovePosition(position: number) {
@@ -59,15 +83,10 @@ export async function loadAuthority(
       }
     },
 
+    outranked,
+
     async assertOutranks(target: Pick<Membership, "id" | "accountId">) {
-      if (isOwner) return;
-      if (target.accountId !== access.community.ownerAccountId) {
-        const other = await loadStanding(tx, target.id, key, departmentId);
-        const asStaff = departmentId === null || own.managesEveryDepartment;
-        if (asStaff && own.community < other.community) return;
-        // Department leads answer for their own ladder, but not for community staff in it.
-        if (!other.managesEveryDepartment && own.department < other.department) return;
-      }
+      if ((await outranked([target])).has(target.id)) return;
       throw forbidden("You can't do that to a member at or above your own rank.");
     },
 

@@ -608,6 +608,8 @@ export interface HomeSummary {
   discordConnected: boolean;
   /** Applications waiting for a decision the caller could make. */
   applicationsWaiting: number;
+  /** Appeals against warnings that the caller could answer. */
+  appealsWaiting: number;
   /** Null for people who don't run the site, and once it's been hidden. */
   checklist: SetupChecklist | null;
 }
@@ -1124,3 +1126,44 @@ export type RadioMetadataActionType = (typeof radioMetadataActionTypes)[number];
 /** Where a leave request is at. */
 export const leaveStatuses = ["pending", "approved", "denied", "cancelled"] as const;
 export type LeaveStatus = (typeof leaveStatuses)[number];
+
+/** A warning as the member it's about sees it. Who gave it isn't theirs to know. */
+export interface OwnWarning {
+  id: string;
+  points: number;
+  reason: string;
+  /** Null when it's about the community as a whole. */
+  department: { id: string; name: string; shortName: string | null; color: string; iconUrl: string | null } | null;
+  /** The points only add up while it counts. */
+  state: "counts" | "expired" | "withdrawn";
+  createdAt: string;
+  /** The last day it counts, in the community's time zone. Null when it never runs out. */
+  expiresOn: string | null;
+  appeal: {
+    text: string;
+    sentAt: string;
+    outcome: "waiting" | "accepted" | "denied";
+    answer: string | null;
+  } | null;
+}
+
+/** A warning as staff see it. */
+export interface StaffWarning extends OwnWarning {
+  member: { id: string; slug: string; name: string; imageUrl: string | null };
+  /** What their warnings add up to today, counting only those the caller may see. */
+  memberPoints: number;
+  givenBy: string | null;
+  withdrawnBy: string | null;
+  answeredBy: string | null;
+  /** Whether the caller may withdraw it or answer its appeal. */
+  canManage: boolean;
+}
+
+/** Someone the caller may warn. */
+export interface WarnablePerson {
+  id: string;
+  name: string;
+  imageUrl: string | null;
+  /** What it can be about: departments by id, or null for the community. */
+  about: (string | null)[];
+}

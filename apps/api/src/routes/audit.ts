@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { and, asc, count, desc, eq, gte, lt } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, like, lt, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@open8/db";
-import { hasCommunityPermission } from "@open8/permissions";
+import { hasCommunityPermission, isCommunityOwner } from "@open8/permissions";
 import {
   auditActionTypes,
   auditAreas,
@@ -62,6 +62,7 @@ export async function registerAuditRoutes(app: FastifyInstance) {
 
     const where = and(
       communityActivity,
+      withoutOwnWarnings(access),
       actorId ? eq(schema.auditLogs.actorAccountId, requireUuid(actorId, "actorId")) : undefined,
       area ? eq(schema.auditLogs.area, area) : undefined,
       action ? eq(schema.auditLogs.action, action) : undefined,
@@ -144,6 +145,16 @@ function requireAuditRead(access: CommunityAccess) {
   if (!hasCommunityPermission(access.subject, "cms.audit.read")) {
     throw forbidden();
   }
+}
+
+/** Nobody but the owner gets to look up who warned them. */
+function withoutOwnWarnings({ subject, membership }: CommunityAccess): SQL | undefined {
+  if (isCommunityOwner(subject)) return undefined;
+  const own = and(
+    like(sql`${schema.auditLogs.action}::text`, "warning.%"),
+    eq(schema.auditLogs.objectId, membership.id)
+  );
+  return own && sql`${own} is not true`;
 }
 
 // === serialization =========================================================

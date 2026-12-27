@@ -53,6 +53,7 @@ interface CommunityBody {
   accessMode?: unknown;
   cadEnabled?: unknown;
   radioEnabled?: unknown;
+  warningPointLimit?: unknown;
   settings?: unknown;
   cadAccessSettings?: unknown;
   departments?: unknown;
@@ -487,6 +488,7 @@ function parseUpdateCommunityBody(body: unknown) {
   assignOptional(values, changedFields, "accessMode", optionalAccessMode(value.accessMode));
   assignOptional(values, changedFields, "cadEnabled", optionalBoolean(value.cadEnabled, "cadEnabled"));
   assignOptional(values, changedFields, "radioEnabled", optionalBoolean(value.radioEnabled, "radioEnabled"));
+  assignOptional(values, changedFields, "warningPointLimit", optionalPointLimit(value.warningPointLimit));
 
   const settings = optionalRecord(value.settings, "settings");
   const cadAccessSettings = optionalRecord(value.cadAccessSettings, "cadAccessSettings");
@@ -742,6 +744,14 @@ function optionalBoolean(value: unknown, field: string) {
   }
 
   return value;
+}
+
+function optionalPointLimit(value: unknown) {
+  if (value === undefined || value === null) return value;
+  if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > 1000) {
+    throw validationError("The point limit must be a whole number from 1 to 1000");
+  }
+  return value as number;
 }
 
 function optionalRecord(value: unknown, field: string) {
