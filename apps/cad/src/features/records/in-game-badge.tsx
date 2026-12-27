@@ -14,7 +14,7 @@ function InGame({ label, children }: { label: string; children: ReactNode }) {
       <TooltipTrigger asChild>
         <span className="inline-flex shrink-0 items-center gap-2 text-sm">
           <span className="size-2 rounded-full bg-success" aria-hidden />
-          {label}
+          <span className="max-sm:sr-only">{label}</span>
         </span>
       </TooltipTrigger>
       <TooltipContent>{children}</TooltipContent>

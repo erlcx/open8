@@ -12,3 +12,8 @@ export function IncidentType({ type }: { type: string }) {
     </span>
   );
 }
+
+/** A report someone still has to finish. */
+export function Draft() {
+  return <span className="shrink-0 text-sm font-semibold text-warning">Draft</span>;
+}
