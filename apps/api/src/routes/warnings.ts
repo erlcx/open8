@@ -256,6 +256,15 @@ export async function countWaitingAppeals(access: CommunityAccess) {
   return (await manageable(access, open)).size;
 }
 
+/** Warnings that count against someone now. */
+export async function countOwnWarnings(membershipId: string) {
+  const [{ total }] = await db
+    .select({ total: count() })
+    .from(warnings)
+    .where(and(eq(warnings.membershipId, membershipId), countsNow));
+  return total;
+}
+
 async function answerAppeal(
   request: FastifyRequest<{ Params: WarningParams }>,
   accepted: boolean

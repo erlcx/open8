@@ -254,6 +254,7 @@ it("stops counting points that ran out or were withdrawn", async () => {
   expect(page).toMatchObject({ points: 5, pointLimit: 5, canGive: true });
   expect(page.warnings[0].memberPoints).toBe(5);
   expect((await ownOne("driver", expired)).state).toBe("expired");
+  expect((await api.must("driver", "GET", "/v1/home")).ownWarnings).toBe(1);
   expect(await post("driver", `${expired}/appeal`, { appeal: "Late" })).toBe(409);
   expect(await post("driver", `${withdrawn}/appeal`, { appeal: "Late" })).toBe(409);
 

@@ -172,6 +172,7 @@ function deptRankPerms(level: number, total: number): PermissionKey[] {
   if (ratio <= 0.5) {
     add("cms.members.manage");
     add("cms.applications.review");
+    add("cms.warnings.manage");
     add("cad.dispatch");
     add("cad.calls.manage");
     add("cad.arrests.manage");
@@ -197,11 +198,11 @@ const COMMUNITY_MANAGER_PERMS: PermissionKey[] = [
   "cms.applications.read", "cms.applications.manage", "cms.records.schema.read", "cms.records.schema.manage",
   "cms.records.datasets.read", "cms.records.datasets.manage", "cms.records.read", "cms.records.manage",
   "cms.documents.read", "cms.documents.manage", "cms.announcements.read", "cms.announcements.manage",
-  "cms.audit.read"
+  "cms.audit.read", "cms.warnings.manage"
 ];
 const MODERATOR_PERMS: PermissionKey[] = [
   "cms.members.read", "cms.members.manage", "cms.applications.read",
-  "cms.documents.read", "cms.announcements.read", "cms.audit.read"
+  "cms.documents.read", "cms.announcements.read", "cms.audit.read", "cms.warnings.manage"
 ];
 
 // --- value generators ------------------------------------------------------
@@ -523,6 +524,7 @@ async function main() {
         description: `${communityName} is a serious-roleplay ER:LC community with active police, fire/EMS, and dispatch divisions.`,
         timezone: "America/New_York",
         accessMode: "application",
+        warningPointLimit: 5,
         settings: {}
       })
       .returning();
@@ -1251,6 +1253,53 @@ async function main() {
       });
     }
 
+    // Warnings: one that counts, one that's appealed, one that ran out, and one withdrawn ------
+    const day = 24 * 60 * 60 * 1000;
+    const warned = sample(activeMembers, 3);
+    const given: (Omit<typeof schema.warnings.$inferInsert, "membershipId"> & { to: number })[] = [
+      { to: 0, points: 3, reason: "Rammed another unit during a pursuit on Main St.", createdAt: daysAgo(6) },
+      {
+        to: 0,
+        points: 2,
+        reason: "Talked over dispatch on the main channel all evening.",
+        createdAt: daysAgo(2),
+        appeal: "My push-to-talk key was stuck. I've changed it since.",
+        appealedAt: daysAgo(1)
+      },
+      { to: 1, points: 1, reason: "Went on duty and left the game running.", createdAt: daysAgo(45) },
+      {
+        to: 2,
+        points: 2,
+        reason: "Pulled someone over without a reason.",
+        createdAt: daysAgo(12),
+        withdrawnAt: daysAgo(10),
+        withdrawnByAccountId: owner.id
+      }
+    ];
+    for (const { to, ...warning } of given) {
+      const member = warned[to];
+      if (!member) continue;
+      const [row] = await tx
+        .insert(schema.warnings)
+        .values({
+          ...warning,
+          membershipId: member.membershipId,
+          issuedByAccountId: owner.id,
+          expiresAt: new Date(warning.createdAt!.getTime() + 30 * day)
+        })
+        .returning();
+      bump("warnings");
+      await audit({
+        actorAccountId: owner.id,
+        area: "member",
+        action: "warning.issued",
+        objectType: "community_membership",
+        objectId: member.membershipId,
+        metadata: { warningId: row.id, points: row.points },
+        createdAt: row.createdAt
+      });
+    }
+
       if (dryRun) throw new DryRunRollback();
     });
   } catch (error) {
@@ -1289,6 +1338,7 @@ async function main() {
     ["applicationResponses", "application responses"],
     ["documents", "documents"],
     ["announcements", "announcements"],
+    ["warnings", "warnings"],
     ["auditLogs", "audit log entries"]
   ];
   for (const [key, label] of labels) {

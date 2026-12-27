@@ -614,6 +614,8 @@ export interface HomeSummary {
   applicationsWaiting: number;
   /** Leave requests the caller could answer. */
   leaveWaiting: number;
+  /** Warnings that count against the caller. */
+  ownWarnings: number;
   /** Appeals against warnings that the caller could answer. */
   appealsWaiting: number;
   /** Null for people who don't run the site, and once it's been hidden. */

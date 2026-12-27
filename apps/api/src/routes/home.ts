@@ -11,7 +11,7 @@ import { loadOwnWeek } from "./activity";
 import { countWaitingApplications } from "./applications";
 import { countWaitingLeave } from "./leave";
 import { getMemberDepartments } from "./members";
-import { countWaitingAppeals } from "./warnings";
+import { countOwnWarnings, countWaitingAppeals } from "./warnings";
 
 export async function registerHomeRoutes(app: FastifyInstance) {
   /** The caller's own place in the community, and what's waiting for them. */
@@ -20,7 +20,7 @@ export async function registerHomeRoutes(app: FastifyInstance) {
     const access = await getCommunityAccess(context);
     const { membership } = access;
 
-    const [departments, [staffRank], character, discordConnected, own, applicationsWaiting, leaveWaiting, appealsWaiting, checklist] = await Promise.all([
+    const [departments, [staffRank], character, discordConnected, own, applicationsWaiting, leaveWaiting, appealsWaiting, ownWarnings, checklist] = await Promise.all([
       getMemberDepartments([membership.id]),
       db
         .select({ name: schema.ranks.name, iconUrl: schema.ranks.iconUrl })
@@ -47,6 +47,7 @@ export async function registerHomeRoutes(app: FastifyInstance) {
       countWaitingApplications(access),
       countWaitingLeave(access),
       countWaitingAppeals(access),
+      countOwnWarnings(membership.id),
       loadChecklist(access)
     ]);
 
@@ -66,6 +67,7 @@ export async function registerHomeRoutes(app: FastifyInstance) {
       applicationsWaiting,
       leaveWaiting,
       appealsWaiting,
+      ownWarnings,
       checklist
     };
   });
