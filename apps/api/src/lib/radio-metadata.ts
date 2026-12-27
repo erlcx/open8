@@ -29,8 +29,8 @@ export async function recordRadioMetadata(input: RadioMetadataInput): Promise<vo
 }
 
 /**
- * Staff took this member off a channel: every token they were given until now stops
- * working. They can still join again with a new one, which goes through the API.
+ * Staff took this member off a channel: every token they were given for it until now stops
+ * working. The other channels they hear aren't affected. They can still join again with a new one, which goes through the API.
  */
 export async function revokeRadioTokens(
   membershipId: string,
@@ -45,12 +45,15 @@ export async function revokeRadioTokens(
   });
 }
 
-/** When {@link revokeRadioTokens} last ran for this member (ms), or 0. */
-export async function radioTokensRevokedAt(membershipId: string): Promise<number> {
-  const { metadata, membershipId: member, action } = schema.radioConnectionMetadata;
+/** When {@link revokeRadioTokens} last ran for this member on this channel (ms), or 0. */
+export async function radioTokensRevokedAt(
+  membershipId: string,
+  channelId: string
+): Promise<number> {
+  const { metadata, membershipId: member, channelId: channel, action } = schema.radioConnectionMetadata;
   const [row] = await db
     .select({ at: sql<string | null>`max((${metadata} ->> 'tokensRevokedAt')::bigint)` })
     .from(schema.radioConnectionMetadata)
-    .where(and(eq(member, membershipId), eq(action, "channel_left")));
+    .where(and(eq(member, membershipId), eq(channel, channelId), eq(action, "channel_left")));
   return Number(row?.at ?? 0);
 }

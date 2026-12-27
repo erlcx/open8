@@ -14,7 +14,7 @@ import { requireUuid } from "../lib/parse";
 import { radioStaffFlags } from "../lib/radio-access";
 import { enforceEveryRoom } from "../lib/radio-enforce";
 import { resolveRadioIdentity } from "../lib/radio-identity";
-import { getRadioParticipant } from "../lib/radio-realtime";
+import { radioChannelOf } from "../lib/radio-realtime";
 import { findOwnActiveUnit, publishDispatchSnapshot } from "./cad-dispatch";
 
 const { panicAlerts } = schema;
@@ -110,7 +110,7 @@ export async function raisePanic(access: CommunityAccess, log: FastifyBaseLogger
     findOwnActiveUnit(membershipId),
     resolveRadioIdentity(membershipId)
   ]);
-  const channelId = getRadioParticipant(membershipId)?.channelId ?? null;
+  const channelId = radioChannelOf(membershipId);
   if (!unit && !channelId) throw blocked("Go on duty or join a radio channel first.");
 
   const raised = await db.transaction(async (tx) => {

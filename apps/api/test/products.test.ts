@@ -144,10 +144,12 @@ describe("Radio off", () => {
       "../src/lib/radio-realtime"
     );
     await api.must("owner", "POST", "/v1/radio/channels", { name: "Dispatch" });
-    upsertRadioParticipant({
-      membershipId: world.memberIds.officer,
-      channelId: "one"
-    } as Parameters<typeof upsertRadioParticipant>[0]);
+    upsertRadioParticipant(
+      { membershipId: world.memberIds.officer, channelId: "one" } as Parameters<
+        typeof upsertRadioParticipant
+      >[0],
+      "PA_1"
+    );
 
     // Saving something else leaves a call in progress alone.
     await save({ radioEnabled: true });

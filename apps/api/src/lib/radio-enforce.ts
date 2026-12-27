@@ -9,6 +9,7 @@ import { livekitConfigured } from "./env";
 import {
   channelIdFromRoom,
   getRoomService,
+  parseRadioIdentity,
   radioPermission,
   removeFromRoom,
   roomNameForChannel,
@@ -18,7 +19,7 @@ import { loadChannelRules, loadMemberCapability, type AccessRuleLike } from "./r
 import { radioTokensRevokedAt, recordRadioMetadata } from "./radio-metadata";
 import {
   broadcastRadioAccessChanged,
-  getRadioParticipant,
+  isRadioConnectionKnown,
   radioPresenceSnapshot,
   removeRadioParticipant,
   upsertRadioParticipant
@@ -44,7 +45,7 @@ export async function disconnectEveryone(log: FastifyBaseLogger): Promise<void> 
   }
 
   for (const participant of radioPresenceSnapshot()) {
-    removeRadioParticipant(participant.membershipId, participant.channelId);
+    removeRadioParticipant(participant);
   }
 }
 
@@ -66,20 +67,20 @@ async function enforceParticipant(
   participant: ParticipantInfo,
   cause: string
 ): Promise<{ record: RadioParticipant; changed: boolean } | null> {
-  const membershipId = participant.identity;
+  const { membershipId, listening } = parseRadioIdentity(participant.identity);
+  const channelId = channelIdFromRoom(room)!;
   const metadata = parseMetadata(participant.metadata);
   const [capability, revokedAt] = await Promise.all([
     channel && !channel.archivedAt
       ? loadMemberCapability(community, channel, rules, membershipId)
       : null,
-    radioTokensRevokedAt(membershipId)
+    radioTokensRevokedAt(membershipId, channelId)
   ]);
   const revoked = (metadata.issuedAt ?? 0) <= revokedAt;
 
   if (!channel || !capability?.canJoin || revoked) {
-    await removeFromRoom(room, membershipId);
-    const channelId = channelIdFromRoom(room)!;
-    removeRadioParticipant(membershipId, channelId);
+    await removeFromRoom(room, participant.identity);
+    removeRadioParticipant({ membershipId, channelId, listening });
     if (!revoked) {
       await recordRadioMetadata({
         membershipId,
@@ -91,7 +92,10 @@ async function enforceParticipant(
     return null;
   }
 
-  const { canSpeak, priority, mutedByStaff } = capability;
+  // A connection that only listens never gets to talk, whatever its owner may do here.
+  const canSpeak = capability.canSpeak && !listening;
+  const priority = capability.priority && !listening;
+  const { mutedByStaff } = capability;
   const changed =
     participant.permission?.canPublish !== canSpeak ||
     metadata.canSpeak !== canSpeak ||
@@ -99,7 +103,7 @@ async function enforceParticipant(
     metadata.mutedByStaff !== mutedByStaff;
   if (changed) {
     // Taking publishing away also ends the live microphone track, mid-sentence.
-    await getRoomService().updateParticipant(room, membershipId, {
+    await getRoomService().updateParticipant(room, participant.identity, {
       metadata: JSON.stringify({ ...metadata, canSpeak, priority, mutedByStaff }),
       permission: radioPermission(canSpeak)
     });
@@ -111,6 +115,7 @@ async function enforceParticipant(
     record: {
       membershipId,
       channelId: channel.id,
+      listening,
       displayName,
       name: metadata.name ?? displayName,
       callsign: metadata.callsign ?? null,
@@ -147,7 +152,7 @@ export async function admitParticipant(channelId: string, participant: Participa
   const { channel, rules } = await loadChannel(channelId);
   const room = roomNameForChannel(channelId);
   const kept = await enforceParticipant(community, channel, rules, room, participant, "joined");
-  if (kept) upsertRadioParticipant(kept.record);
+  if (kept) upsertRadioParticipant(kept.record, participant.sid);
 }
 
 /** Check everyone connected to these rooms, or just one member. */
@@ -169,11 +174,13 @@ async function enforceRooms(
 
       const { channel, rules } = await loadChannel(channelId);
       for (const participant of participants) {
-        if (membershipId && participant.identity !== membershipId) continue;
+        if (membershipId && parseRadioIdentity(participant.identity).membershipId !== membershipId) {
+          continue;
+        }
         try {
           const kept = await enforceParticipant(community, channel, rules, room, participant, cause);
-          if (kept && (kept.changed || !getRadioParticipant(participant.identity))) {
-            upsertRadioParticipant(kept.record);
+          if (kept && (kept.changed || !isRadioConnectionKnown(kept.record))) {
+            upsertRadioParticipant(kept.record, participant.sid);
           }
         } catch (err) {
           log.warn({ err, room, membershipId: participant.identity }, "radio: failed to enforce access");

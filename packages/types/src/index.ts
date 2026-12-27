@@ -1015,6 +1015,9 @@ export const radioConnectionStates = [
 ] as const;
 export type RadioConnectionState = (typeof radioConnectionStates)[number];
 
+/** How many channels someone can listen to beside the one they talk on. */
+export const MAX_LISTENED_CHANNELS = 5;
+
 /** The department someone is on the radio for, to show as a plate. */
 export interface RadioDepartment {
   name: string;
@@ -1031,6 +1034,11 @@ export interface RadioDepartment {
 export interface RadioParticipant {
   membershipId: string;
   channelId: string;
+  /**
+   * They only hear this channel, beside the one they're on. They can't talk here and don't
+   * count towards its limit. Someone with two devices can be here and listen too.
+   */
+  listening: boolean;
   /** Resolved "callsign + name" identity. */
   displayName: string;
   /** The person's name without the callsign prefix, for two-line rendering. */
@@ -1093,6 +1101,7 @@ export type RadioPresenceEvent =
       type: "presence.participant_left";
       membershipId: string;
       channelId: string;
+      listening: boolean;
       sentAt: string;
     }
   | {

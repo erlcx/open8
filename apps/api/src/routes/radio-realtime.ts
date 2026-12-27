@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { findCommunity, getCommunityAccess } from "../lib/access";
 import { renewRequestContext } from "../lib/context";
 import { livekitConfigured } from "../lib/env";
-import { channelIdFromRoom, getWebhookReceiver } from "../lib/livekit";
+import { channelIdFromRoom, getWebhookReceiver, parseRadioIdentity } from "../lib/livekit";
 import { loadOpenPanics } from "../lib/panic";
 import { radioStaffFlags } from "../lib/radio-access";
 import { admitParticipant, enforceEveryRoom } from "../lib/radio-enforce";
@@ -130,8 +130,7 @@ async function checkEveryRoom(cause: string, log: FastifyRequest["log"]): Promis
 }
 
 /**
- * Translate a verified LiveKit webhook into presence + metadata. A participant's
- * identity is their membership id. Only join/leave are handled here — who is talking
+ * Translate a verified LiveKit webhook into presence + metadata. Only join/leave are handled here — who is talking
  * comes from LiveKit client events, and no audio is ever seen or stored.
  */
 async function handleWebhookEvent(event: Awaited<ReturnType<ReturnType<typeof getWebhookReceiver>["receive"]>>) {
@@ -151,12 +150,13 @@ async function handleWebhookEvent(event: Awaited<ReturnType<ReturnType<typeof ge
   }
 
   if (event.event === "participant_left") {
-    removeRadioParticipant(participant.identity, channelId);
+    const { membershipId, listening } = parseRadioIdentity(participant.identity);
+    removeRadioParticipant({ membershipId, channelId, listening }, participant.sid);
     await recordRadioMetadata({
-      membershipId: participant.identity,
+      membershipId,
       channelId,
       action: "channel_left",
-      metadata: { reason: "disconnect" }
+      metadata: { reason: "disconnect", listening }
     });
   }
 }

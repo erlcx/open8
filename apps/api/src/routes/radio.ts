@@ -327,6 +327,7 @@ export async function registerRadioRoutes(app: FastifyInstance) {
   );
 
   // Move = re-parent to a category and/or reorder. Distinct audit action.
+  // `position` is the place among the category's channels, counting from 0.
   app.post(
     "/v1/radio/channels/:channelId/move",
     async (request: FastifyRequest<{ Params: ChannelParams }>) => {
@@ -337,22 +338,18 @@ export async function registerRadioRoutes(app: FastifyInstance) {
       const current = await ensureChannel(request.params.channelId);
       const body = parseObject(request.body);
 
-      const values: Partial<typeof schema.radioChannels.$inferInsert> = {};
-      if (body.categoryId !== undefined) {
-        values.categoryId = await parseChannelCategory(body.categoryId);
-      }
-      const position = optionalPosition(body.position);
-      if (position !== undefined) values.position = position;
-
-      if (Object.keys(values).length === 0) {
+      const categoryId =
+        body.categoryId === undefined
+          ? current.categoryId
+          : await parseChannelCategory(body.categoryId);
+      const place = optionalPosition(body.position);
+      if (body.categoryId === undefined && place === undefined) {
         throw validationError("Provide a categoryId and/or position to move the channel");
       }
 
-      const [channel] = await db
-        .update(schema.radioChannels)
-        .set({ ...values, updatedAt: new Date() })
-        .where(eq(schema.radioChannels.id, current.id))
-        .returning();
+      const channel = await db.transaction((tx) =>
+        placeChannel(tx, current.id, categoryId, place)
+      );
 
       await writeAudit(db, {
         actorAccountId: context.account.id,
@@ -563,6 +560,46 @@ async function clearDefaultChannel(tx: Pick<typeof db, "update">, exceptId?: str
         exceptId ? ne(schema.radioChannels.id, exceptId) : undefined
       )
     );
+}
+
+/**
+ * Put a channel at a place among a category's channels and number them all from 0. Without a
+ * place it goes last, or stays where it was if it's in that category already.
+ */
+async function placeChannel(
+  tx: DbExecutor,
+  channelId: string,
+  categoryId: string | null,
+  place: number | undefined
+) {
+  // Every channel, in one order, so two people moving channels can't deadlock or both win.
+  const all = await tx
+    .select()
+    .from(schema.radioChannels)
+    .where(isNull(schema.radioChannels.archivedAt))
+    .orderBy(asc(schema.radioChannels.id))
+    .for("update");
+  const channel = all.find((entry) => entry.id === channelId);
+  if (!channel) throw notFound("Channel was not found");
+
+  const siblings = all
+    .filter((entry) => entry.categoryId === categoryId)
+    .sort((a, b) => a.position - b.position || a.name.localeCompare(b.name));
+  const from = siblings.indexOf(channel);
+  const others = siblings.filter((entry) => entry !== channel);
+  others.splice(place ?? (from === -1 ? others.length : from), 0, channel);
+
+  let moved = channel;
+  for (const [position, entry] of others.entries()) {
+    if (entry.position === position && entry.categoryId === categoryId) continue;
+    const [saved] = await tx
+      .update(schema.radioChannels)
+      .set({ position, categoryId, updatedAt: new Date() })
+      .where(eq(schema.radioChannels.id, entry.id))
+      .returning();
+    if (entry === channel) moved = saved;
+  }
+  return moved;
 }
 
 /** Validate a category id belongs to the community; null clears the category. */

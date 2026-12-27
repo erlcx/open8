@@ -30,6 +30,24 @@ export function channelIdFromRoom(room: string): string | null {
   return room.startsWith("radio:") ? room.slice("radio:".length) : null;
 }
 
+/** What follows the membership id in the identity of a connection that only listens. */
+const LISTENING_SUFFIX = ":listening";
+
+/**
+ * Who a connection belongs to, as LiveKit knows it. Listening has an identity of its own,
+ * because LiveKit keeps one connection per identity in a room: otherwise listening to a
+ * channel on one device would hang up the device that talks on it.
+ */
+export function radioIdentity(membershipId: string, listening: boolean): string {
+  return listening ? `${membershipId}${LISTENING_SUFFIX}` : membershipId;
+}
+
+/** Inverse of {@link radioIdentity}. */
+export function parseRadioIdentity(identity: string): { membershipId: string; listening: boolean } {
+  const listening = identity.endsWith(LISTENING_SUFFIX);
+  return { membershipId: listening ? identity.slice(0, -LISTENING_SUFFIX.length) : identity, listening };
+}
+
 function requireConfigured() {
   if (!livekitConfigured) {
     throw new Error("LiveKit is not configured (LIVEKIT_API_KEY + LIVEKIT_API_SECRET)");
@@ -50,12 +68,24 @@ export function getRoomService(): RoomServiceClient {
   return roomService;
 }
 
-/** Take someone off a channel. Fine if they had just left by themselves. */
-export async function removeFromRoom(room: string, identity: string): Promise<void> {
+/** Take a connection off a channel. False if it had already gone by itself. */
+export async function removeFromRoom(room: string, identity: string): Promise<boolean> {
   try {
     await getRoomService().removeParticipant(room, identity);
+    return true;
   } catch (err) {
-    if (!(err instanceof ServerError && err.status === 404)) throw err;
+    if (err instanceof ServerError && err.status === 404) return false;
+    throw err;
+  }
+}
+
+/** Whether a connection is really there, for when the presence list isn't sure enough. */
+export async function isInRoom(room: string, identity: string): Promise<boolean> {
+  try {
+    await getRoomService().getParticipant(room, identity);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -99,8 +129,8 @@ export function radioPermission(canSpeak: boolean) {
 }
 
 export interface MintRadioTokenInput {
-  /** Stable participant identity — the membership id. */
-  identity: string;
+  /** Only hear the channel. The metadata has to say they can't speak. */
+  listening: boolean;
   metadata: RadioTokenMetadata;
   room: string;
   ttlSeconds: number;
@@ -114,7 +144,7 @@ export interface MintRadioTokenInput {
 export async function mintRadioToken(input: MintRadioTokenInput): Promise<string> {
   requireConfigured();
   const token = new AccessToken(env.livekitApiKey, env.livekitApiSecret, {
-    identity: input.identity,
+    identity: radioIdentity(input.metadata.membershipId, input.listening),
     name: input.metadata.displayName,
     metadata: JSON.stringify(input.metadata),
     ttl: input.ttlSeconds
@@ -122,7 +152,7 @@ export async function mintRadioToken(input: MintRadioTokenInput): Promise<string
   token.addGrant({
     roomJoin: true,
     room: input.room,
-    ...radioPermission(input.metadata.canSpeak),
+    ...radioPermission(input.metadata.canSpeak && !input.listening),
     canUpdateOwnMetadata: false
   });
   return token.toJwt();
@@ -130,7 +160,8 @@ export async function mintRadioToken(input: MintRadioTokenInput): Promise<string
 
 /**
  * How many other people are in a channel's room, read authoritatively from LiveKit
- * (not the webhook-fed presence map, which can lag). A room that doesn't exist yet
+ * (not the webhook-fed presence map, which can lag). Whoever only listens isn't counted:
+ * they can't talk, and a dispatcher following along mustn't keep a unit out. A room that doesn't exist yet
  * has no participants; any transient error is treated as unknown (0) by the caller.
  */
 export async function countOtherParticipants(
@@ -140,7 +171,9 @@ export async function countOtherParticipants(
   const room = roomNameForChannel(channelId);
   try {
     const participants = await getRoomService().listParticipants(room);
-    return participants.filter(({ identity }) => identity !== membershipId).length;
+    return participants
+      .map(({ identity }) => parseRadioIdentity(identity))
+      .filter((person) => !person.listening && person.membershipId !== membershipId).length;
   } catch {
     // LiveKit returns an error for a room with no active session — that's zero.
     return 0;
