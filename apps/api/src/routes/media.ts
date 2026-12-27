@@ -16,6 +16,7 @@ import {
   parseObject,
   requiredString
 } from "../lib/parse";
+import { uploadedImage } from "../lib/uploaded-image";
 import { lookupRobloxHeadshot } from "../lib/roblox";
 
 interface ImageParams {
@@ -190,7 +191,7 @@ export async function registerMediaRoutes(app: FastifyInstance) {
       if (!isImageScope(scope)) {
         throw validationError(`scope must be one of: ${imageScopes.join(", ")}`);
       }
-      const url = requiredString(body.url, "url", 1, MAX_URL);
+      const url = uploadedImage(requiredString(body.url, "url", 1, MAX_URL), "url");
       const cdnKey = optionalNullableString(body.cdnKey, "cdnKey", 512) ?? null;
       const label = optionalNullableString(body.label, "label", MAX_LABEL) ?? null;
       const subjectType = optionalNullableString(body.subjectType, "subjectType", 64) ?? null;

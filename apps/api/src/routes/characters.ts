@@ -19,6 +19,7 @@ import {
   requireUuid
 } from "../lib/parse";
 import { normalizeFieldValues } from "../lib/record-schema";
+import { uploadedImage } from "../lib/uploaded-image";
 
 interface CharacterParams {
   characterId: string;
@@ -368,10 +369,12 @@ function parseCharacterBody(body: unknown, opts: { requireDisplayName: boolean }
       ? requiredString(value.displayName, "displayName", 1, 120)
       : undefined;
 
+  const idPhotoUrl = optionalNullableString(value.idPhotoUrl, "idPhotoUrl", 2048);
+
   return {
     membershipId: optionalUuid(value.membershipId, "membershipId"),
     displayName,
-    idPhotoUrl: optionalNullableString(value.idPhotoUrl, "idPhotoUrl", 2048),
+    idPhotoUrl: idPhotoUrl && uploadedImage(idPhotoUrl, "idPhotoUrl"),
     values: parseValues(value),
     valuesProvided: value.values !== undefined
   };

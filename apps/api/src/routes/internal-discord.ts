@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { and, asc, eq, ilike, isNull, ne } from "drizzle-orm";
+import { and, asc, eq, ilike, isNull, ne, sql } from "drizzle-orm";
 import { db, schema } from "@open8/db";
 import { hasCommunityPermission, hasDepartmentPermission } from "@open8/permissions";
 
@@ -251,7 +251,7 @@ async function resolveCharacterRef(
   const filters = [
     isNull(schema.characters.archivedAt),
     scopeToOwn || !ref ? eq(schema.characters.membershipId, access.membership.id) : undefined,
-    ref ? ilike(schema.characters.displayName, ref) : undefined
+    ref ? eq(sql`lower(${schema.characters.displayName})`, ref.toLowerCase()) : undefined
   ].filter((filter): filter is NonNullable<typeof filter> => Boolean(filter));
 
   const matches = await db

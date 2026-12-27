@@ -335,7 +335,6 @@ export async function registerLicenseRoutes(app: FastifyInstance) {
       const filters = [
         characterFilter ? eq(schema.licenses.characterId, requireUuid(characterFilter, "characterId")) : undefined,
         typeFilter ? eq(schema.licenses.licenseTypeId, requireUuid(typeFilter, "licenseTypeId")) : undefined,
-        status ? eq(schema.licenses.status, status) : undefined,
         canReadAll
           ? membershipFilter
             ? eq(schema.characters.membershipId, requireUuid(membershipFilter, "membershipId"))
@@ -360,11 +359,13 @@ export async function registerLicenseRoutes(app: FastifyInstance) {
         .orderBy(desc(schema.licenses.issuedAt));
 
       return {
-        licenses: rows.map((row) => ({
-          ...row.license,
-          licenseTypeName: row.licenseTypeName,
-          character: row.character
-        }))
+        licenses: rows
+          .map((row) => ({
+            ...withCurrentStatus(row.license),
+            licenseTypeName: row.licenseTypeName,
+            character: row.character
+          }))
+          .filter((license) => !status || license.status === status)
       };
     }
   );
@@ -410,7 +411,7 @@ export async function registerLicenseRoutes(app: FastifyInstance) {
         return created;
       });
 
-      return { license };
+      return { license: withCurrentStatus(license) };
     }
   );
 
@@ -428,7 +429,7 @@ export async function registerLicenseRoutes(app: FastifyInstance) {
       const fields = await listFieldDefinitions(db, licenseTypeScope(licenseType));
       return {
         license: {
-          ...license,
+          ...withCurrentStatus(license),
           licenseTypeName: licenseType.name,
           character: { id: character.id, displayName: character.displayName, membershipId: character.membershipId }
         },
@@ -456,7 +457,11 @@ export async function registerLicenseRoutes(app: FastifyInstance) {
 
       const license = await db.transaction(async (tx) => {
         const patch: Partial<typeof schema.licenses.$inferInsert> = { updatedAt: new Date() };
-        if (input.status !== undefined) patch.status = input.status;
+        // Sending back the "expired" we worked out isn't a decision to expire it: a later
+        // date alone should renew the license.
+        if (input.status !== undefined && input.status !== withCurrentStatus(current).status) {
+          patch.status = input.status;
+        }
         if (input.expiresAtProvided) patch.expiresAt = input.expiresAt ?? null;
         if (input.valuesProvided) {
           const definitions = await loadFieldDefinitions(tx, licenseTypeScope(licenseType));
@@ -481,7 +486,7 @@ export async function registerLicenseRoutes(app: FastifyInstance) {
         return updated;
       });
 
-      return { license };
+      return { license: withCurrentStatus(license) };
     }
   );
 
@@ -525,9 +530,15 @@ export async function registerLicenseRoutes(app: FastifyInstance) {
         return updated;
       });
 
-      return { license };
+      return { license: withCurrentStatus(license) };
     }
   );
+}
+
+/** Nothing runs when a license expires, so work it out from the date. */
+function withCurrentStatus(license: typeof schema.licenses.$inferSelect) {
+  const expired = license.status === "active" && license.expiresAt && license.expiresAt < new Date();
+  return expired ? { ...license, status: "expired" as const } : license;
 }
 
 function licenseTypeScope(licenseType: LicenseType): FieldScope {
