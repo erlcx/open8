@@ -931,7 +931,7 @@ async function ensureRankNameAvailable(
   });
 
   if (existing && existing.id !== exceptRankId) {
-    throw conflict("A rank with this name already exists in this scope");
+    throw conflict("There's already a rank with this name. Pick another one.");
   }
 }
 
