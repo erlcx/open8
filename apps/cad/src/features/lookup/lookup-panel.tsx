@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { cn, ErrorState, Input, Kbd, PersonAvatar } from "@open8/ui";
@@ -105,6 +105,10 @@ export function LookupPanel({
     }
   };
 
+  // Out on the road, but not on file.
+  const unregistered = groups
+    .flatMap((group) => group.rows)
+    .find((row) => row.isPlate && !row.onPick && samePlate(row.title, term));
   const listing = !subject && groups.length > 0;
 
   return (
@@ -141,23 +145,26 @@ export function LookupPanel({
           onRetry={() => void results.refetch()}
         />
       ) : listing ? (
-        <div id={listId} role="listbox" aria-label="Matches" className="-mx-2">
-          {groups.map((group) => (
-            <div key={group.title} role="group" aria-label={group.title}>
-              <p aria-hidden className="px-2 pb-1 pt-2 text-label">
-                {group.title}
-              </p>
-              {group.rows.map((row) => (
-                <Row
-                  key={row.key}
-                  id={`${listId}-${row.key}`}
-                  row={row}
-                  active={row.key === active?.key}
-                />
-              ))}
-            </div>
-          ))}
-        </div>
+        <>
+          <div id={listId} role="listbox" aria-label="Matches" className="-mx-2">
+            {groups.map((group) => (
+              <div key={group.title} role="group" aria-label={group.title}>
+                <p aria-hidden className="px-2 pb-1 pt-2 text-label">
+                  {group.title}
+                </p>
+                {group.rows.map((row) => (
+                  <Row
+                    key={row.key}
+                    id={`${listId}-${row.key}`}
+                    row={row}
+                    active={row.key === active?.key}
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
+          {unregistered ? <TrafficStopButton plate={unregistered.title} /> : null}
+        </>
       ) : settled || (term === "" && query.trim() === debounced) ? (
         <div className="space-y-3 text-sm">
           <p className="text-muted-foreground">Nothing on file for "{debounced}".</p>

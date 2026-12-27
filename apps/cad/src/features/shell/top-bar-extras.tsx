@@ -49,12 +49,12 @@ export function TopBarSearch() {
             aria-haspopup="dialog"
             aria-expanded={open}
             onClick={() => setOpen(true)}
-            className="hidden h-9 w-full items-center justify-between rounded border border-input bg-background px-3 text-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring lg:flex"
+            className="hidden h-9 w-full items-center justify-between rounded border border-input bg-background px-3 text-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring xl:flex"
           >
             <span className="truncate">{placeholder}</span>
             <Kbd>/</Kbd>
           </button>
-          <IconButton label={`Look up a ${placeholder.toLowerCase()}`} className="lg:hidden" onClick={() => setOpen(true)}>
+          <IconButton label={`Look up a ${placeholder.toLowerCase()}`} className="xl:hidden" onClick={() => setOpen(true)}>
             <Search />
           </IconButton>
         </div>
@@ -80,7 +80,12 @@ export function TopBarDuty() {
   return (
     <>
       <SoundSwitch showHint={onPatrol} />
-      {canGoOnDuty(access) && !onPatrol ? <Duty /> : null}
+      {/* A phone has no room for it, and Patrol is one tap away there. */}
+      {canGoOnDuty(access) && !onPatrol ? (
+        <div className="hidden shrink-0 md:block">
+          <Duty />
+        </div>
+      ) : null}
     </>
   );
 }
@@ -146,7 +151,7 @@ function DutyMenu({ unit }: { unit: UnitSummary }) {
       <DropdownMenuTrigger asChild>
         <Button size="sm" variant="ghost" className="gap-2.5 text-foreground">
           <span className="text-callsign">{unit.callsign ?? "On duty"}</span>
-          <UnitStatus status={unit.status} className="hidden font-normal text-muted-foreground sm:inline-flex" />
+          <UnitStatus status={unit.status} className="font-normal text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-[13rem]">
