@@ -1,6 +1,10 @@
+import { createApiClient, isForbidden, isNotFound } from "@open8/api-client";
+import type { MemberStatus } from "@open8/types";
 import { useQuery } from "@tanstack/react-query";
 
 import { env } from "./env";
+
+const api = createApiClient(env.apiUrl);
 
 interface CommunityDetail {
   community: { cadEnabled: boolean; radioEnabled: boolean };
@@ -8,31 +12,32 @@ interface CommunityDetail {
 }
 
 async function fetchProductAccess() {
-  const response = await fetch(`${env.apiUrl}/v1/community`, {
-    credentials: "include"
-  });
-
-  // Not a member yet, or suspended or banned. The CMS explains which and what to do.
-  if (response.status === 404 || response.status === 403) {
+  try {
+    const { community, viewer } = (await api.request("/v1/community", {
+      credentials: "include"
+    })) as CommunityDetail;
     return {
-      isMember: false,
-      cadEnabled: true,
-      radioEnabled: true,
-      canAccessCad: false,
-      canAccessRadio: false
+      isMember: true,
+      membershipStatus: "active" as MemberStatus | null,
+      cadEnabled: community.cadEnabled,
+      radioEnabled: community.radioEnabled,
+      canAccessCad: viewer.canAccessCad,
+      canAccessRadio: viewer.canAccessRadio
     };
-  }
-  if (!response.ok) {
-    throw new Error(`Product access request failed with status ${response.status}`);
+  } catch (error) {
+    if (!isNotFound(error) && !isForbidden(error)) throw error;
   }
 
-  const { community, viewer } = (await response.json()) as CommunityDetail;
+  const { viewer } = (await api.request("/v1/community/public", { credentials: "include" })) as {
+    viewer?: { membershipStatus: MemberStatus | null };
+  };
   return {
-    isMember: true,
-    cadEnabled: community.cadEnabled,
-    radioEnabled: community.radioEnabled,
-    canAccessCad: viewer.canAccessCad,
-    canAccessRadio: viewer.canAccessRadio
+    isMember: false,
+    membershipStatus: viewer?.membershipStatus ?? null,
+    cadEnabled: true,
+    radioEnabled: true,
+    canAccessCad: false,
+    canAccessRadio: false
   };
 }
 

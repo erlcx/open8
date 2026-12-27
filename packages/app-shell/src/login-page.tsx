@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Alert, AlertDescription, AlertTitle, Button, Input, Label, cn, withImageSize } from "@open8/ui";
 import { errorMessage } from "@open8/api-client";
 
@@ -53,16 +53,9 @@ export function LoginPage(props: LoginPageProps) {
 /** The web apps' flow: navigate to the auth service, surface `?authError=`. */
 function WebLoginPage(props: LoginPageProps) {
   const { signInWithRoblox, signInAsDev } = useAuthActions();
-  const [error, setError] = useState<string | null>(null);
+  const { callbackURL, failed } = loginRequest();
+  const [error, setError] = useState(failed ? "Sign-in failed. Please try again." : null);
   const [submitting, setSubmitting] = useState(false);
-  const callbackURL = loginCallbackUrl();
-
-  // Surface the `?authError=` code the OAuth callback redirects back with.
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).has("authError")) {
-      setError("Sign-in failed. Please try again.");
-    }
-  }, []);
 
   function handleRobloxLogin() {
     setError(null);
@@ -270,7 +263,17 @@ function DevLoginForm({
   );
 }
 
-function loginCallbackUrl() {
-  const value = new URLSearchParams(window.location.search).get("callbackURL");
-  return value || new URL(".", window.location.href).toString();
+/**
+ * Where to go after signing in, and whether the last try failed. The auth service adds
+ * `authError` to the page it returns to, which sends people back here with that page as
+ * the callback.
+ */
+function loginRequest() {
+  const search = new URLSearchParams(window.location.search);
+  const wanted = search.get("callbackURL") || ".";
+  const here = window.location.href;
+  const callback = new URL(URL.canParse(wanted, here) ? wanted : ".", here);
+  const failed = search.has("authError") || callback.searchParams.has("authError");
+  callback.searchParams.delete("authError");
+  return { callbackURL: callback.toString(), failed };
 }

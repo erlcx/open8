@@ -1,3 +1,4 @@
+import type { MemberStatus } from "@open8/types";
 import { ArrowRight, LogOut, Settings2 } from "lucide-react";
 import { Button, brandAssetUrl, type BrandAssetId } from "@open8/ui";
 import { Brand, useSession, useSignOut } from "@open8/app-shell";
@@ -82,6 +83,19 @@ function ProductCard({ accent, href, icon, label, tagline, lockedReason }: Produ
   );
 }
 
+function notMemberMessage(status: MemberStatus | null) {
+  switch (status) {
+    case "suspended":
+      return "Your membership is suspended. A community admin can restore it.";
+    case "banned":
+      return "You're banned from this community.";
+    case "removed":
+      return "You're no longer a member. Open the CMS to see how to come back.";
+    default:
+      return "You're not a member yet. Open the CMS to join.";
+  }
+}
+
 export function Launcher() {
   const { data: session } = useSession();
   const access = useProductAccess();
@@ -148,7 +162,7 @@ export function Launcher() {
                   Access check failed — retry
                 </button>
               ) : access.data.isMember ? null : (
-                <span>You're not a member yet. Open the CMS to join.</span>
+                <span>{notMemberMessage(access.data.membershipStatus)}</span>
               )}
             </div>
           </section>
