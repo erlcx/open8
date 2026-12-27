@@ -73,6 +73,17 @@ export interface CadSettingsUpdate extends Partial<Record<keyof CadLists, CadOpt
 export interface CadSettingsResponse {
   settings: CadModuleSettings;
   catalog: CadModuleDefinition[];
+  /** The ER:LC map that comes with Open8, whichever map is in use. */
+  erlcMap: Pick<CadMapConfig, "imageUrl" | "calibration">;
+}
+
+/** Where a player is in the game right now, and the postal the game gives for it. */
+export interface MapPlayer {
+  robloxId: string;
+  name: string;
+  x: number;
+  z: number;
+  postal: string | null;
 }
 
 /** Full community record (superset of the shared `Community` type). */
@@ -229,7 +240,7 @@ export interface CreateCommunityInput {
 }
 
 export type UpdateCommunityInput = Partial<
-  Omit<CreateCommunityInput, "departments" | "owner"> & Pick<CommunityRecord, "warningPointLimit">
+  Omit<CreateCommunityInput, "departments" | "owner"> & Pick<CommunityRecord, "warningPointLimit" | "weekStartsOn">
 >;
 
 /** Platform account fields exposed alongside a membership row. */
@@ -2416,6 +2427,9 @@ export const api = {
   getCadSettings: () =>
     request<CadSettingsResponse>("/v1/cad/settings"),
 
+  listMapPlayers: () =>
+    request<{ game: "connected" | "none" | "unreachable"; players: MapPlayer[] }>("/v1/cad/settings/players"),
+
   updateCadSettings: (update: CadSettingsUpdate) =>
     request<{ settings: CadModuleSettings }>("/v1/cad/settings", {
       method: "PATCH",
@@ -2477,6 +2491,10 @@ export interface GameConnection {
   authorizationUrl: string | null;
   lastError: string | null;
   lastSyncedAt: string | null;
+  /** When the game last sent something to the webhook address. */
+  lastEventAt: string | null;
+  /** When one of those was a member's chat command that could be read. */
+  lastCommandAt: string | null;
   connectedByAccountId: string | null;
   createdAt: string;
   updatedAt: string;

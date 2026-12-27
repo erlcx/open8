@@ -13,6 +13,8 @@ import {
 
 const DEFAULT_ERLC_MAP_ASSET_ID = "erlc-map";
 
+export type ErlcMap = Pick<CadMapConfig, "imageUrl" | "calibration">;
+
 /** Whether a string is a known CAD module key. */
 export function isCadModule(value: string): value is CadModule {
   return (cadModules as readonly string[]).includes(value);
@@ -42,19 +44,28 @@ export function normalizeMap(stored: CadMapConfig | null | undefined): CadMapCon
   };
 }
 
-/** Resolve the platform-maintained ER:LC map asset for client-facing CAD config. */
-async function resolveMap(tx: DbExecutor, stored: CadMapConfig | null | undefined): Promise<CadMapConfig> {
-  const map = normalizeMap(stored);
-  if (map.source !== "erlc_default") return { ...map, calibrationSource: "community" };
-
+/** The ER:LC map that comes with Open8, and where its edges are in the game. */
+export async function loadErlcMap(tx: DbExecutor = db): Promise<ErlcMap> {
   const asset = await tx.query.platformImageAssets.findFirst({
     where: eq(schema.platformImageAssets.id, DEFAULT_ERLC_MAP_ASSET_ID)
   });
-
   return {
-    source: "erlc_default",
     imageUrl: asset?.url ?? null,
-    calibration: map.calibration ?? parseCalibration(asset?.metadata?.mapCalibration),
+    calibration: parseCalibration(asset?.metadata?.mapCalibration)
+  };
+}
+
+/**
+ * The map as the apps need it. A community's own picture without edges of its own covers
+ * the same area as the ER:LC map.
+ */
+async function resolveMap(tx: DbExecutor, stored: CadMapConfig | null | undefined): Promise<CadMapConfig> {
+  const map = normalizeMap(stored);
+  const erlc = await loadErlcMap(tx);
+  return {
+    source: map.source,
+    imageUrl: map.source === "custom" ? map.imageUrl : erlc.imageUrl,
+    calibration: map.calibration ?? erlc.calibration,
     calibrationSource: map.calibration ? "community" : "platform"
   };
 }

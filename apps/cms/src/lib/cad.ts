@@ -4,7 +4,8 @@ import { api, type CadSettingsResponse, type CadSettingsUpdate } from "./api";
 import { invalidateCommunity } from "./query-keys";
 
 const cadKeys = {
-  settings: () => ["community", "cad-settings"] as const
+  settings: () => ["community", "cad-settings"] as const,
+  players: () => ["community", "cad-map-players"] as const
 };
 
 export function useCadSettings(options: { enabled?: boolean } = {}) {
@@ -12,6 +13,15 @@ export function useCadSettings(options: { enabled?: boolean } = {}) {
     queryKey: cadKeys.settings(),
     queryFn: () => api.getCadSettings(),
     enabled: options.enabled ?? true
+  });
+}
+
+/** Players in the game right now. The service gets them every 15 seconds. */
+export function useMapPlayers() {
+  return useQuery({
+    queryKey: cadKeys.players(),
+    queryFn: () => api.listMapPlayers(),
+    refetchInterval: 10_000
   });
 }
 

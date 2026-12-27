@@ -82,11 +82,11 @@ function makeSlugger() {
 
 const FIRST_NAMES = ["Marcus", "Elena", "Darnell", "Priya", "Logan", "Sofia", "Andre", "Mei", "Connor", "Aaliyah", "Diego", "Hannah", "Tariq", "Nina", "Wyatt", "Camila", "Jonas", "Yara", "Pierce", "Ines", "Cole", "Naomi", "Bram", "Talia", "Quentin", "Rosa", "Felix", "Dana", "Otis", "Lena"];
 const LAST_NAMES = ["Bell", "Vasquez", "Okafor", "Sharma", "Reyes", "Lindqvist", "Whitaker", "Tanaka", "Doyle", "Carmichael", "Santos", "Novak", "Hassan", "Petrov", "Kowalski", "Mercer", "Abara", "Lindgren", "Castillo", "Frost", "Beaumont", "Holloway", "Nakamura", "Sorensen"];
-const STREETS = ["Postal Dr", "Richardson St", "Greenway Ave", "Liberty Blvd", "Harbor Way", "Elm Court", "Sandstone Rd", "Vinewood Pl", "Capitol Ln", "Riverside Dr", "Oakhaven Cir", "Mercer St"];
+const STREETS = ["Academy Place", "Arbor Lane", "Fairfax Road", "Grand Avenue", "Independence Parkway", "Liberty Way", "Maple Street", "Orchard Boulevard", "Pineview Circle", "Riverside Drive", "Sandstone Road", "Vine Street"];
 const OCCUPATIONS = ["Mechanic", "Nurse", "Cashier", "Software Tester", "Bus Driver", "Chef", "Teacher", "Electrician", "Realtor", "Welder", "Barista", "Unemployed", "Paramedic", "Store Clerk"];
 const VEHICLES: ReadonlyArray<readonly [string, string]> = [["Ford", "Crown Victoria"], ["Chevrolet", "Tahoe"], ["Dodge", "Charger"], ["Toyota", "Camry"], ["Honda", "Civic"], ["Ford", "F-150"], ["Tesla", "Model 3"], ["Subaru", "Outback"], ["Jeep", "Wrangler"], ["BMW", "3 Series"], ["Nissan", "Altima"], ["GMC", "Sierra"], ["Hyundai", "Elantra"], ["Chevrolet", "Impala"]];
 const COLORS = ["Black", "White", "Silver", "Blue", "Red", "Gray", "Green", "Dark Blue", "Maroon", "Beige"];
-const LOCATIONS = ["Postal Office", "Bridge over Route 1", "Liberty Mall parking lot", "Sandy Shores Gas", "City Hall steps", "Riverside Apartments", "Highway 7 northbound", "Vinewood Plaza", "Harbor District", "County Hospital ER bay", "Elm Court cul-de-sac", "Capitol Ln overpass"];
+const LOCATIONS = ["Freedom Avenue", "Highway 2 bridge", "Highway 55 northbound", "Independence Parkway", "Industrial Road", "Justice Circle", "Maple Street", "Oak Valley Drive", "Oceanside Drive", "Rockport Road", "Virginia Avenue", "Bulletin Avenue parking lot"];
 const JUDGES = ["Hon. R. Calloway", "Hon. M. Whitfield", "Hon. S. Park", "Hon. D. Ferreira", "Hon. L. Abernathy"];
 const BUSINESS_NAMES = ["Bell Auto Repair", "Harborline Logistics", "Greenway Catering", "Capitol Security LLC", "Riverside Towing", "Vinewood Realty"];
 const BUSINESS_TYPES = ["Automotive", "Logistics", "Food Service", "Private Security", "Towing", "Real Estate"];

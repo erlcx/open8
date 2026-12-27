@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import {
-  Button,
   Card,
   CommunityImagePicker,
   ErrorState,
@@ -9,6 +8,7 @@ import {
   FieldDescription,
   FieldLabel,
   Forbidden,
+  GameMap,
   Input,
   LoadingState,
   PageHeader,
@@ -21,8 +21,7 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
-  useToast,
-  withImageSize
+  useToast
 } from "@open8/ui";
 import {
   builtInUnitStatuses,
@@ -38,7 +37,7 @@ import {
   type CadSettingsResponse,
   type CadSettingsUpdate
 } from "../../lib/api";
-import { useCadSettings, useUpdateCadSettings } from "../../lib/cad";
+import { useCadSettings, useMapPlayers, useUpdateCadSettings } from "../../lib/cad";
 import { useDraft } from "../../lib/use-draft";
 import { useSearchParamState } from "@open8/app-shell";
 import { useUnsavedChanges } from "../../lib/use-unsaved-changes";
@@ -84,7 +83,7 @@ function Section({
 }
 
 /** What the CAD has in it. Each switch saves at once, unlike the other tabs. */
-function Switches({ settings, catalog }: CadSettingsResponse) {
+function Switches({ settings, catalog }: Pick<CadSettingsResponse, "settings" | "catalog">) {
   const { toast } = useToast();
   const update = useUpdateCadSettings();
 
@@ -184,7 +183,7 @@ function toDraft({ map, history, ...lists }: CadModuleSettings): Draft {
 }
 
 /** The switches, and three tabs of one draft that the save bar saves together. */
-function Settings({ settings, catalog }: CadSettingsResponse) {
+function Settings({ settings, catalog, erlcMap }: CadSettingsResponse) {
   const { toast } = useToast();
   const [tab, setTab] = useSearchParamState("tab", "features", { replace: true });
   const update = useUpdateCadSettings();
@@ -290,7 +289,12 @@ function Settings({ settings, catalog }: CadSettingsResponse) {
         </TabsContent>
 
         <TabsContent value="map">
-          <MapFields map={draft.map} onChange={(map) => edit({ map })} current={settings.map} />
+          <MapFields
+            map={draft.map}
+            onChange={(map) => edit({ map })}
+            edges={extents === "invalid" ? null : extents}
+            erlcMap={erlcMap}
+          />
         </TabsContent>
 
         <TabsContent value="history">
@@ -324,15 +328,18 @@ function Settings({ settings, catalog }: CadSettingsResponse) {
 function MapFields({
   map,
   onChange,
-  current
+  edges,
+  erlcMap
 }: {
   map: Draft["map"];
   onChange: (map: Draft["map"]) => void;
-  /** The map in use. */
-  current: CadMapConfig;
+  /** The edges typed in, once they make sense. */
+  edges: CadMapCalibration | null;
+  erlcMap: CadSettingsResponse["erlcMap"];
 }) {
-  const ownEdges = Object.values(map.extents).some(Boolean);
-  const builtIn = current.calibrationSource === "platform" ? current.calibration : null;
+  const own = map.source === "custom";
+  const imageUrl = own ? map.imageUrl : erlcMap.imageUrl;
+  const calibration = edges ?? erlcMap.calibration;
 
   return (
     <Card className="flex flex-col gap-5 p-5">
@@ -341,7 +348,7 @@ function MapFields({
         className="self-start bg-background"
         value={map.source}
         onValueChange={(source) => {
-          if (source === "custom") onChange({ ...map, source });
+          if (source === "custom") onChange({ ...map, source, extents: NO_EXTENTS });
           if (source === "erlc_default") onChange({ source, imageUrl: null, extents: NO_EXTENTS });
         }}
       >
@@ -349,61 +356,97 @@ function MapFields({
         <SegmentedControlItem value="custom">Your own picture</SegmentedControlItem>
       </SegmentedControl>
 
-      {map.source === "erlc_default" && current.source === "erlc_default" && current.imageUrl ? (
-        <img
-          src={withImageSize(current.imageUrl, "md")}
-          alt="The ER:LC map"
-          className="max-h-80 self-start rounded object-contain"
-        />
+      {own ? (
+        <Field>
+          <FieldLabel>Picture</FieldLabel>
+          <CommunityImagePicker
+            api={api}
+            scope="cad_map"
+            value={map.imageUrl}
+            onChange={(next) => onChange({ ...map, imageUrl: next })}
+            previewClassName="h-24 w-36 sm:h-40 sm:w-64"
+          />
+        </Field>
       ) : null}
 
-      {map.source === "custom" ? (
-        <>
-          <Field>
-            <FieldLabel>Picture</FieldLabel>
-            <CommunityImagePicker
-              api={api}
-              scope="cad_map"
-              value={map.imageUrl}
-              onChange={(imageUrl) => onChange({ ...map, imageUrl })}
-              previewClassName="h-24 w-36 sm:h-40 sm:w-64"
-            />
-          </Field>
-          <fieldset>
-            <legend className="text-sm font-medium">Where the picture's edges are in the game</legend>
-            <p className="text-sm text-muted-foreground">
-              Leave all four empty if your picture covers the same area as the ER:LC map. To find an
-              edge, point at someone on the live map to read their coordinates.
-            </p>
-            <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
-              {EDGES.map(({ key, label }) => (
-                <Field key={key}>
-                  <FieldLabel>{label}</FieldLabel>
-                  <FieldControl>
-                    <Input
-                      type="number"
-                      inputMode="decimal"
-                      value={map.extents[key]}
-                      onChange={(event) =>
-                        onChange({ ...map, extents: { ...map.extents, [key]: event.target.value } })
-                      }
-                      placeholder={String(builtIn?.[key] ?? (key.includes("Max") ? 3121 : 0))}
-                    />
-                  </FieldControl>
-                </Field>
-              ))}
-            </div>
-          </fieldset>
-        </>
-      ) : ownEdges ? (
-        <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-          The edges of this map were changed for your community.
-          <Button variant="outline" size="sm" type="button" onClick={() => onChange({ ...map, extents: NO_EXTENTS })}>
-            Use the normal edges
-          </Button>
+      {imageUrl && calibration ? <MapCheck imageUrl={imageUrl} calibration={calibration} /> : null}
+
+      <fieldset>
+        <legend className="text-sm font-medium">Where the map's edges are in the game</legend>
+        <p className="text-sm text-muted-foreground">
+          {own
+            ? "Leave all four empty if your picture covers the same area as the ER:LC map."
+            : "Leave all four empty unless the dots are off."}{" "}
+          The dots above move while you type.
+        </p>
+        <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
+          {EDGES.map(({ key, label }) => (
+            <Field key={key}>
+              <FieldLabel>{label}</FieldLabel>
+              <FieldControl>
+                <Input
+                  type="number"
+                  step="any"
+                  inputMode="decimal"
+                  value={map.extents[key]}
+                  onChange={(event) =>
+                    onChange({ ...map, extents: { ...map.extents, [key]: event.target.value } })
+                  }
+                  placeholder={erlcMap.calibration ? String(erlcMap.calibration[key]) : undefined}
+                />
+              </FieldControl>
+            </Field>
+          ))}
         </div>
-      ) : null}
+      </fieldset>
     </Card>
+  );
+}
+
+const NO_PLAYERS = {
+  loading: "Loading players…",
+  connected:
+    "Nobody is in your game right now. Join it to check that your dot is on the right postal.",
+  none: "Connect your game server to check that players show up on the right postal.",
+  unreachable: "Couldn't load the players in your game. Trying again."
+};
+
+/** Players in the game on the map, to see whether it puts them where the game says they are. */
+function MapCheck({ imageUrl, calibration }: { imageUrl: string; calibration: CadMapCalibration }) {
+  const { data, isError } = useMapPlayers();
+  const players = data?.players ?? [];
+  const game = isError ? "unreachable" : (data?.game ?? "loading");
+
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-sm text-muted-foreground" role="status">
+        {players.length > 0
+          ? "These are the players in your game right now, each with the postal the game gives for them. It should be the postal drawn there on the map."
+          : NO_PLAYERS[game]}
+      </p>
+      <GameMap
+        imageUrl={imageUrl}
+        calibration={calibration}
+        className="h-80 rounded bg-background sm:h-[32rem]"
+      >
+        {(at) =>
+          players.map((player) => (
+            <span
+              key={player.robloxId}
+              role="img"
+              aria-label={`${player.name}, ${player.postal ? `postal ${player.postal}` : "no postal"}`}
+              title={player.name}
+              className="absolute size-3 rounded-full bg-foreground ring-2 ring-background"
+              style={at(player.x, player.z)}
+            >
+              <span className="text-callsign absolute left-full top-1/2 ml-1.5 -translate-y-1/2 whitespace-nowrap rounded bg-background px-1.5 text-[13px] leading-5">
+                {player.postal ?? player.name}
+              </span>
+            </span>
+          ))
+        }
+      </GameMap>
+    </div>
   );
 }
 

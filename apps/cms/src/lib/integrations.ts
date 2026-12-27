@@ -7,11 +7,12 @@ const integrationKeys = {
   list: () => ["community", "integrations"] as const
 };
 
-export function useGameConnections(options: { enabled?: boolean } = {}) {
+export function useGameConnections(options: { enabled?: boolean; refetchInterval?: number } = {}) {
   return useQuery({
     queryKey: integrationKeys.list(),
     queryFn: () => api.listGameConnections(),
-    enabled: options.enabled ?? true
+    enabled: options.enabled ?? true,
+    refetchInterval: options.refetchInterval
   });
 }
 

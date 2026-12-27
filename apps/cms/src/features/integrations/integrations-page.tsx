@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import {
   Alert,
   AlertDescription,
@@ -41,13 +41,19 @@ import { formatDateTime } from "../../lib/format";
 import { useConfirm } from "../../lib/use-confirm";
 import { useCommunityContext } from "../communities/community-layout";
 
+/** Quick enough to type a command in the game and see it arrive here. */
+const REFRESH_MS = 4_000;
+
 /**
  * Connects the community's ER:LC private server by its key. The integrations service checks
  * the key with ER:LC and keeps it encrypted; the CMS only ever sees how it ends.
  */
 export function IntegrationsPage() {
   const { viewer } = useCommunityContext();
-  const query = useGameConnections({ enabled: viewer.canManageIntegrations });
+  const query = useGameConnections({
+    enabled: viewer.canManageIntegrations,
+    refetchInterval: REFRESH_MS
+  });
 
   if (!viewer.canManageIntegrations) {
     return <Forbidden description="You don't have permission to manage the game server." />;
@@ -67,7 +73,7 @@ export function IntegrationsPage() {
       ) : query.isError ? (
         <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
       ) : connection?.configured ? (
-        <ConnectedCard connection={connection} />
+        <ConnectedCard connection={connection} checkedAt={query.dataUpdatedAt} />
       ) : (
         <ConnectCard />
       )}
@@ -136,7 +142,13 @@ function ConnectCard() {
 }
 
 /** A key is stored: test it, change it or disconnect. */
-function ConnectedCard({ connection }: { connection: GameConnection }) {
+function ConnectedCard({
+  connection,
+  checkedAt
+}: {
+  connection: GameConnection;
+  checkedAt: number;
+}) {
   const { toast } = useToast();
   const { confirm, dialog } = useConfirm();
   const test = useTestGameConnection();
@@ -222,7 +234,7 @@ function ConnectedCard({ connection }: { connection: GameConnection }) {
         </div>
       </Card>
 
-      <WebhookCard connectionId={connection.id} />
+      <WebhookCard connection={connection} checkedAt={checkedAt} />
 
       <ChangeKeyDialog connection={connection} open={changingKey} onOpenChange={setChangingKey} />
       {dialog}
@@ -302,22 +314,104 @@ function ChangeKeyDialog({
   );
 }
 
-/** ER:LC can push events here between syncs. */
-function WebhookCard({ connectionId }: { connectionId: string }) {
-  const url = `${window.location.origin}${env.integrationsUrl}/v1/webhooks/erlc/${connectionId}`;
+const COMMANDS: { command: string; effect: string }[] = [
+  { command: ";ts PLATE REASON", effect: "Starts a traffic stop with them on it, where they are." },
+  { command: ";panic", effect: "Calls for help, like the panic button." }
+];
+
+/** Has the game send 911 calls and chat commands here, and shows whether they arrive. */
+function WebhookCard({ connection, checkedAt }: { connection: GameConnection; checkedAt: number }) {
+  const url = `${window.location.origin}${env.integrationsUrl}/v1/webhooks/erlc/${connection.id}`;
 
   return (
-    <Card className="p-5">
+    <Card className="flex flex-col gap-5 p-5">
+      <div>
+        <h2 className="text-[17px] font-semibold leading-6">911 calls and chat commands</h2>
+        <p className="text-sm text-muted-foreground">
+          The game can send new 911 calls right away, and what members type in its chat.
+        </p>
+      </div>
+
       <Field>
         <FieldLabel>Webhook address</FieldLabel>
         <CopyInput value={url} name="Webhook address" />
         <FieldDescription>
-          Paste it into the webhook setting of your ER:LC server, and new 911 calls reach the CAD
-          right away instead of at the next sync.
+          In your private server's settings, search for Event Webhook and paste it there. Don't share
+          it.
+          {url.startsWith("https:")
+            ? null
+            : " ER:LC only takes addresses that start with https, so this one won't work there."}
         </FieldDescription>
       </Field>
+
+      <div>
+        <h3 className="text-sm font-medium">What members on duty can type in the game's chat</h3>
+        <dl className="mt-1 text-sm">
+          {COMMANDS.map(({ command, effect }) => (
+            <div key={command} className="py-1 sm:flex sm:gap-4">
+              <dt className="shrink-0 sm:w-40">
+                <code>{command}</code>
+              </dt>
+              <dd className="text-muted-foreground">{effect}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+
+      <div className="border-t border-border pt-4 text-sm">
+        <p>
+          Type <code>;test</code> in the game's chat to check it. The result shows up here.
+        </p>
+        <WebhookResult connection={connection} checkedAt={checkedAt} />
+      </div>
     </Card>
   );
+}
+
+function WebhookResult({
+  connection: { lastEventAt, lastCommandAt },
+  checkedAt
+}: {
+  connection: GameConnection;
+  /** When the page last asked, in milliseconds. */
+  checkedAt: number;
+}) {
+  let result: ReactNode;
+  if (!lastEventAt) {
+    result = <StatusIndicator tone="offline" label="Nothing has arrived from the game yet." />;
+  } else if (!lastCommandAt) {
+    result = (
+      <>
+        <StatusIndicator tone="away" label={`Your game reaches Open8. Last heard ${timeAgo(lastEventAt, checkedAt)}.`} />
+        <p className="text-muted-foreground">
+          No command has been read yet. If someone already typed <code>;test</code>, Open8 can't read
+          the commands your game sends. 911 calls still reach the CAD.
+        </p>
+      </>
+    );
+  } else {
+    result = (
+      <>
+        <StatusIndicator tone="online" label={`Commands work. The last one came ${timeAgo(lastCommandAt, checkedAt)}.`} />
+        {lastEventAt > lastCommandAt ? (
+          <p className="text-muted-foreground">Last heard from the game {timeAgo(lastEventAt, checkedAt)}.</p>
+        ) : null}
+      </>
+    );
+  }
+  return (
+    <div role="status" className="mt-2 space-y-1">
+      {result}
+    </div>
+  );
+}
+
+function timeAgo(value: string, now: number): string {
+  const minutes = Math.floor((now - new Date(value).getTime()) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h ago`;
+  return `on ${formatDateTime(value)}`;
 }
 
 function serverLine(server: GameServerSummary): string {

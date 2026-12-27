@@ -11,6 +11,7 @@ import { offeredOptions, parseOptionList } from "../lib/cad-options";
 import {
   isCadModule,
   loadCadSettings,
+  loadErlcMap,
   lockCadSettings,
   normalizeMap,
   saveCadSettings,
@@ -18,7 +19,7 @@ import {
 } from "../lib/cad-settings";
 import { requireRequestContext } from "../lib/context";
 import { writeAudit } from "../lib/audit";
-import { runGameCommand } from "../lib/game-integration";
+import { loadLiveState, runGameCommand } from "../lib/game-integration";
 import { blocked, forbidden, rateLimited, validationError } from "../lib/errors";
 import { loadCadSnapshotFor } from "./cad-dispatch";
 import { broadcastCadAccessChanged, recheckCadSubscribers } from "../lib/cad-realtime";
@@ -85,8 +86,37 @@ export async function registerCadRoutes(app: FastifyInstance) {
         throw forbidden();
       }
 
-      const settings = await loadCadSettings();
-      return { settings, catalog: cadModuleCatalog };
+      const [settings, erlcMap] = await Promise.all([loadCadSettings(), loadErlcMap()]);
+      return { settings, catalog: cadModuleCatalog, erlcMap };
+    }
+  );
+
+  /**
+   * Who is where in the game, to check the map's edges against the postals. For whoever may
+   * change the map, whether or not they use the CAD.
+   */
+  app.get(
+    "/v1/cad/settings/players",
+    async (request: FastifyRequest) => {
+      const context = await requireRequestContext(request);
+      const access = await getCommunityAccess(context);
+
+      if (!hasCommunityPermission(access.subject, "cad.settings.manage")) {
+        throw forbidden();
+      }
+
+      const state = await loadLiveState().catch((err: unknown) => {
+        request.log.warn({ err }, "couldn't load the live state");
+        return undefined;
+      });
+      return {
+        game: state === undefined ? "unreachable" : state ? "connected" : "none",
+        players: (state?.players ?? []).flatMap(({ robloxId, name, location }) =>
+          location
+            ? [{ robloxId, name, x: location.x, z: location.z, postal: location.postal ?? null }]
+            : []
+        )
+      };
     }
   );
 

@@ -1,4 +1,4 @@
-import type { EncryptedSecret } from "@open8/types";
+import type { EncryptedSecret, LiveServerState } from "@open8/types";
 
 import { env } from "./env";
 
@@ -58,6 +58,15 @@ export async function testGameConnection(credentials: EncryptedSecret): Promise<
     throw new Error(`integrations test failed with status ${response.status}`);
   }
   return (await response.json()) as TestResult;
+}
+
+/** What the game last told us, or null when no game server is connected. */
+export async function loadLiveState(): Promise<LiveServerState | null> {
+  const response = await integrationsFetch("/internal/live");
+  if (!response.ok) {
+    throw new Error(`integrations live state failed with status ${response.status}`);
+  }
+  return ((await response.json()) as { state: LiveServerState | null }).state;
 }
 
 export type CommandResult =

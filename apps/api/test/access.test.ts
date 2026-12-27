@@ -71,6 +71,7 @@ const readers: Record<string, Role[]> = {
   "/cad/access": everyMember,
   "/cad/bootstrap": everyMember,
   "/cad/settings": admins,
+  "/cad/settings/players": admins,
   "/cad/members": admins,
   "/cad/civilians": cadUsers,
   "/cad/vehicles": cadUsers,
