@@ -5,27 +5,18 @@
   </picture>
 </h1>
 
-Open8 is free software for running an Emergency Response: Liberty County (ER:LC) roleplay community.
-You get a website for managing your members, a dispatch system for patrols and a voice radio. You host
-it yourself, and each install runs one community.
+Free, self-hosted CMS, CAD and radio for ER:LC communities.
 
 > [!WARNING]
 > Open8 is in beta. Updates can break things, so back up first.
 
-## What's in it
+- **CMS:** applications, departments, ranks and permissions, duty hours, leave, warnings, documents,
+  Discord role sync
+- **CAD:** 911 calls, units, live map, civilians, vehicles, BOLOs, police and fire/EMS records
+- **Radio:** push-to-talk, priority, panic button, in the browser or the
+  [Windows app](https://github.com/erlcx/open8/releases)
 
-- **CMS, the community website.** People apply to join, and staff put them in departments and choose what
-  each rank can do. It also tracks duty hours, leave and warnings, and holds your announcements and
-  documents. Ranks can sync to Discord roles.
-- **CAD, for dispatch and patrol.** Dispatchers take 911 calls and send units to them. Officers look up
-  people and plates and write records. Fire and EMS crews write fire reports and patient notes. Connect
-  your ER:LC private server to see players on the map.
-- **Radio, for talking on duty.** Push-to-talk voice channels, and you decide who can use each one. It
-  works in the browser or the [Windows app](https://github.com/erlcx/open8/releases). The panic button
-  alerts everyone on the CAD and the radio.
-
-You can change the name, logo, colour, ranks, unit statuses and call priorities in the CMS. There's no
-paid version.
+All three share one login, and you can put your own name, logo and colour on them.
 
 ## Hosting
 
