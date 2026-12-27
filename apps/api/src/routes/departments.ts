@@ -224,7 +224,8 @@ export async function registerDepartmentRoutes(app: FastifyInstance) {
       const access = await getCommunityAccess(context);
 
       const current = await ensureDepartment(db, request.params.departmentId);
-      if (!canManageDepartment(access.subject, "cms.departments.manage", current.id)) {
+      // It ends everyone's place in it, so running the department isn't enough.
+      if (!hasCommunityPermission(access.subject, "cms.departments.manage")) {
         throw forbidden();
       }
 
@@ -584,6 +585,7 @@ function sanitizeDepartmentDetail(
     // Per-department capabilities for the current viewer (staff- or rank-derived).
     viewer: {
       canManage: canManageDepartment(subject, "cms.departments.manage", department.id),
+      canArchive: hasCommunityPermission(subject, "cms.departments.manage"),
       canManageMembers: canManageDepartment(subject, "cms.members.manage", department.id),
       canManageRanks: canManageDepartment(subject, "cms.ranks.manage", department.id)
     }

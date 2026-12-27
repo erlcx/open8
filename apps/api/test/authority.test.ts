@@ -389,6 +389,8 @@ describe("leaving", () => {
     await api.must("archived", "POST", "/v1/cad/units", { departmentId });
     synced.splice(0);
 
+    // Leading a department doesn't include closing it.
+    expect(await status("lead", "POST", `/departments/${world.patrol.id}/archive`)).toBe(403);
     await owner("POST", `/departments/${departmentId}/archive`);
     expect(await status("archived", "GET", "/cad/civilians")).toBe(403);
     expect(await onDuty(id)).toBe(false);

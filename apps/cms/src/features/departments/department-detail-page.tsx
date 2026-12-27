@@ -1162,26 +1162,28 @@ function SettingsTab({ department }: { department: DepartmentDetail; }) {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Danger zone</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {department.archivedAt ? (
-            <Alert variant="warning">
-              <AlertTitle>This department is archived</AlertTitle>
-              <AlertDescription>It no longer shows in the active department list.</AlertDescription>
-            </Alert>
-          ) : (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm text-muted-foreground">
-                Archiving hides this department from the active list.
-              </p>
-              <ArchiveDepartmentDialog department={department} />
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      {department.viewer.canArchive ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Danger zone</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {department.archivedAt ? (
+              <Alert variant="warning">
+                <AlertTitle>This department is archived</AlertTitle>
+                <AlertDescription>It no longer shows in the active department list.</AlertDescription>
+              </Alert>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-muted-foreground">
+                  Archiving hides this department from the active list.
+                </p>
+                <ArchiveDepartmentDialog department={department} />
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      ) : null}
     </Stack>
   );
 }

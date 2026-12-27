@@ -342,6 +342,7 @@ export interface DepartmentRank {
 /** Per-department capabilities for the current viewer (rank-derived). */
 export interface DepartmentViewer {
   canManage: boolean;
+  canArchive: boolean;
   canManageMembers: boolean;
   canManageRanks: boolean;
 }
