@@ -23,6 +23,7 @@ import { useLicenses, useLicenseTypes, useRevokeLicense } from "../../lib/licens
 import { errorMessage } from "@open8/api-client";
 import { formatDate } from "../../lib/format";
 import { useConfirm } from "../../lib/use-confirm";
+import { useCommunityContext } from "../communities/community-layout";
 import { LicenseFormDialog } from "./license-form-dialog";
 import { licenseStatusLabel, licenseStatusVariant } from "./record-status";
 
@@ -33,6 +34,7 @@ interface CharacterLicensesTabProps {
 }
 
 export function CharacterLicensesTab({ characterId, canManage }: CharacterLicensesTabProps) {
+  const { viewer } = useCommunityContext();
   const query = useLicenses(characterId);
   // Types power the issue flow, which is staff-only; civilians don't fetch them.
   const typesQuery = useLicenseTypes({ enabled: canManage });
@@ -46,7 +48,7 @@ export function CharacterLicensesTab({ characterId, canManage }: CharacterLicens
   }
 
   const licenses = query.data;
-  const noTypes = canManage && licenseTypes.length === 0;
+  const noTypes = canManage && typesQuery.data?.length === 0 && licenses.length === 0;
 
   return (
     <Stack gap="md">
@@ -59,15 +61,23 @@ export function CharacterLicensesTab({ characterId, canManage }: CharacterLicens
         </div>
       ) : null}
 
+      {typesQuery.isError ? (
+        <p className="text-sm text-destructive">
+          Couldn't load the license types, so you can't issue one. {errorMessage(typesQuery.error)}
+        </p>
+      ) : null}
+
       {noTypes ? (
         <EmptyState
           icon={<BadgeCheck aria-hidden />}
           title="No license types defined yet"
           description="Define a license type (like a Driver's License) before issuing licenses."
           action={
-            <Button asChild>
-              <Link to="/records/license-types">Manage license types</Link>
-            </Button>
+            viewer.canReadSchemas ? (
+              <Button asChild>
+                <Link to="/records/license-types">Manage license types</Link>
+              </Button>
+            ) : null
           }
         />
       ) : licenses.length === 0 ? (
@@ -143,7 +153,7 @@ function LicenseRow({ license, characterId, licenseTypes, canManage }: LicenseRo
                   licenseTypes={licenseTypes}
                   license={license}
                   trigger={
-                    <IconButton size="sm" variant="ghost" label="Edit license">
+                    <IconButton size="sm" variant="ghost" label={`Edit ${license.licenseTypeName}`}>
                       <Pencil />
                     </IconButton>
                   }
@@ -151,7 +161,7 @@ function LicenseRow({ license, characterId, licenseTypes, canManage }: LicenseRo
                 <IconButton
                   size="sm"
                   variant="ghost"
-                  label="Revoke license"
+                  label={`Revoke ${license.licenseTypeName}`}
                   onClick={() =>
                     confirm({
                       title: `Revoke ${license.licenseTypeName}?`,

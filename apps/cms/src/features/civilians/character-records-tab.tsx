@@ -43,6 +43,7 @@ export function CharacterRecordsTab({ characterId, canManage }: CharacterRecords
           const next = CIVILIAN_RECORD_TYPES.find((meta) => meta.type === value);
           if (next) setActiveType(next);
         }}
+        aria-label="Record type"
       >
         {CIVILIAN_RECORD_TYPES.map((meta) => (
           <SegmentedControlItem key={meta.type} value={meta.type}>
@@ -169,7 +170,11 @@ function RecordRow({
               fields={fields}
               record={record}
               trigger={
-                <IconButton size="sm" variant="ghost" label={`Edit ${recordTypeMeta.label.toLowerCase()}`}>
+                <IconButton
+                  size="sm"
+                  variant="ghost"
+                  label={`Edit ${recordTypeMeta.label.toLowerCase()} of ${formatDateTime(record.occurredAt)}`}
+                >
                   <Pencil />
                 </IconButton>
               }

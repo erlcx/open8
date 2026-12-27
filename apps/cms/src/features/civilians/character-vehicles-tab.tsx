@@ -119,7 +119,7 @@ function VehicleRow({ vehicle, characterId, fields, canEdit }: VehicleRowProps) 
               fields={fields}
               vehicle={vehicle}
               trigger={
-                <IconButton size="sm" variant="ghost" label="Edit vehicle">
+                <IconButton size="sm" variant="ghost" label={`Edit ${vehicle.plate}`}>
                   <Pencil />
                 </IconButton>
               }
@@ -127,7 +127,7 @@ function VehicleRow({ vehicle, characterId, fields, canEdit }: VehicleRowProps) 
             <IconButton
               size="sm"
               variant="ghost"
-              label="Remove vehicle"
+              label={`Remove ${vehicle.plate}`}
               onClick={() =>
                 confirm({
                   title: `Remove ${vehicle.plate}?`,

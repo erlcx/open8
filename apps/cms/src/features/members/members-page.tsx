@@ -77,6 +77,7 @@ export function MembersPage() {
         <SegmentedControl
           value={statusFilter}
           onValueChange={(value) => value && setStatusFilter(value as StatusFilter)}
+          aria-label="Filter by status"
         >
           <SegmentedControlItem value="all">All</SegmentedControlItem>
           {memberStatuses.map((status) => (

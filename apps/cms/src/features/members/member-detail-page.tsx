@@ -62,6 +62,9 @@ import { api, type Department, type MemberDetail, type Rank } from "../../lib/ap
 import { formatDate, formatDateTime } from "../../lib/format";
 import { invalidateCommunity } from "../../lib/query-keys";
 import { useConfirm } from "../../lib/use-confirm";
+import { useDraft } from "../../lib/use-draft";
+import { usePageTitle } from "../../lib/use-page-title";
+import { useUnsavedChanges } from "../../lib/use-unsaved-changes";
 import { useCommunityContext } from "../communities/community-layout";
 import { MemberDiscordCard } from "./member-discord-card";
 import { MemberActionsMenu } from "./member-actions";
@@ -80,6 +83,7 @@ export function MemberDetailPage() {
   const membersPath = "/members";
 
   const query = useMember(membershipId as string);
+  usePageTitle(query.data && (query.data.displayName ?? query.data.account.displayName));
 
   return (
     <Stack gap="lg">
@@ -121,6 +125,9 @@ function MemberDetailContent({
 }: MemberDetailContentProps) {
   const { viewer } = useCommunityContext();
   const name = member.displayName ?? member.account.displayName;
+  // Nobody but the owner gets to read, or write, the staff notes about themselves.
+  const showNotes =
+    member.notes !== undefined && (viewer.isOwner || member.accountId !== viewer.accountId);
 
   return (
     <Stack gap="lg">
@@ -179,7 +186,7 @@ function MemberDetailContent({
       <Tabs defaultValue="overview">
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="notes">Notes</TabsTrigger>
+          {showNotes ? <TabsTrigger value="notes">Notes</TabsTrigger> : null}
           <TabsTrigger value="history">History</TabsTrigger>
         </TabsList>
 
@@ -196,9 +203,11 @@ function MemberDetailContent({
 
         {/* `forceMount`: the notes draft lives in local state, and Radix unmounts
             inactive tab content — switching to History threw it away. */}
-        <TabsContent value="notes" forceMount className="data-[state=inactive]:hidden">
-          <NotesCard member={member} canManage={canManage} />
-        </TabsContent>
+        {showNotes ? (
+          <TabsContent value="notes" forceMount className="data-[state=inactive]:hidden">
+            <NotesCard member={member} canManage={canManage} />
+          </TabsContent>
+        ) : null}
 
         <TabsContent value="history">
           <MemberHistoryCard membershipId={member.id} />
@@ -244,19 +253,11 @@ const NO_RANK = "__none__";
  */
 function MemberDepartmentsCard({ member }: { member: MemberDetail; }) {
   const { viewer } = useCommunityContext();
-  const departmentsQuery = useDepartments();
-  const ranksQuery = useRanks();
-
-  const canManageDepartments = viewer.canManageDepartments;
-  const canManageRanks = viewer.canManageRanks;
+  // Assigning people is managing members, but the lists to pick from take reading departments.
+  const canManage = viewer.canManageMembers && viewer.canReadDepartments;
+  const departmentsQuery = useDepartments({ enabled: canManage });
+  const ranksQuery = useRanks(undefined, { enabled: canManage });
   const isActive = member.status === "active";
-
-  // Map each rank to the department it belongs to (null = community-wide).
-  const rankDeptOf = useMemo(() => {
-    const map = new Map<string, string | null>();
-    for (const rank of ranksQuery.data ?? []) map.set(rank.id, rank.departmentId);
-    return map;
-  }, [ranksQuery.data]);
 
   // Department ranks, ordered by position, keyed by department id.
   const ranksByDept = useMemo(() => {
@@ -309,7 +310,7 @@ function MemberDepartmentsCard({ member }: { member: MemberDetail; }) {
               isOwner={isCommunityOwner}
               currentRank={communityRank}
               assignable={assignableCommunityRanks}
-              canManage={viewer.canManageMembers && isActive}
+              canManage={canManage && isActive}
             />
           </div>
 
@@ -319,8 +320,8 @@ function MemberDepartmentsCard({ member }: { member: MemberDetail; }) {
             <Stack gap="sm">
               {member.departments.map((entry) => {
                 const currentRank = member.ranks.find(
-                  (r) => rankDeptOf.get(r.rank.id) === entry.department.id
-                );
+                  (r) => r.rank.departmentId === entry.department.id
+                )?.rank;
                 return (
                   <MemberDepartmentRow
                     key={entry.department.id}
@@ -329,11 +330,11 @@ function MemberDepartmentsCard({ member }: { member: MemberDetail; }) {
                     departmentSlug={entry.department.slug}
                     departmentIconUrl={entry.department.iconUrl}
                     departmentName={entry.department.name}
-                    currentRankId={currentRank?.rank.id ?? null}
+                    currentRankId={currentRank?.id ?? null}
+                    currentRankName={currentRank?.name ?? null}
                     rankOptions={ranksByDept.get(entry.department.id) ?? []}
                     ranksLoading={ranksQuery.isPending}
-                    canManageDepartments={canManageDepartments}
-                    canManageRanks={canManageRanks}
+                    canManage={canManage}
                     isActive={isActive}
                   />
                 );
@@ -341,13 +342,17 @@ function MemberDepartmentsCard({ member }: { member: MemberDetail; }) {
             </Stack>
           )}
 
-          {canManageDepartments && isActive ? (
+          {departmentsQuery.isError ? (
+            <p className="text-sm text-destructive">
+              Couldn't load the departments. {errorMessage(departmentsQuery.error)}
+            </p>
+          ) : canManage && isActive ? (
             <AssignDepartmentControl
               membershipId={member.id}
               departments={unassignedDepartments}
               loading={departmentsQuery.isPending}
             />
-          ) : !isActive && canManageDepartments ? (
+          ) : canManage ? (
             <p className="text-xs text-muted-foreground">
               Department and rank assignment is available for active members.
             </p>
@@ -425,10 +430,10 @@ function MemberDepartmentRow({
   departmentIconUrl,
   departmentName,
   currentRankId,
+  currentRankName,
   rankOptions,
   ranksLoading,
-  canManageDepartments,
-  canManageRanks,
+  canManage,
   isActive
 }: {
   membershipId: string;
@@ -437,10 +442,10 @@ function MemberDepartmentRow({
   departmentIconUrl: string | null;
   departmentName: string;
   currentRankId: string | null;
+  currentRankName: string | null;
   rankOptions: Rank[];
   ranksLoading: boolean;
-  canManageDepartments: boolean;
-  canManageRanks: boolean;
+  canManage: boolean;
   isActive: boolean;
 }) {
   const { toast } = useToast();
@@ -449,8 +454,6 @@ function MemberDepartmentRow({
   const setRank = useSetMemberRank(membershipId);
   const clearRank = useClearMemberRank(membershipId);
   const rankBusy = setRank.isPending || clearRank.isPending;
-
-  const currentRankName = rankOptions.find((r) => r.id === currentRankId)?.name ?? null;
 
   // Assigning a rank requires an active member (API-enforced). For non-active
   // members, only allow clearing the rank they already hold — never offer ranks
@@ -495,7 +498,7 @@ function MemberDepartmentRow({
       <div className="flex items-center gap-2">
         <MemberDepartmentRankControl
           ranksLoading={ranksLoading}
-          canManageRanks={canManageRanks}
+          canManage={canManage}
           selectableRanks={selectableRanks}
           currentRankId={currentRankId}
           currentRankName={currentRankName}
@@ -503,7 +506,7 @@ function MemberDepartmentRow({
           rankBusy={rankBusy}
           onRankChange={handleRankChange}
         />
-        {canManageDepartments ? (
+        {canManage ? (
           <IconButton
             label={`Remove from ${departmentName}`}
             size="sm"
@@ -530,7 +533,7 @@ function MemberDepartmentRow({
 
 function MemberDepartmentRankControl({
   ranksLoading,
-  canManageRanks,
+  canManage,
   selectableRanks,
   currentRankId,
   currentRankName,
@@ -539,7 +542,7 @@ function MemberDepartmentRankControl({
   onRankChange
 }: {
   ranksLoading: boolean;
-  canManageRanks: boolean;
+  canManage: boolean;
   selectableRanks: Rank[];
   currentRankId: string | null;
   currentRankName: string | null;
@@ -547,11 +550,11 @@ function MemberDepartmentRankControl({
   rankBusy: boolean;
   onRankChange: (value: string) => void;
 }) {
+  if (!canManage) {
+    return <Badge variant="outline">{currentRankName ?? "No rank"}</Badge>;
+  }
   if (ranksLoading) {
     return <span className="text-xs text-muted-foreground">Loading ranks…</span>;
-  }
-  if (!canManageRanks) {
-    return <Badge variant="outline">{currentRankName ?? "No rank"}</Badge>;
   }
   // Nothing to assign and nothing assigned: show a static hint rather than an empty select.
   if (selectableRanks.length === 0 && !currentRankId) {
@@ -635,26 +638,14 @@ function NotesCard({
 }) {
   const { toast } = useToast();
   const mutation = useUpdateMemberNotes(member.id);
-  const saved = member.notes ?? "";
-
-  const [notes, setNotes] = useState(saved);
-  /*
-    This form used to be remounted on `key={member.updatedAt}`, so any concurrent
-    mutation on the member — a rank change, a Discord resync — wiped whatever was
-    half-typed here. Instead, track what the server last told us and adopt a new
-    value only when the editor is clean.
-  */
-  const [base, setBase] = useState(saved);
-  if (base !== saved) {
-    setBase(saved);
-    if (notes === base) setNotes(saved);
-  }
-
-  const dirty = notes !== saved;
+  const { draft, edit, dirty } = useDraft({ notes: member.notes ?? "" });
+  useUnsavedChanges(dirty);
 
   function handleSave() {
+    const notes = draft.notes.trim();
+    edit({ notes });
     mutation.mutate(
-      { notes: notes.trim() || null },
+      { notes: notes || null },
       { onSuccess: () => toast({ title: "Notes saved", variant: "success" }) }
     );
   }
@@ -676,8 +667,9 @@ function NotesCard({
             <Field>
               <FieldControl>
                 <Textarea
-                  value={notes}
-                  onChange={(event) => setNotes(event.target.value)}
+                  value={draft.notes}
+                  onChange={(event) => edit({ notes: event.target.value })}
+                  aria-label="Notes"
                   rows={5}
                   maxLength={5000}
                   placeholder="Completed FTO phase 2 on 14 Mar. Cleared for solo patrol."

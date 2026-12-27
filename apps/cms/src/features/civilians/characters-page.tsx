@@ -23,6 +23,7 @@ import type { Character, FieldDefinition } from "../../lib/api";
 import { useCharacters } from "../../lib/characters";
 import { errorMessage, isForbidden } from "@open8/api-client";
 import { formatDate } from "../../lib/format";
+import { MemberLink } from "../../components/member-link";
 import { useCommunityContext } from "../communities/community-layout";
 import { MemberAvatar } from "../members/member-avatar";
 import { CharacterFormDialog } from "./character-form-dialog";
@@ -169,13 +170,13 @@ function CharacterRow({
       {showOwner ? (
         <TableCell className="text-sm">
           {ownerLabel ? (
-            <Link
-              to={`/members/${character.membershipId}`}
-              className="flex items-center gap-2 text-muted-foreground hover:text-foreground hover:underline"
+            <MemberLink
+              slug={character.membershipId}
+              className="flex items-center gap-2 text-muted-foreground"
             >
               <MemberAvatar account={{ imageUrl: ownerImageUrl }} name={ownerLabel} size="sm" />
               <span className="truncate">{ownerLabel}</span>
-            </Link>
+            </MemberLink>
           ) : (
             <span className="text-muted-foreground">—</span>
           )}

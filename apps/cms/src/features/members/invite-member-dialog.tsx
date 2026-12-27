@@ -14,7 +14,6 @@ import {
   DialogTrigger,
   Field,
   FieldControl,
-  FieldDescription,
   FieldLabel,
   Input,
   Stack,
@@ -86,8 +85,8 @@ export function InviteMemberDialog({}: InviteMemberDialogProps) {
             <DialogHeader>
               <DialogTitle>Invite a member</DialogTitle>
               <DialogDescription>
-                Invite a player by their Roblox username. They must have signed in to Open8 at least once, and
-                will join as an active member right away.
+                They need to have signed in to this site with Roblox once. They join as an active member
+                right away.
               </DialogDescription>
             </DialogHeader>
 
@@ -110,7 +109,6 @@ export function InviteMemberDialog({}: InviteMemberDialogProps) {
                   required
                 />
               </FieldControl>
-              <FieldDescription>Must match someone who's signed in with Roblox.</FieldDescription>
             </Field>
 
             <Field>

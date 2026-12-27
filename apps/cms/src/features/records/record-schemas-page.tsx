@@ -64,7 +64,7 @@ export function RecordSchemasPage() {
 
 function RecordTypeRow({ meta }: { meta: RecordTypeMeta }) {
   const fields = useRecordFields(meta.type);
-  const count = fields.data?.length ?? 0;
+  const count = fields.data?.length;
 
   return (
     <TableRow>
@@ -79,7 +79,7 @@ function RecordTypeRow({ meta }: { meta: RecordTypeMeta }) {
       </TableCell>
       <TableCell>
         <Badge variant="neutral">
-          {fields.isPending ? "…" : `${count} field${count === 1 ? "" : "s"}`}
+          {fields.isPending ? "…" : count === undefined ? "—" : `${count} field${count === 1 ? "" : "s"}`}
         </Badge>
       </TableCell>
     </TableRow>

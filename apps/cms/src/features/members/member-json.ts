@@ -15,7 +15,7 @@ export interface MemberCertification {
   issuedBy: string | null;
 }
 
-export function readCertifications(rows: Record<string, unknown>[]): MemberCertification[] {
+export function readCertifications(rows: Record<string, unknown>[] = []): MemberCertification[] {
   return rows.flatMap((row) => {
     const name = str(row.name);
     return name ? [{ name, issuedAt: str(row.issuedAt), issuedBy: str(row.issuedBy) }] : [];
@@ -28,7 +28,7 @@ export interface MemberInfraction {
   at: string | null;
 }
 
-export function readInfractions(rows: Record<string, unknown>[]): MemberInfraction[] {
+export function readInfractions(rows: Record<string, unknown>[] = []): MemberInfraction[] {
   return rows.flatMap((row) => {
     const type = str(row.type);
     return type ? [{ type, reason: str(row.reason), at: str(row.at) }] : [];
@@ -43,7 +43,7 @@ export interface MemberApplicationRecord {
   decidedAt: string | null;
 }
 
-export function readApplicationHistory(rows: Record<string, unknown>[]): MemberApplicationRecord[] {
+export function readApplicationHistory(rows: Record<string, unknown>[] = []): MemberApplicationRecord[] {
   return rows.flatMap((row) => {
     const formId = str(row.formId);
     const responseId = str(row.responseId);

@@ -127,7 +127,7 @@ export function FieldsEditor({
                       <IconButton
                         size="sm"
                         variant="ghost"
-                        label="Move up"
+                        label={`Move ${field.label} up`}
                         disabled={index === 0}
                         onClick={() => move(index, -1)}
                       >
@@ -136,7 +136,7 @@ export function FieldsEditor({
                       <IconButton
                         size="sm"
                         variant="ghost"
-                        label="Move down"
+                        label={`Move ${field.label} down`}
                         disabled={index === ordered.length - 1}
                         onClick={() => move(index, 1)}
                       >

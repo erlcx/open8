@@ -21,6 +21,7 @@ import { useCharacter, useDeleteCharacter } from "../../lib/characters";
 import { errorMessage, isForbidden } from "@open8/api-client";
 import { useCommunityContext } from "../communities/community-layout";
 import { useConfirm } from "../../lib/use-confirm";
+import { usePageTitle } from "../../lib/use-page-title";
 import { CharacterFormDialog } from "./character-form-dialog";
 import { CharacterLicensesTab } from "./character-licenses-tab";
 import { CharacterRecordsTab } from "./character-records-tab";
@@ -31,6 +32,7 @@ export function CharacterProfilePage() {
   const { viewer, membership } = useCommunityContext();
   const { characterId = "" } = useParams<{ characterId: string }>();
   const query = useCharacter(characterId);
+  usePageTitle(query.data?.character.displayName);
 
   return (
     <Stack gap="lg">
@@ -57,7 +59,7 @@ export function CharacterProfilePage() {
           fields={query.data.fields}
           viewerMembershipId={membership.id}
           canManageRecords={viewer.canManageRecords}
-          canReadRecords={viewer.canReadRecords}
+          canReadMembers={viewer.canReadMembers}
         />
       )}
     </Stack>
@@ -69,7 +71,7 @@ interface CharacterProfileProps {
   fields: FieldDefinition[];
   viewerMembershipId: string;
   canManageRecords: boolean;
-  canReadRecords: boolean;
+  canReadMembers: boolean;
 }
 
 function CharacterProfile({
@@ -77,7 +79,7 @@ function CharacterProfile({
   fields,
   viewerMembershipId,
   canManageRecords,
-  canReadRecords
+  canReadMembers
 }: CharacterProfileProps) {
   const isOwn = character.membershipId === viewerMembershipId;
   const canEditCharacter = isOwn || canManageRecords;
@@ -116,7 +118,7 @@ function CharacterProfile({
               />
               <DeleteCharacterButton character={character} />
             </div>
-          ) : canReadRecords && !isOwn ? (
+          ) : canReadMembers && !isOwn ? (
             <Link
               to={`/members/${character.membershipId}`}
               className="text-sm text-muted-foreground hover:text-foreground hover:underline"

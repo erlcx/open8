@@ -120,10 +120,7 @@ export function MemberActionsMenu({
             <DropdownMenuItem
               key={action.action}
               destructive={action.destructive}
-              onSelect={(event) => {
-                event.preventDefault();
-                onSelect(action);
-              }}
+              onSelect={() => onSelect(action)}
             >
               {action.label}
             </DropdownMenuItem>

@@ -212,9 +212,9 @@ export interface MemberAccount {
   displayName: string;
   robloxUserId: string | null;
   robloxUsername: string | null;
-  /** Linked Discord identity, when the member has connected Discord. */
-  discordUserId: string | null;
-  discordUsername: string | null;
+  /** Linked Discord identity. Missing for people who may not see it. */
+  discordUserId?: string | null;
+  discordUsername?: string | null;
   /** Roblox avatar URL from the linked auth user, when available. */
   imageUrl: string | null;
 }
@@ -229,11 +229,11 @@ export interface MemberSummary {
   displayName: string | null;
   robloxUserId: string | null;
   robloxUsername: string | null;
-  notes: string | null;
-  certifications: Record<string, unknown>[];
-  infractions: Record<string, unknown>[];
-  applicationHistory: Record<string, unknown>[];
-  activity: Record<string, unknown>;
+  /** Staff-only, so missing for everyone else: these and the two below. */
+  notes?: string | null;
+  infractions?: Record<string, unknown>[];
+  applicationHistory?: Record<string, unknown>[];
+  certifications?: Record<string, unknown>[];
   joinedAt: string | null;
   removedAt: string | null;
   removedByAccountId: string | null;

@@ -15,6 +15,7 @@ import {
   Switch,
   Textarea
 } from "@open8/ui";
+import { errorMessage } from "@open8/api-client";
 import { isTextFormat, matchesTextFormat, TEXT_VALUE_LIMIT, textFormats } from "@open8/types";
 
 import { api, type DatasetEntry, type FieldDefinition } from "../../lib/api";
@@ -162,7 +163,11 @@ function FieldValueInput({ field, value, onChange }: FieldValueInputProps) {
         </FieldControl>
       );
     case "boolean":
-      return <Switch checked={value === true} onCheckedChange={(checked) => onChange(checked)} />;
+      return (
+        <FieldControl>
+          <Switch checked={value === true} onCheckedChange={(checked) => onChange(checked)} />
+        </FieldControl>
+      );
     case "select":
       return <SelectValueInput field={field} value={value} onChange={onChange} />;
     case "image":
@@ -245,6 +250,13 @@ function LookupValueInput({
 
   if (!datasetId) {
     return <FieldDescription>This lookup isn't bound to a dataset yet.</FieldDescription>;
+  }
+  if (dataset.isError) {
+    return (
+      <p className="text-xs text-destructive">
+        Couldn't load the choices. {errorMessage(dataset.error)}
+      </p>
+    );
   }
 
   return (

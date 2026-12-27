@@ -93,13 +93,14 @@ function StatusRow({ check }: { check: StatusCheck }) {
 
 /** What to do about it. */
 function Fix({ check }: { check: StatusCheck }) {
+  const { viewer } = useCommunityContext();
   const { key, status, missing, message } = check;
   return (
     <>
       {message ? (
         <p className="mt-2 break-words text-sm">
           {message}{" "}
-          {key === "game_server" && status === "not_set_up" ? (
+          {key === "game_server" && status === "not_set_up" && viewer.canManageIntegrations ? (
             <Link to="/integrations" className="underline underline-offset-4">
               Connect one
             </Link>

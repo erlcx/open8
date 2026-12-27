@@ -15,7 +15,7 @@ export const statusBadgeVariant: Record<
   "success" | "warning" | "info" | "neutral" | "destructive"
 > = {
   active: "success",
-  suspended: "info",
+  suspended: "warning",
   removed: "neutral",
   banned: "destructive"
 };

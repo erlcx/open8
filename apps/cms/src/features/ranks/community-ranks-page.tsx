@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import { ChevronDown, ChevronUp, ShieldCheck, UserMinus, Users } from "lucide-react";
 import {
   Badge,
@@ -39,6 +38,7 @@ import {
 } from "../../lib/ranks";
 import { useMembers } from "../../lib/members";
 import { errorMessage, isForbidden } from "@open8/api-client";
+import { MemberLink } from "../../components/member-link";
 import { useConfirm } from "../../lib/use-confirm";
 import { useCommunityContext } from "../communities/community-layout";
 import { RankActionsMenu } from "./rank-actions-menu";
@@ -54,7 +54,7 @@ function communityRankOrder(a: Rank, b: Rank): number {
 export function CommunityRanksPage() {
   const { community, viewer, preview } = useCommunityContext();
   const { toast } = useToast();
-  const query = useRanks();
+  const query = useRanks(undefined, { enabled: viewer.canManageRanks });
   const reorder = useReorderRanks();
   const remove = useDeleteRank();
 
@@ -224,7 +224,6 @@ function RankAuthority({ rank }: { rank: Rank }) {
 function RankMembersDrawer({ rank }: { rank: Rank }) {
   const [open, setOpen] = useState(false);
   const query = useRank(rank.id);
-  const members = query.data?.members ?? [];
 
   return (
     <Drawer open={open} onOpenChange={setOpen}>
@@ -232,7 +231,7 @@ function RankMembersDrawer({ rank }: { rank: Rank }) {
         <Users aria-hidden />
         Members
         <span className="ml-0.5 tabular-nums text-muted-foreground">
-          {query.isPending ? "…" : members.length}
+          {query.isPending ? "…" : (query.data?.members.length ?? "—")}
         </span>
       </Button>
       <DrawerContent className="overflow-y-auto">
@@ -247,11 +246,15 @@ function RankMembersDrawer({ rank }: { rank: Rank }) {
 }
 
 function RankRoster({ rank }: { rank: Rank }) {
+  const { viewer } = useCommunityContext();
   const query = useRank(rank.id);
   const assignedIds = useMemo(
     () => new Set((query.data?.members ?? []).map((member) => member.membership.id)),
     [query.data]
   );
+
+  // The members list is where the names to pick from come from.
+  const canAssign = viewer.canManageMembers && viewer.canReadMembers;
 
   if (query.isPending) {
     return <LoadingState label="Loading members…" />;
@@ -269,7 +272,9 @@ function RankRoster({ rank }: { rank: Rank }) {
           description={
             rank.systemKey === "everyone"
               ? "Everyone is the baseline every member carries — it has no explicit roster."
-              : "Assign an active member below to put them at this rank."
+              : canAssign
+                ? "Assign an active member below to put them at this rank."
+                : "Members given this rank will show up here."
           }
         />
       ) : (
@@ -279,12 +284,13 @@ function RankRoster({ rank }: { rank: Rank }) {
               key={member.assignment.id}
               member={member}
               rankId={rank.id}
+              canManage={viewer.canManageMembers}
             />
           ))}
         </Stack>
       )}
 
-      {rank.systemKey ? null : (
+      {rank.systemKey || !canAssign ? null : (
         <PromoteControl
           rankId={rank.id}
           assignedMembershipIds={assignedIds}
@@ -296,10 +302,12 @@ function RankRoster({ rank }: { rank: Rank }) {
 
 function RankMemberRow({
   member,
-  rankId
+  rankId,
+  canManage
 }: {
   member: RankMemberAssignment;
   rankId: string;
+  canManage: boolean;
 }) {
   const { toast } = useToast();
   const { confirm, dialog } = useConfirm();
@@ -315,32 +323,31 @@ function RankMemberRow({
   return (
     <div className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
       <span className="min-w-0">
-        <Link
-          to={`/members/${member.membership.slug}`}
-          className="text-sm font-medium text-foreground hover:underline"
-        >
+        <MemberLink slug={member.membership.slug} className="text-sm font-medium text-foreground">
           {name}
-        </Link>
+        </MemberLink>
         {member.account.robloxUsername ? (
           <span className="ml-2 text-xs text-muted-foreground">@{member.account.robloxUsername}</span>
         ) : null}
       </span>
-      <IconButton
-        label={`Remove ${name} from rank`}
-        size="sm"
-        loading={mutation.isPending}
-        onClick={() =>
-          confirm({
-            title: `Remove ${name} from this rank?`,
-            description: `${name} falls back to Everyone and loses the permissions this rank carries.`,
-            confirmLabel: "Remove from rank",
-            destructive: true,
-            onConfirm: handleDemote
-          })
-        }
-      >
-        <UserMinus />
-      </IconButton>
+      {canManage ? (
+        <IconButton
+          label={`Remove ${name} from rank`}
+          size="sm"
+          loading={mutation.isPending}
+          onClick={() =>
+            confirm({
+              title: `Remove ${name} from this rank?`,
+              description: `${name} falls back to Everyone and loses the permissions this rank carries.`,
+              confirmLabel: "Remove from rank",
+              destructive: true,
+              onConfirm: handleDemote
+            })
+          }
+        >
+          <UserMinus />
+        </IconButton>
+      ) : null}
       {dialog}
     </div>
   );
