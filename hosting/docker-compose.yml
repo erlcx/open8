@@ -28,7 +28,12 @@ services:
     image: *image
     command: voice
     restart: unless-stopped
-    env_file: .env
+    environment:
+      OPEN8_URL: ${OPEN8_URL}
+      OPEN8_SECRET: ${OPEN8_SECRET}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+      VOICE_IP: ${VOICE_IP:-}
     ports:
       - "7881:7881"
       - "7882:7882/udp"

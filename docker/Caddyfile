@@ -16,6 +16,18 @@
 }
 
 {$SITE_ADDRESS} {
+	# Deferred, so these replace what the parts behind it set.
+	header {
+		defer
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		# React sets inline styles. Pictures can come from Roblox.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' {$VOICE_ORIGINS}; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+	}
+	@https expression `"{$HSTS}" != ""`
+	header @https Strict-Transport-Security "{$HSTS}"
+
 	# Only the services call these, and they do it directly.
 	@internal path /api/internal/* /auth/internal/* /live/internal/* /images/v1/internal/*
 	handle @internal {

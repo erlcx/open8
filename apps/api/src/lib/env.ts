@@ -1,7 +1,7 @@
 import {
   internalSecret,
+  livekitCredentials,
   publicUrl,
-  secretFor,
   serviceUrl,
   siteOrigins
 } from "@open8/service-config";
@@ -16,6 +16,7 @@ function required(name: string) {
 }
 
 const production = process.env.NODE_ENV === "production";
+const livekit = livekitCredentials();
 
 export const env = {
   port: Number(process.env.PORT ?? 4000),
@@ -52,10 +53,8 @@ export const env = {
     process.env.LIVEKIT_HOST_URL || (production ? "" : "http://localhost:7880")
   ).replace(/\/$/, ""),
   livekitWsUrl: process.env.LIVEKIT_WS_URL || publicUrl("voice").replace(/^http/, "ws"),
-  livekitApiKey: process.env.LIVEKIT_API_KEY || (production ? "open8" : "devkey"),
-  livekitApiSecret:
-    process.env.LIVEKIT_API_SECRET ||
-    (production ? secretFor("livekit").toString("hex") : "devsecret_livekit_local_only_32chars")
+  livekitApiKey: livekit.key,
+  livekitApiSecret: livekit.secret
 };
 
 /** Whether the shared Discord application id is configured (gates the install URL). */
