@@ -1,42 +1,55 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Pin, PinOff } from "lucide-react";
+import { MoreHorizontal, Pin } from "lucide-react";
 import {
   Badge,
+  Button,
   Card,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   EmptyState,
   ErrorState,
   IconButton,
   LoadingState,
   PageHeader,
-  Stack,
-  useToast
+  Stack
 } from "@open8/ui";
+import { errorMessage } from "@open8/api-client";
 
 import type { AnnouncementAudienceOptions, AnnouncementListItem } from "../../lib/api";
 import {
   useAnnouncementAudienceOptions,
   useAnnouncements,
-  useUpdateAnnouncement
+  useCreateAnnouncement,
+  useTogglePin
 } from "../../lib/announcements";
-import { errorMessage } from "@open8/api-client";
 import { Audience } from "../../components/audience";
+import { Markdown, withoutTitle } from "../../components/markdown";
+import { NewPostDialog } from "../../components/new-post-dialog";
 import { formatDate } from "../../lib/format";
 import { useCommunityContext } from "../communities/community-layout";
-import { AnnouncementCreateDialog } from "./announcement-create-dialog";
 
 export function AnnouncementsPage() {
-  const { viewer } = useCommunityContext();
+  const { canManageAnnouncements } = useCommunityContext().viewer;
   const query = useAnnouncements();
-  const audience = useAnnouncementAudienceOptions({
-    enabled: viewer.canManageAnnouncements
-  });
+  const audience = useAnnouncementAudienceOptions({ enabled: canManageAnnouncements });
+  const create = useCreateAnnouncement();
 
   return (
-    <Stack gap="lg">
+    <Stack gap="lg" className="max-w-3xl">
       <PageHeader
         title="Announcements"
         actions={
-          viewer.canManageAnnouncements ? <AnnouncementCreateDialog /> : null
+          canManageAnnouncements ? (
+            <NewPostDialog
+              noun="announcement"
+              listPath="/announcements"
+              placeholder="Server maintenance this weekend"
+              create={create}
+            />
+          ) : null
         }
       />
 
@@ -45,16 +58,14 @@ export function AnnouncementsPage() {
       ) : query.isError ? (
         <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
       ) : query.data.length === 0 ? (
-        <EmptyState
-          title="No announcements yet"
-        />
+        <EmptyState title="No announcements yet" />
       ) : (
-        <Stack gap="md" className="max-w-3xl">
+        <Stack gap="md">
           {query.data.map((announcement) => (
-            <AnnouncementCard
+            <Announcement
               key={announcement.id}
               announcement={announcement}
-              canManage={viewer.canManageAnnouncements}
+              canManage={canManageAnnouncements}
               audience={audience.data}
             />
           ))}
@@ -64,7 +75,7 @@ export function AnnouncementsPage() {
   );
 }
 
-function AnnouncementCard({
+function Announcement({
   announcement,
   canManage,
   audience
@@ -73,60 +84,78 @@ function AnnouncementCard({
   canManage: boolean;
   audience: AnnouncementAudienceOptions | undefined;
 }) {
-  const { toast } = useToast();
-  const update = useUpdateAnnouncement(announcement.slug);
-
-  function togglePin() {
-    update.mutate(
-      { pinned: !announcement.pinned },
-      {
-        onSuccess: () =>
-          toast({
-            title: announcement.pinned ? "Announcement unpinned" : "Announcement pinned",
-            variant: "success"
-          }),
-        onError: (error) => toast({ title: errorMessage(error), variant: "destructive" })
-      }
-    );
-  }
+  const { slug, title, body, summary, publishedAt, status, createdBy, pinned } = announcement;
+  const togglePin = useTogglePin(announcement);
+  const [open, setOpen] = useState(false);
+  const [start, rest] = split(withoutTitle(body, title).trim() || summary || "");
 
   return (
-    <Card className="flex items-start gap-4 p-5">
-      <div className="min-w-0 flex-1">
-        <h2 className="text-[17px] font-semibold leading-6">
-          <Link
-            to={`/announcements/${announcement.slug}`}
-            className="rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {announcement.title}
-          </Link>
-        </h2>
-        {announcement.summary ? <p className="mt-1 text-base">{announcement.summary}</p> : null}
-        <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted-foreground">
-          {announcement.publishedAt ? formatDate(announcement.publishedAt) : <Badge>Draft</Badge>}
-          {announcement.createdBy ? <span>{announcement.createdBy.displayName}</span> : null}
-          {canManage ? <Audience target={announcement} options={audience} /> : null}
-          {announcement.pinned ? (
-            <span className="inline-flex items-center gap-1">
-              <Pin aria-hidden className="size-3.5" />
-              Pinned
-            </span>
+    <Card className="p-5">
+      <article>
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <h2 className="break-words text-lg font-bold leading-6">
+              <Link
+                to={`/announcements/${slug}`}
+                className="rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {title}
+              </Link>
+            </h2>
+            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted-foreground">
+              {status === "draft" ? <Badge>Draft</Badge> : <span>{formatDate(publishedAt)}</span>}
+              {createdBy ? <span>{createdBy.displayName}</span> : null}
+              {canManage && announcement.visibility !== "members" ? (
+                <Audience target={announcement} options={audience} />
+              ) : null}
+              {pinned ? (
+                <span className="inline-flex items-center gap-1">
+                  <Pin aria-hidden className="size-3.5" />
+                  Pinned
+                </span>
+              ) : null}
+            </p>
+          </div>
+          {canManage ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <IconButton size="sm" className="-mr-1 -mt-1" label={`Actions for ${title}`}>
+                  <MoreHorizontal aria-hidden />
+                </IconButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem asChild>
+                  <Link to={`/announcements/${slug}?tab=edit`}>Edit</Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={togglePin}>{pinned ? "Unpin" : "Pin to the top"}</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           ) : null}
-        </p>
-      </div>
+        </div>
 
-      {canManage ? (
-        <IconButton
-          label={`${announcement.pinned ? "Unpin" : "Pin"} ${announcement.title}`}
-          variant="ghost"
-          size="sm"
-          className="-mr-1 -mt-1 shrink-0"
-          loading={update.isPending}
-          onClick={togglePin}
-        >
-          {announcement.pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
-        </IconButton>
-      ) : null}
+        {start ? <Markdown className="mt-4 max-w-[52ch]">{open ? start + rest : start}</Markdown> : null}
+        {rest ? (
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-4"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? "Show less" : "Read the rest"}
+          </Button>
+        ) : null}
+      </article>
     </Card>
   );
+}
+
+/** Enough to read most announcements whole. */
+const SHOWN = 900;
+
+/** Cuts a long text after the paragraph that fills the space, not in the middle of one. */
+function split(text: string): [string, string] {
+  if (text.length <= SHOWN * 1.3) return [text, ""];
+  const cut = text.indexOf("\n\n", SHOWN);
+  return cut === -1 ? [text, ""] : [text.slice(0, cut), text.slice(cut)];
 }

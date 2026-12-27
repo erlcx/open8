@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import type { UseMutationResult } from "@tanstack/react-query";
 import {
   Alert,
   AlertDescription,
@@ -14,111 +15,78 @@ import {
   DialogTrigger,
   Field,
   FieldControl,
-  FieldDescription,
   FieldLabel,
   Input,
-  Stack,
-  Textarea,
-  useToast
+  Stack
 } from "@open8/ui";
-
-import { useCreateDocument } from "../../lib/documents";
 import { errorMessage } from "@open8/api-client";
 
-/** Starts a draft and opens it for writing. */
-export function DocumentCreateDialog() {
-  const { toast } = useToast();
-  const navigate = useNavigate();
-  const create = useCreateDocument();
+interface NewPostDialogProps {
+  noun: "document" | "announcement";
+  /** The page that lists them. */
+  listPath: string;
+  /** An example title. */
+  placeholder: string;
+  create: UseMutationResult<{ slug: string }, Error, { title: string }>;
+}
 
+/** Starts a draft and opens it for writing. */
+export function NewPostDialog({ noun, listPath, placeholder, create }: NewPostDialogProps) {
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
-  const [summary, setSummary] = useState("");
-  const [error, setError] = useState<string | undefined>(undefined);
-
-  function reset() {
-    setTitle("");
-    setSummary("");
-    setError(undefined);
-    create.reset();
-  }
+  const [tooShort, setTooShort] = useState(false);
 
   function handleOpenChange(next: boolean) {
     setOpen(next);
-    if (!next) reset();
+    if (next) return;
+    setTitle("");
+    setTooShort(false);
+    create.reset();
   }
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     const trimmed = title.trim();
-    if (trimmed.length < 2) {
-      setError("Enter a title.");
-      return;
-    }
-    setError(undefined);
-
+    setTooShort(trimmed.length < 2);
+    if (trimmed.length < 2) return;
     create.mutate(
-      { title: trimmed, summary: summary.trim() || null },
-      {
-        onSuccess: (document) => {
-          toast({ title: `Created ${document.title}`, variant: "success" });
-          handleOpenChange(false);
-          navigate(`/documents/${document.slug}`);
-        }
-      }
+      { title: trimmed },
+      { onSuccess: ({ slug }) => navigate(`${listPath}/${slug}?tab=edit`) }
     );
   }
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button>
-          New document
-        </Button>
+        <Button>New {noun}</Button>
       </DialogTrigger>
       <DialogContent>
         <form onSubmit={handleSubmit} noValidate>
           <Stack gap="md">
             <DialogHeader>
-              <DialogTitle>New document</DialogTitle>
-              <DialogDescription>It starts as a draft that only staff see.</DialogDescription>
+              <DialogTitle>New {noun}</DialogTitle>
+              <DialogDescription>Only staff can see it until you publish it.</DialogDescription>
             </DialogHeader>
-
             {create.isError ? (
               <Alert variant="destructive">
-                <AlertTitle>Couldn't create the document</AlertTitle>
+                <AlertTitle>Couldn't create the {noun}</AlertTitle>
                 <AlertDescription>{errorMessage(create.error)}</AlertDescription>
               </Alert>
             ) : null}
-
-            <Field required error={error}>
+            <Field required error={tooShort ? "Enter a title." : undefined}>
               <FieldLabel>Title</FieldLabel>
               <FieldControl>
                 <Input
                   value={title}
                   onChange={(event) => setTitle(event.target.value)}
-                  placeholder="Patrol policy"
+                  placeholder={placeholder}
                   autoFocus
                   maxLength={200}
                   required
                 />
               </FieldControl>
             </Field>
-
-            <Field>
-              <FieldLabel>Summary</FieldLabel>
-              <FieldControl>
-                <Textarea
-                  value={summary}
-                  onChange={(event) => setSummary(event.target.value)}
-                  rows={2}
-                  maxLength={2000}
-                  placeholder="Conduct expected of officers on patrol."
-                />
-              </FieldControl>
-              <FieldDescription>One line, shown in the list.</FieldDescription>
-            </Field>
-
             <DialogFooter>
               <Button
                 type="button"
@@ -129,7 +97,7 @@ export function DocumentCreateDialog() {
                 Cancel
               </Button>
               <Button type="submit" loading={create.isPending}>
-                Create document
+                Start writing
               </Button>
             </DialogFooter>
           </Stack>

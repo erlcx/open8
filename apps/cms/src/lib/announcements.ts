@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useToast } from "@open8/ui";
+import { errorMessage } from "@open8/api-client";
 
-import { api, type CreateAnnouncementInput, type UpdateAnnouncementInput } from "./api";
+import { api, type AnnouncementRow, type CreateAnnouncementInput, type UpdateAnnouncementInput } from "./api";
 import { invalidateCommunity } from "./query-keys";
 import { useFollowSlug } from "./use-follow-slug";
 
@@ -57,6 +59,20 @@ export function useUpdateAnnouncement(announcementRef: string) {
       return invalidateCommunity(queryClient);
     }
   });
+}
+
+/** Pins an announcement to the top of the list, or lets it go. */
+export function useTogglePin({ slug, pinned }: AnnouncementRow) {
+  const { toast } = useToast();
+  const update = useUpdateAnnouncement(slug);
+  return () =>
+    update.mutate(
+      { pinned: !pinned },
+      {
+        onSuccess: () => toast({ title: pinned ? "Unpinned" : "Pinned to the top", variant: "success" }),
+        onError: (error) => toast({ title: errorMessage(error), variant: "destructive" })
+      }
+    );
 }
 
 export function useDeleteAnnouncement(announcementRef: string) {

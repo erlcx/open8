@@ -22,18 +22,19 @@ import {
   TableRow
 } from "@open8/ui";
 
-import { useDocuments, useDocumentAudienceOptions } from "../../lib/documents";
+import { useCreateDocument, useDocuments, useDocumentAudienceOptions } from "../../lib/documents";
 import { errorMessage } from "@open8/api-client";
 import { Audience } from "../../components/audience";
+import { NewPostDialog } from "../../components/new-post-dialog";
 import { formatDate } from "../../lib/format";
 import { useSearchParamState } from "../../lib/use-search-param";
 import { useCommunityContext } from "../communities/community-layout";
-import { DocumentCreateDialog } from "./document-create-dialog";
 
 export function DocumentsPage() {
   const { viewer } = useCommunityContext();
   const query = useDocuments();
   const audience = useDocumentAudienceOptions({ enabled: viewer.canManageDocuments });
+  const create = useCreateDocument();
 
   const [search, setSearch] = useSearchParamState("q", "", { replace: true });
   const [status, setStatus] = useSearchParamState("status", "all");
@@ -56,7 +57,7 @@ export function DocumentsPage() {
     <Stack gap="lg">
       <PageHeader
         title="Documents"
-        count={query.data ? documents.length : undefined}
+        count={query.data?.length ? documents.length : undefined}
         actions={
           query.data ? (
             <>
@@ -66,7 +67,7 @@ export function DocumentsPage() {
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Code of Conduct"
-                  className="w-56"
+                  className="w-full sm:w-56"
                   aria-label="Search documents"
                 />
               ) : null}
@@ -83,7 +84,14 @@ export function DocumentsPage() {
                   </SelectContent>
                 </Select>
               ) : null}
-              {canManageDocuments ? <DocumentCreateDialog /> : null}
+              {canManageDocuments ? (
+                <NewPostDialog
+                  noun="document"
+                  listPath="/documents"
+                  placeholder="Patrol policy"
+                  create={create}
+                />
+              ) : null}
             </>
           ) : null
         }
