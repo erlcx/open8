@@ -11,6 +11,8 @@ export interface ToastOptions {
   variant?: ToastVariant;
   /** Auto-dismiss delay in ms. Defaults to 5000; pass 0 to keep it open. */
   duration?: number;
+  /** One thing to do about it, like undoing it. Doing it closes the toast. */
+  action?: { label: string; onClick: () => void };
 }
 
 interface ToastRecord extends ToastOptions {
@@ -98,6 +100,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                 <p className="text-sm font-semibold leading-tight">{t.title}</p>
                 {t.description ? <p className="text-sm text-muted-foreground">{t.description}</p> : null}
               </div>
+              {t.action ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    dismiss(t.id);
+                    t.action?.onClick();
+                  }}
+                  className="-my-0.5 shrink-0 rounded-sm text-sm font-semibold underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {t.action.label}
+                </button>
+              ) : null}
               <button
                 type="button"
                 aria-label="Dismiss"
