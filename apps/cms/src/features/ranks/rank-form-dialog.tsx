@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Plus } from "lucide-react";
 import {
   Alert,
   AlertDescription,
@@ -98,10 +97,7 @@ export function RankFormDialog({ trigger, open, onOpenChange, ...form }: RankFor
       {controlled ? null : (
         <DialogTrigger asChild>
           {trigger ?? (
-            <Button>
-              <Plus aria-hidden />
-              New rank
-            </Button>
+            <Button>New rank</Button>
           )}
         </DialogTrigger>
       )}
@@ -144,11 +140,7 @@ function RankForm({
   const scope: "department" | "community" = departmentId === COMMUNITY_WIDE ? "community" : "department";
   const allPermissionGroups = permissionGroupsForScope(scope);
 
-  /*
-    Fifty-odd switches in one scroll box, and the only way to find "can they
-    delete a document" was to read all of them. Match on the label, the
-    description, and the key itself — staff who know the catalog search by key.
-  */
+  // The key counts too: staff who know the catalog search by it.
   const permissionGroups = (() => {
     const needle = permissionSearch.trim().toLowerCase();
     if (!needle) return allPermissionGroups;
@@ -185,7 +177,7 @@ function RankForm({
 
   function validateStep() {
     if (step === 0 && name.trim().length < 2) {
-      setNameError("Enter a rank name (at least 2 characters).");
+      setNameError("Enter a name of at least 2 characters.");
       return false;
     }
     setNameError(undefined);
@@ -223,7 +215,7 @@ function RankForm({
   return (
     <form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
       <DialogHeader className="border-b border-border p-6 pb-4">
-        <DialogTitle>{isEdit ? "Edit rank" : "Create a rank"}</DialogTitle>
+        <DialogTitle>{rank ? `Edit ${rank.name}` : "New rank"}</DialogTitle>
         <DialogDescription>
           Step {step + 1} of {RANK_FORM_STEPS.length} · {RANK_FORM_STEPS[step]}
         </DialogDescription>
@@ -232,7 +224,7 @@ function RankForm({
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-6">
         {mutation.isError ? (
           <Alert variant="destructive">
-            <AlertTitle>{isEdit ? "Couldn't save rank" : "Couldn't create rank"}</AlertTitle>
+            <AlertTitle>{isEdit ? "Couldn't save the rank" : "Couldn't create the rank"}</AlertTitle>
             <AlertDescription>{errorMessage(mutation.error)}</AlertDescription>
           </Alert>
         ) : null}
@@ -253,30 +245,29 @@ function RankForm({
                 />
               </FieldControl>
               {isSystemRank ? (
-                <FieldDescription>This is a built-in rank — its name and scope are fixed.</FieldDescription>
+                <FieldDescription>This rank is built in, so its name is fixed.</FieldDescription>
               ) : null}
             </Field>
 
             <Field>
-              <FieldLabel>Icon</FieldLabel>
+              <FieldLabel>Insignia</FieldLabel>
               <CommunityImagePicker
                 api={api}
                 scope="rank_icon"
                 value={iconUrl}
                 onChange={setIconUrl}
               />
-              <FieldDescription>Rank insignia shown across the CMS.</FieldDescription>
             </Field>
 
             {lockedDepartmentId || lockedCommunity || isSystemRank ? null : (
               <Field>
-                <FieldLabel>Scope</FieldLabel>
+                <FieldLabel>Department</FieldLabel>
                 <Select value={departmentId} onValueChange={changeDepartment}>
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={COMMUNITY_WIDE}>Community-wide</SelectItem>
+                    <SelectItem value={COMMUNITY_WIDE}>The whole community</SelectItem>
                     {(departments.data ?? []).map((department) => (
                       <SelectItem key={department.id} value={department.id}>
                         {department.name}
@@ -284,43 +275,38 @@ function RankForm({
                     ))}
                   </SelectContent>
                 </Select>
-                <FieldDescription>Department ranks only apply to members of that department.</FieldDescription>
               </Field>
             )}
           </Stack>
         ) : null}
 
         {step === 1 ? (
-          <div>
-            <label className="flex cursor-pointer items-center justify-between gap-4 rounded-md border border-border px-4 py-3">
+          <div className="-m-6">
+            <label className="flex cursor-pointer items-center justify-between gap-4 px-6 py-4">
               <span className="min-w-0">
                 <span className="block text-sm font-medium text-foreground">Administrator</span>
-                <span className="block text-xs text-muted-foreground">
+                <span className="block text-[13px] text-muted-foreground">
                   {scope === "community"
-                    ? "Grants every community and department permission."
-                    : "Grants every permission for this department."}
+                    ? "Can do everything in the community and its departments."
+                    : "Can do everything in this department."}
                 </span>
               </span>
               <Switch checked={isAdmin} onCheckedChange={setIsAdmin} />
             </label>
 
-            <div className="mt-3">
+            <div className="px-6 pb-4">
               <Input
                 value={permissionSearch}
                 onChange={(event) => setPermissionSearch(event.target.value)}
-                placeholder="Search permissions"
+                placeholder="dispatch"
                 aria-label="Search permissions"
                 disabled={isAdmin}
               />
             </div>
 
-            <div
-              className={`mt-3 overflow-hidden rounded-md border border-border ${
-                isAdmin ? "opacity-60" : ""
-              }`}
-            >
+            <div className={isAdmin ? "opacity-60" : undefined}>
               {permissionGroups.length === 0 ? (
-                <p className="px-4 py-6 text-center text-sm text-muted-foreground">
+                <p className="px-6 py-6 text-center text-sm text-muted-foreground">
                   No permissions match “{permissionSearch.trim()}”.
                 </p>
               ) : null}
@@ -329,14 +315,13 @@ function RankForm({
                 const allGranted = groupKeys.every((key) => permissions.includes(key));
                 return (
                 <div key={group}>
-                  <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-border bg-muted/80 px-4 py-1.5 backdrop-blur">
-                    <p className="text-label">{group}</p>
-                    {/* Granting a whole area was fifteen individual clicks. */}
+                  <div className="sticky -top-6 z-10 flex items-center justify-between gap-2 bg-muted px-6 py-2">
+                    <p className="text-sm font-semibold">{group}</p>
                     <button
                       type="button"
                       disabled={isAdmin}
                       onClick={() => toggleGroup(groupKeys, !allGranted)}
-                      className="rounded-sm text-xs font-medium text-primary underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
+                      className="rounded-sm text-[13px] font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
                     >
                       {allGranted ? "Clear all" : "Select all"}
                     </button>
@@ -345,11 +330,11 @@ function RankForm({
                     {groupPermissions.map((permission) => (
                       <label
                         key={permission.key}
-                        className="flex cursor-pointer items-center justify-between gap-4 px-4 py-2.5 hover:bg-muted/40"
+                        className="flex cursor-pointer items-center justify-between gap-4 px-6 py-2.5 hover:bg-accent/40"
                       >
                         <span className="min-w-0">
                           <span className="block text-sm font-medium text-foreground">{permission.label}</span>
-                          <span className="block text-xs text-muted-foreground">{permission.description}</span>
+                          <span className="block text-[13px] text-muted-foreground">{permission.description}</span>
                         </span>
                         <Switch
                           checked={isAdmin || permissions.includes(permission.key)}
@@ -370,7 +355,7 @@ function RankForm({
       <DialogFooter className="border-t border-border p-6 pt-4">
         <Button
           type="button"
-          variant="ghost"
+          variant="outline"
           className="sm:mr-auto"
           onClick={onClose}
           disabled={mutation.isPending}

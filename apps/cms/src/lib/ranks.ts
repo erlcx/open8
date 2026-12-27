@@ -19,10 +19,11 @@ export function useRanks(departmentId?: string, options: { enabled?: boolean } =
   });
 }
 
-export function useRank(rankId: string) {
+export function useRank(rankId: string, options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: rankKeys.detail(rankId),
-    queryFn: () => api.getRank(rankId)
+    queryFn: () => api.getRank(rankId),
+    enabled: options.enabled ?? true
   });
 }
 

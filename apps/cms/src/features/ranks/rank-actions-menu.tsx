@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Eye, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -60,12 +60,10 @@ export function RankActionsMenu({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={() => setEditOpen(true)}>
-            <Pencil aria-hidden />
             Edit
           </DropdownMenuItem>
           {showViewAs ? (
             <DropdownMenuItem onSelect={() => viewAs.setView(rank.id, viewAsLabel)}>
-              <Eye aria-hidden />
               View as
             </DropdownMenuItem>
           ) : null}
@@ -77,15 +75,13 @@ export function RankActionsMenu({
                 onSelect={() =>
                   confirm({
                     title: `Delete ${rank.name}?`,
-                    description:
-                      "Members holding this rank lose its permissions and fall back to Everyone.",
-                    confirmLabel: `Delete ${rank.name}`,
+                    description: "Everyone who holds it loses it, and the permissions that come with it.",
+                    confirmLabel: "Delete rank",
                     destructive: true,
                     onConfirm: onDelete
                   })
                 }
               >
-                <Trash2 aria-hidden />
                 Delete
               </DropdownMenuItem>
             </>

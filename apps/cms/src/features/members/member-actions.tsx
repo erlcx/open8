@@ -93,7 +93,7 @@ export function MemberActionsMenu({
   function submitReason() {
     if (!pending) return;
     if (reasonMissing) {
-      setReasonError("Enter a reason — it's recorded in the audit log.");
+      setReasonError("Enter a reason. It goes in the audit log.");
       return;
     }
     setReasonError(undefined);
@@ -136,8 +136,8 @@ export function MemberActionsMenu({
             </DialogTitle>
             <DialogDescription>
               {pending?.destructive
-                ? "This changes the member's access immediately. Add a reason for the audit log."
-                : "Add a reason for the audit log."}
+                ? "They lose access right away. The reason goes in the audit log."
+                : "The reason goes in the audit log."}
             </DialogDescription>
           </DialogHeader>
 

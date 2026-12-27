@@ -197,7 +197,7 @@ export interface CommunityTemplateSummary {
   key: string;
   name: string;
   description: string;
-  departments: { name: string; shortName: string; rankCount: number }[];
+  departments: { name: string; shortName: string; color: string; rankCount: number }[];
   communityRankCount: number;
   recordTypes: string[];
   datasetCount: number;
@@ -244,12 +244,23 @@ export interface MemberSummary {
 
 /** A members-list row enriched with department chips. */
 export interface MemberListItem extends MemberSummary {
-  departments: { id: string; name: string; shortName: string | null; iconUrl: string | null; color: string }[];
+  departments: MemberPosting[];
+}
+
+/** A department someone serves in, with their callsign and highest rank there. */
+export interface MemberPosting {
+  id: string;
+  name: string;
+  shortName: string | null;
+  iconUrl: string | null;
+  color: string;
+  callsign: string | null;
+  rank: { name: string; iconUrl: string | null } | null;
 }
 
 export interface MemberDetail extends MemberSummary {
   departments: {
-    assignment: { id: string };
+    assignment: { id: string; callsign: string | null };
     department: {
       id: string;
       name: string;
@@ -261,7 +272,14 @@ export interface MemberDetail extends MemberSummary {
   }[];
   ranks: {
     assignment: { id: string };
-    rank: { id: string; name: string; departmentId: string | null; systemKey: string | null; isAdmin: boolean };
+    rank: {
+      id: string;
+      name: string;
+      iconUrl: string | null;
+      departmentId: string | null;
+      systemKey: string | null;
+      isAdmin: boolean;
+    };
   }[];
 }
 
@@ -338,7 +356,7 @@ export interface DepartmentMember {
     imageUrl: string | null;
   };
   /** The member's active rank within this department, if any. */
-  rank: { id: string; name: string; position: number } | null;
+  rank: { id: string; name: string; position: number; iconUrl: string | null } | null;
 }
 
 export interface DepartmentRank {
@@ -403,7 +421,13 @@ export interface RankMemberAssignment {
     displayName: string | null;
     robloxUsername: string | null;
   };
-  account: { id: string; displayName: string; robloxUsername: string | null; robloxUserId: string | null };
+  account: {
+    id: string;
+    displayName: string;
+    robloxUsername: string | null;
+    robloxUserId: string | null;
+    imageUrl: string | null;
+  };
 }
 
 export interface RankDetail extends Rank {
@@ -789,6 +813,13 @@ export interface ApplicationForm {
   archivedAt: string | null;
 }
 
+/** The department a form recruits into. */
+export type TargetDepartment = Pick<Department, "name" | "shortName" | "color" | "iconUrl">;
+
+export interface ApplicationFormListItem extends ApplicationForm {
+  targetDepartment: TargetDepartment | null;
+}
+
 /** A form with its question schema (detail payload). */
 export interface ApplicationFormDetail extends ApplicationForm {
   fields: FieldDefinition[];
@@ -840,7 +871,12 @@ export interface ApplicationResponse extends ApplicationResponseRow {
 }
 
 export interface ApplicationResponseListItem extends ApplicationResponse {
-  form: { id: string; title: string; kind: ApplicationFormKind };
+  form: {
+    id: string;
+    title: string;
+    kind: ApplicationFormKind;
+    targetDepartment: TargetDepartment | null;
+  };
 }
 
 export interface ApplicationResponseEvent {
@@ -876,7 +912,7 @@ export interface ApplyFormSummary {
   kind: ApplicationFormKind;
   title: string;
   description: string | null;
-  targetDepartment: string | null;
+  targetDepartment: TargetDepartment | null;
 }
 
 export interface ApplyFormsResponse {
@@ -1816,7 +1852,7 @@ export const api = {
   // --- application forms (staff) -------------------------------------------
 
   listApplicationForms: () =>
-    request<{ forms: ApplicationForm[] }>("/v1/applications").then((res) => res.forms),
+    request<{ forms: ApplicationFormListItem[] }>("/v1/applications").then((res) => res.forms),
 
   getApplicationForm: (formRef: string) =>
     request<{ form: ApplicationFormDetail }>(`/v1/applications/${formRef}`).then((res) => res.form),

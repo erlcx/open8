@@ -1,49 +1,35 @@
-import { useMemo, useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
-import { Award, History, ScrollText, ShieldAlert, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import {
   Alert,
   AlertDescription,
   AlertTitle,
   Badge,
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
   Button,
   Card,
-  CardContent,
   CardHeader,
   CardTitle,
   Combobox,
-  DescriptionItem,
-  DescriptionList,
-  EmptyState,
   DepartmentCrest,
-  RankInsignia,
+  EmptyState,
   ErrorState,
   Field,
   FieldControl,
+  FieldDescription,
+  FieldLabel,
   Forbidden,
   IconButton,
   LoadingState,
   PageHeader,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
+  SaveBar,
   Stack,
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
   Textarea,
-  Timeline,
-  TimelineItem,
   useToast
 } from "@open8/ui";
 
@@ -61,12 +47,14 @@ import { useRanks } from "../../lib/ranks";
 import { errorMessage, isForbidden } from "@open8/api-client";
 import { api, type Department, type MemberDetail, type Rank } from "../../lib/api";
 import { formatDate, formatDateTime } from "../../lib/format";
+import { BackLink } from "../../components/back-link";
 import { invalidateCommunity } from "../../lib/query-keys";
 import { useConfirm } from "../../lib/use-confirm";
 import { useDraft } from "../../lib/use-draft";
 import { usePageTitle } from "../../lib/use-page-title";
 import { useUnsavedChanges } from "../../lib/use-unsaved-changes";
 import { useCommunityContext } from "../communities/community-layout";
+import { RankSelect } from "../ranks/rank-select";
 import { MemberDiscordCard } from "./member-discord-card";
 import { MemberActionsMenu } from "./member-actions";
 import { MemberAvatar } from "./member-avatar";
@@ -76,56 +64,36 @@ import {
   readCertifications,
   readInfractions
 } from "./member-json";
-import { memberActionLabel, statusBadgeVariant, statusLabel } from "./member-status";
+import { memberActionLabel } from "./member-status";
+import { MemberStatusIndicator } from "./member-status-indicator";
 
 export function MemberDetailPage() {
-  const { community, viewer } = useCommunityContext();
   const { membershipId } = useParams<{ membershipId: string }>();
-  const membersPath = "/members";
-
   const query = useMember(membershipId as string);
   usePageTitle(query.data && (query.data.displayName ?? query.data.account.displayName));
 
-  return (
-    <Stack gap="lg">
-      {query.isPending ? (
-        <LoadingState label="Loading member…" />
-      ) : query.isError ? (
-        isForbidden(query.error) ? (
-          <Forbidden
-            requiredPermission="cms.members.read"
-            description="You don't have permission to view this member."
-          />
-        ) : (
-          <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
-        )
-      ) : (
-        <MemberDetailContent
-          member={query.data}
-          membersPath={membersPath}
-          canManage={viewer.canManageMembers}
-          isOwner={query.data.accountId === community.ownerAccountId}
-        />
-      )}
-    </Stack>
-  );
+  if (query.isPending) {
+    return <LoadingState label="Loading member…" />;
+  }
+  if (query.isError) {
+    return isForbidden(query.error) ? (
+      <Forbidden
+        requiredPermission="cms.members.read"
+        description="You don't have permission to see this member."
+      />
+    ) : (
+      <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
+    );
+  }
+  return <MemberDetailContent member={query.data} />;
 }
 
-interface MemberDetailContentProps {
-  member: MemberDetail;
-  membersPath: string;
-  canManage: boolean;
-  isOwner: boolean;
-}
-
-function MemberDetailContent({
-  member,
-  membersPath,
-  canManage,
-  isOwner
-}: MemberDetailContentProps) {
-  const { viewer } = useCommunityContext();
+function MemberDetailContent({ member }: { member: MemberDetail }) {
+  const { community, viewer } = useCommunityContext();
+  const canManage = viewer.canManageMembers;
+  const isOwner = member.accountId === community.ownerAccountId;
   const name = member.displayName ?? member.account.displayName;
+  const robloxId = member.robloxUserId ?? member.account.robloxUserId;
   // Nobody but the owner gets to read, or write, the staff notes about themselves.
   const showNotes =
     member.notes !== undefined && (viewer.isOwner || member.accountId !== viewer.accountId);
@@ -133,54 +101,35 @@ function MemberDetailContent({
   return (
     <Stack gap="lg">
       <PageHeader
-        breadcrumb={
-          <Breadcrumb>
-            <BreadcrumbList>
-              <BreadcrumbItem>
-                <BreadcrumbLink asChild>
-                  <Link to={membersPath}>Members</Link>
-                </BreadcrumbLink>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator />
-              <BreadcrumbItem>
-                <BreadcrumbPage>{name}</BreadcrumbPage>
-              </BreadcrumbItem>
-            </BreadcrumbList>
-          </Breadcrumb>
-        }
+        breadcrumb={<BackLink to="/members">Members</BackLink>}
+        icon={<MemberAvatar account={member.account} name={name} size="xl" />}
         title={
-          <span className="flex items-center gap-3">
-            <MemberAvatar account={member.account} name={name} size="lg" />
-            <span className="flex items-center gap-2">
-              {name}
-              <Badge variant={statusBadgeVariant[member.status]}>{statusLabel[member.status]}</Badge>
-              {isOwner ? <Badge variant="primary">Owner</Badge> : null}
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {name}
+            {isOwner ? <Badge className="font-sans">Owner</Badge> : null}
+            <span className="font-sans">
+              <MemberStatusIndicator status={member.status} />
             </span>
           </span>
         }
-        description={
-          (member.robloxUsername ?? member.account.robloxUsername)
-            ? `@${member.robloxUsername ?? member.account.robloxUsername}`
-            : undefined
-        }
+        description={[
+          member.robloxUsername ?? member.account.robloxUsername,
+          robloxId && `Roblox ID ${robloxId}`,
+          member.joinedAt && `Joined ${formatDate(member.joinedAt)}`
+        ]
+          .filter(Boolean)
+          .join(" · ")}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <>
             {viewer.canReadAudit ? (
-              <Button asChild variant="ghost" size="sm">
-                <Link to={`/audit?objectId=${member.id}`}>
-                  <History aria-hidden />
-                  View in audit log
-                </Link>
+              <Button asChild variant="ghost">
+                <Link to={`/audit?objectId=${member.id}`}>View in audit log</Link>
               </Button>
             ) : null}
             {canManage && !isOwner ? (
-              <MemberActionsMenu
-                membershipId={member.id}
-                status={member.status}
-                memberName={name}
-              />
+              <MemberActionsMenu membershipId={member.id} status={member.status} memberName={name} />
             ) : null}
-          </div>
+          </>
         }
       />
 
@@ -193,8 +142,7 @@ function MemberDetailContent({
 
         <TabsContent value="overview">
           <Stack gap="lg">
-            <MemberMetaStrip member={member} />
-            <MemberDepartmentsCard member={member} />
+            <MemberRanksCard member={member} />
             <MemberCertificationsCard member={member} />
             <MemberInfractionsCard member={member} />
             <MemberApplicationsCard member={member} />
@@ -219,165 +167,88 @@ function MemberDetailContent({
 }
 
 /**
- * A member's community rank is the one department-less rank they hold that isn't
- * a system rank — the same predicate the editable control below uses, so the
- * strip and the card can never disagree about who someone is.
+ * Where someone serves and at what rank. Adding a department or setting a rank
+ * requires an active member (enforced by the API); removals are allowed for any status.
  */
-function communityRankOf(member: MemberDetail) {
-  return member.ranks.find((r) => r.rank.departmentId === null && !r.rank.systemKey)?.rank ?? null;
-}
-
-/** Slim identity strip with the member's community rank (their place in the hierarchy). */
-function MemberMetaStrip({ member }: { member: MemberDetail }) {
-  const isCommunityOwner = member.ranks.some((r) => r.rank.systemKey === "owner");
-  const communityRank = isCommunityOwner ? "Owner" : communityRankOf(member)?.name ?? "Everyone";
-  return (
-    <DescriptionList className="sm:grid-cols-4">
-      <DescriptionItem term="Roblox ID">
-        <span className="font-mono">{member.robloxUserId ?? member.account.robloxUserId ?? "—"}</span>
-      </DescriptionItem>
-      <DescriptionItem term="Joined">{formatDate(member.joinedAt)}</DescriptionItem>
-      <DescriptionItem term="Added">{formatDate(member.createdAt)}</DescriptionItem>
-      <DescriptionItem term="Community rank">
-        <Badge variant="outline">{communityRank}</Badge>
-      </DescriptionItem>
-    </DescriptionList>
-  );
-}
-
-const NO_RANK = "__none__";
-
-/**
- * Editable department + per-department rank assignments for a member. Adding a
- * department or setting a rank requires an active member (enforced by the API);
- * removals are allowed for any status.
- */
-function MemberDepartmentsCard({ member }: { member: MemberDetail; }) {
+function MemberRanksCard({ member }: { member: MemberDetail }) {
   const { viewer } = useCommunityContext();
   // Assigning people is managing members, but the lists to pick from take reading departments.
   const canManage = viewer.canManageMembers && viewer.canReadDepartments;
-  const departmentsQuery = useDepartments({ enabled: canManage });
-  const ranksQuery = useRanks(undefined, { enabled: canManage });
+  const departments = useDepartments({ enabled: canManage });
+  const ranks = useRanks(undefined, { enabled: canManage });
   const isActive = member.status === "active";
 
-  // Department ranks, ordered by position, keyed by department id.
-  const ranksByDept = useMemo(() => {
-    const map = new Map<string, Rank[]>();
-    for (const rank of ranksQuery.data ?? []) {
-      if (!rank.departmentId) continue;
-      const list = map.get(rank.departmentId) ?? [];
-      list.push(rank);
-      map.set(rank.departmentId, list);
-    }
-    for (const list of map.values()) list.sort((a, b) => a.position - b.position);
-    return map;
-  }, [ranksQuery.data]);
+  // Highest rank first, as the API orders them.
+  const ranksOf = (departmentId: string | null) =>
+    (ranks.data ?? []).filter((rank) => rank.departmentId === departmentId && !rank.systemKey);
+  const rankIn = (departmentId: string | null) =>
+    member.ranks.find(({ rank }) => rank.departmentId === departmentId && !rank.systemKey)?.rank ?? null;
 
-  const assignedDepartmentIds = useMemo(
-    () => new Set(member.departments.map((d) => d.department.id)),
-    [member.departments]
+  const unassigned = (departments.data ?? []).filter(
+    (department) => !member.departments.some((entry) => entry.department.id === department.id)
   );
-
-  const unassignedDepartments = useMemo(
-    () => (departmentsQuery.data ?? []).filter((d) => !assignedDepartmentIds.has(d.id)),
-    [departmentsQuery.data, assignedDepartmentIds]
-  );
-
-  // The member's place in the community-wide staff ladder.
-  const isCommunityOwner = member.ranks.some((r) => r.rank.systemKey === "owner");
-  const communityRank = communityRankOf(member);
-  const assignableCommunityRanks = (ranksQuery.data ?? []).filter(
-    (rank) => rank.departmentId === null && !rank.systemKey
-  );
+  const loadError = ranks.error ?? departments.error;
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>Departments &amp; ranks</CardTitle>
+      <CardHeader className="pb-3">
+        <CardTitle>Departments and ranks</CardTitle>
+        {loadError ? (
+          <p className="text-sm text-destructive">
+            Couldn't load what's needed to change these. {errorMessage(loadError)}
+          </p>
+        ) : null}
       </CardHeader>
-      <CardContent>
-        <Stack gap="md">
-          {ranksQuery.isError ? (
-            <Alert variant="destructive">
-              <AlertTitle>Couldn't load ranks</AlertTitle>
-              <AlertDescription>{errorMessage(ranksQuery.error)}</AlertDescription>
-            </Alert>
-          ) : null}
-
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-label">Community rank</span>
-            <MemberCommunityRankControl
-              membershipId={member.id}
-              isOwner={isCommunityOwner}
-              currentRank={communityRank}
-              assignable={assignableCommunityRanks}
-              canManage={canManage && isActive}
-            />
-          </div>
-
-          {member.departments.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Not assigned to any department.</p>
-          ) : (
-            <Stack gap="sm">
-              {member.departments.map((entry) => {
-                const currentRank = member.ranks.find(
-                  (r) => r.rank.departmentId === entry.department.id
-                )?.rank;
-                return (
-                  <MemberDepartmentRow
-                    key={entry.department.id}
-                    membershipId={member.id}
-                    departmentId={entry.department.id}
-                    departmentSlug={entry.department.slug}
-                    department={entry.department}
-                    departmentName={entry.department.name}
-                    currentRankId={currentRank?.id ?? null}
-                    currentRankName={currentRank?.name ?? null}
-                    rankOptions={ranksByDept.get(entry.department.id) ?? []}
-                    ranksLoading={ranksQuery.isPending}
-                    canManage={canManage}
-                    isActive={isActive}
-                  />
-                );
-              })}
-            </Stack>
-          )}
-
-          {departmentsQuery.isError ? (
-            <p className="text-sm text-destructive">
-              Couldn't load the departments. {errorMessage(departmentsQuery.error)}
-            </p>
-          ) : canManage && isActive ? (
-            <AssignDepartmentControl
-              membershipId={member.id}
-              departments={unassignedDepartments}
-              loading={departmentsQuery.isPending}
-            />
-          ) : canManage ? (
-            <p className="text-xs text-muted-foreground">
-              Department and rank assignment is available for active members.
-            </p>
-          ) : null}
-        </Stack>
-      </CardContent>
+      <ul className="divide-y divide-border">
+        {member.departments.map(({ assignment, department }) => (
+          <MemberDepartmentRow
+            key={department.id}
+            membershipId={member.id}
+            department={department}
+            callsign={assignment.callsign}
+            currentRank={rankIn(department.id)}
+            // Someone who isn't active can only lose the rank they have.
+            ranks={isActive ? ranksOf(department.id) : []}
+            canManage={canManage && ranks.isSuccess}
+          />
+        ))}
+        {member.departments.length === 0 ? (
+          <li className="px-5 py-3 text-sm text-muted-foreground">Not in a department.</li>
+        ) : null}
+        <CommunityRankRow
+          member={member}
+          currentRank={rankIn(null)}
+          ranks={ranksOf(null)}
+          canManage={canManage && isActive && ranks.isSuccess}
+        />
+      </ul>
+      {canManage && isActive && departments.isSuccess && unassigned.length > 0 ? (
+        <AssignDepartmentControl membershipId={member.id} departments={unassigned} />
+      ) : null}
+      {canManage && !isActive ? (
+        <p className="border-t border-border px-5 py-3 text-sm text-muted-foreground">
+          Only active members can be given departments and ranks.
+        </p>
+      ) : null}
     </Card>
   );
 }
 
-const COMMUNITY_RANK_NONE = "__everyone__";
+const rankRowClass =
+  "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1 px-5 py-2.5 text-sm sm:grid-cols-[minmax(0,1fr)_14rem_7rem_2rem]";
 
-/** Sets a member's community-wide rank (their place in the staff ladder). */
-function MemberCommunityRankControl({
-  membershipId,
-  isOwner,
+type HeldRank = MemberDetail["ranks"][number]["rank"];
+
+/** Someone's place among the ranks that apply everywhere. */
+function CommunityRankRow({
+  member,
   currentRank,
-  assignable,
+  ranks,
   canManage
 }: {
-  membershipId: string;
-  isOwner: boolean;
-  currentRank: { id: string; name: string } | null;
-  assignable: Rank[];
+  member: MemberDetail;
+  currentRank: HeldRank | null;
+  ranks: Rank[];
   canManage: boolean;
 }) {
   const { toast } = useToast();
@@ -385,225 +256,137 @@ function MemberCommunityRankControl({
   const mutation = useMutation({
     mutationFn: (rankId: string | null) =>
       rankId
-        ? api.promoteRankMember(rankId, membershipId)
+        ? api.promoteRankMember(rankId, member.id)
         : currentRank
-          ? api.demoteRankMember(currentRank.id, membershipId)
+          ? api.demoteRankMember(currentRank.id, member.id)
           : Promise.resolve(),
     onSuccess: () => {
       invalidateCommunity(queryClient);
-      toast({ title: "Community rank updated", variant: "success" });
+      toast({ title: "Community rank changed", variant: "success" });
     },
     onError: (error) => toast({ title: errorMessage(error), variant: "destructive" })
   });
-
-  if (isOwner) {
-    return <Badge variant="success">Owner</Badge>;
-  }
-  if (!canManage) {
-    return <Badge variant="outline">{currentRank?.name ?? "Everyone"}</Badge>;
-  }
+  const isOwner = member.ranks.some(({ rank }) => rank.systemKey === "owner");
 
   return (
-    <Select
-      value={currentRank?.id ?? COMMUNITY_RANK_NONE}
-      onValueChange={(value) => mutation.mutate(value === COMMUNITY_RANK_NONE ? null : value)}
-      disabled={mutation.isPending}
-    >
-      <SelectTrigger className="h-8 w-52" aria-label="Community rank">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={COMMUNITY_RANK_NONE}>Everyone</SelectItem>
-        {assignable.map((rank) => (
-          <SelectItem key={rank.id} value={rank.id}>
-            {rank.name}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <li className={rankRowClass}>
+      <span className="font-semibold">Community rank</span>
+      <div className="col-start-1 min-w-0 sm:col-start-auto">
+        {isOwner ? (
+          "Owner"
+        ) : (
+          <RankSelect
+            ranks={ranks}
+            current={currentRank}
+            empty="No community rank"
+            onChange={(rankId) => mutation.mutate(rankId)}
+            label="Community rank"
+            disabled={mutation.isPending}
+            readOnly={!canManage}
+          />
+        )}
+      </div>
+    </li>
   );
 }
 
 function MemberDepartmentRow({
   membershipId,
-  departmentId,
-  departmentSlug,
   department,
-  departmentName,
-  currentRankId,
-  currentRankName,
-  rankOptions,
-  ranksLoading,
-  canManage,
-  isActive
+  callsign,
+  currentRank,
+  ranks,
+  canManage
 }: {
   membershipId: string;
-  departmentId: string;
-  departmentSlug: string;
-  department: Parameters<typeof DepartmentCrest>[0]["department"];
-  departmentName: string;
-  currentRankId: string | null;
-  currentRankName: string | null;
-  rankOptions: Rank[];
-  ranksLoading: boolean;
+  department: MemberDetail["departments"][number]["department"];
+  callsign: string | null;
+  currentRank: HeldRank | null;
+  ranks: Rank[];
   canManage: boolean;
-  isActive: boolean;
 }) {
   const { toast } = useToast();
   const { confirm, dialog } = useConfirm();
   const removeDepartment = useRemoveMemberDepartment(membershipId);
   const setRank = useSetMemberRank(membershipId);
   const clearRank = useClearMemberRank(membershipId);
-  const rankBusy = setRank.isPending || clearRank.isPending;
 
-  // Assigning a rank requires an active member (API-enforced). For non-active
-  // members, only allow clearing the rank they already hold — never offer ranks
-  // that the backend would reject.
-  const selectableRanks = isActive
-    ? rankOptions
-    : rankOptions.filter((rank) => rank.id === currentRankId);
-
-  function handleRankChange(value: string) {
-    if (value === (currentRankId ?? NO_RANK)) return;
-    if (value === NO_RANK) {
-      if (!currentRankId) return;
-      clearRank.mutate(currentRankId, {
-        onSuccess: () => toast({ title: "Rank removed", variant: "success" }),
-        onError: (error) => toast({ title: errorMessage(error), variant: "destructive" })
-      });
-      return;
-    }
-    setRank.mutate(value, {
-      onSuccess: () => toast({ title: "Rank updated", variant: "success" }),
-      onError: (error) => toast({ title: errorMessage(error), variant: "destructive" })
-    });
+  function handleRankChange(rankId: string | null) {
+    const callbacks = {
+      onSuccess: () => toast({ title: `${department.name} rank changed`, variant: "success" as const }),
+      onError: (error: Error) => toast({ title: errorMessage(error), variant: "destructive" as const })
+    };
+    if (rankId) setRank.mutate(rankId, callbacks);
+    else if (currentRank) clearRank.mutate(currentRank.id, callbacks);
   }
 
   // Errors propagate: the confirm dialog keeps itself open and reports them.
   async function handleRemove() {
-    await removeDepartment.mutateAsync(departmentId);
-    toast({ title: `Removed from ${departmentName}`, variant: "success" });
+    await removeDepartment.mutateAsync(department.id);
+    toast({ title: `Removed from ${department.name}`, variant: "success" });
   }
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
-      <span className="flex min-w-0 items-center gap-3">
+    <li className={rankRowClass}>
+      <Link
+        to={`/departments/${department.slug}`}
+        className="group flex min-w-0 items-center gap-3 rounded-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
         <DepartmentCrest department={department} />
-        <Link
-          to={`/departments/${departmentSlug}`}
-          className="text-sm font-medium text-foreground hover:underline"
-        >
-          {departmentName}
-        </Link>
-      </span>
-      <div className="flex items-center gap-2">
-        <MemberDepartmentRankControl
-          ranksLoading={ranksLoading}
-          canManage={canManage}
-          selectableRanks={selectableRanks}
-          currentRankId={currentRankId}
-          currentRankName={currentRankName}
-          departmentName={departmentName}
-          rankBusy={rankBusy}
-          onRankChange={handleRankChange}
+        <span className="truncate group-hover:underline">{department.name}</span>
+      </Link>
+      <div className="col-start-1 min-w-0 sm:col-start-auto">
+        <RankSelect
+          ranks={ranks.length > 0 || !currentRank ? ranks : [currentRank]}
+          current={currentRank}
+          onChange={handleRankChange}
+          label={`Rank in ${department.name}`}
+          disabled={setRank.isPending || clearRank.isPending}
+          readOnly={!canManage}
         />
-        {canManage ? (
-          <IconButton
-            label={`Remove from ${departmentName}`}
-            size="sm"
-            variant="ghost"
-            loading={removeDepartment.isPending}
-            onClick={() =>
-              confirm({
-                title: `Remove from ${departmentName}?`,
-                description: `This unassigns the member from ${departmentName} and drops any rank they hold there. They stay a member of the community.`,
-                confirmLabel: "Remove from department",
-                destructive: true,
-                onConfirm: handleRemove
-              })
-            }
-          >
-            <Trash2 />
-          </IconButton>
-        ) : null}
       </div>
+      <span className="text-callsign col-start-1 sm:col-start-auto">{callsign}</span>
+      {canManage ? (
+        <IconButton
+          className="col-start-2 row-start-1 text-muted-foreground sm:col-start-auto sm:row-start-auto"
+          label={`Remove from ${department.name}`}
+          size="sm"
+          variant="ghost"
+          loading={removeDepartment.isPending}
+          onClick={() =>
+            confirm({
+              title: `Remove from ${department.name}?`,
+              description: "They lose their rank and callsign there. They stay a member of the community.",
+              confirmLabel: "Remove from department",
+              destructive: true,
+              onConfirm: handleRemove
+            })
+          }
+        >
+          <Trash2 />
+        </IconButton>
+      ) : null}
       {dialog}
-    </div>
-  );
-}
-
-function MemberDepartmentRankControl({
-  ranksLoading,
-  canManage,
-  selectableRanks,
-  currentRankId,
-  currentRankName,
-  departmentName,
-  rankBusy,
-  onRankChange
-}: {
-  ranksLoading: boolean;
-  canManage: boolean;
-  selectableRanks: Rank[];
-  currentRankId: string | null;
-  currentRankName: string | null;
-  departmentName: string;
-  rankBusy: boolean;
-  onRankChange: (value: string) => void;
-}) {
-  if (!canManage) {
-    return <Badge variant="outline">{currentRankName ?? "No rank"}</Badge>;
-  }
-  if (ranksLoading) {
-    return <span className="text-xs text-muted-foreground">Loading ranks…</span>;
-  }
-  // Nothing to assign and nothing assigned: show a static hint rather than an empty select.
-  if (selectableRanks.length === 0 && !currentRankId) {
-    return <span className="text-xs text-muted-foreground">No ranks</span>;
-  }
-  return (
-    <Select value={currentRankId ?? NO_RANK} onValueChange={onRankChange} disabled={rankBusy}>
-      <SelectTrigger className="h-8 w-44" aria-label={`Rank in ${departmentName}`}>
-        <SelectValue placeholder="No rank" />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={NO_RANK}>No rank</SelectItem>
-        {selectableRanks.map((rank) => (
-          <SelectItem key={rank.id} value={rank.id}>
-            <span className="flex min-w-0 items-center gap-2">
-              <RankInsignia src={rank.iconUrl} />
-              <span className="truncate">{rank.name}</span>
-            </span>
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    </li>
   );
 }
 
 function AssignDepartmentControl({
   membershipId,
-  departments,
-  loading
+  departments
 }: {
   membershipId: string;
   departments: Department[];
-  loading: boolean;
 }) {
   const { toast } = useToast();
   const assign = useAssignMemberDepartment(membershipId);
   const [selected, setSelected] = useState("");
 
-  const options = useMemo(
-    () => departments.map((d) => ({ value: d.id, label: d.name, iconUrl: d.iconUrl })),
-    [departments]
-  );
-
   function handleAssign() {
     if (!selected) return;
     assign.mutate(selected, {
       onSuccess: () => {
-        toast({ title: "Department assigned", variant: "success" });
+        toast({ title: "Added to department", variant: "success" });
         setSelected("");
       },
       onError: (error) => toast({ title: errorMessage(error), variant: "destructive" })
@@ -611,35 +394,32 @@ function AssignDepartmentControl({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2 border-t border-border px-5 py-3">
       <Combobox
         className="w-full sm:w-72"
-        options={options}
+        options={departments.map((department) => ({
+          value: department.id,
+          label: department.name,
+          icon: <DepartmentCrest department={department} size="sm" />
+        }))}
         value={selected}
         onChange={setSelected}
-        placeholder={loading ? "Loading departments…" : "Add to a department"}
+        placeholder="Choose a department"
         searchPlaceholder="Search departments"
-        emptyText="No more departments"
-        disabled={loading}
-        aria-label="Select a department to assign"
+        emptyText="No departments"
+        aria-label="Department to add them to"
       />
-      <Button onClick={handleAssign} loading={assign.isPending} disabled={!selected}>
-        Assign department
+      <Button variant="secondary" onClick={handleAssign} loading={assign.isPending} disabled={!selected}>
+        Add to department
       </Button>
     </div>
   );
 }
 
-function NotesCard({
-  member,
-  canManage
-}: {
-  member: MemberDetail;
-  canManage: boolean;
-}) {
+function NotesCard({ member, canManage }: { member: MemberDetail; canManage: boolean }) {
   const { toast } = useToast();
   const mutation = useUpdateMemberNotes(member.id);
-  const { draft, edit, dirty } = useDraft({ notes: member.notes ?? "" });
+  const { draft, edit, discard, dirty } = useDraft({ notes: member.notes ?? "" });
   useUnsavedChanges(dirty);
 
   function handleSave() {
@@ -651,82 +431,87 @@ function NotesCard({
     );
   }
 
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Notes</CardTitle>
-      </CardHeader>
-      <CardContent>
-        {canManage ? (
-          <Stack gap="md">
-            {mutation.isError ? (
-              <Alert variant="destructive">
-                <AlertTitle>Couldn't save notes</AlertTitle>
-                <AlertDescription>{errorMessage(mutation.error)}</AlertDescription>
-              </Alert>
-            ) : null}
-            <Field>
-              <FieldControl>
-                <Textarea
-                  value={draft.notes}
-                  onChange={(event) => edit({ notes: event.target.value })}
-                  aria-label="Notes"
-                  rows={5}
-                  maxLength={5000}
-                  placeholder="Completed FTO phase 2 on 14 Mar. Cleared for solo patrol."
-                />
-              </FieldControl>
-            </Field>
-            <div className="flex justify-end">
-              <Button onClick={handleSave} loading={mutation.isPending} disabled={!dirty}>
-                Save notes
-              </Button>
-            </div>
-          </Stack>
-        ) : member.notes ? (
-          <p className="whitespace-pre-wrap text-sm text-muted-foreground">{member.notes}</p>
+  if (!canManage) {
+    return (
+      <Card className="max-w-2xl p-5">
+        {member.notes ? (
+          <p className="whitespace-pre-wrap text-base">{member.notes}</p>
         ) : (
           <p className="text-sm text-muted-foreground">No notes.</p>
         )}
-      </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Stack gap="md" className="max-w-2xl">
+      {mutation.isError ? (
+        <Alert variant="destructive">
+          <AlertTitle>Couldn't save the notes</AlertTitle>
+          <AlertDescription>{errorMessage(mutation.error)}</AlertDescription>
+        </Alert>
+      ) : null}
+      <Card className="p-5">
+        <Field>
+          <FieldLabel>Notes</FieldLabel>
+          <FieldControl>
+            <Textarea
+              value={draft.notes}
+              onChange={(event) => edit({ notes: event.target.value })}
+              rows={8}
+              maxLength={5000}
+              placeholder="Completed FTO phase 2 on 14 Mar. Cleared for solo patrol."
+            />
+          </FieldControl>
+          <FieldDescription>Only staff can read these.</FieldDescription>
+        </Field>
+      </Card>
+      <SaveBar dirty={dirty} saving={mutation.isPending} onDiscard={discard} onSave={handleSave} />
+    </Stack>
+  );
+}
+
+/** A titled card of rows: what happened on the left, when on the right. */
+function RecordCard({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle>{title}</CardTitle>
+      </CardHeader>
+      <ul className="divide-y divide-border text-sm">{children}</ul>
     </Card>
   );
 }
 
-/**
- * Qualifications, discipline, and the applications a member came through are all
- * stored on the membership and were rendered nowhere — the profile showed a
- * roster row and a notes box for data the platform had all along.
- */
+function RecordRow({ aside, children }: { aside: ReactNode; children: ReactNode }) {
+  return (
+    <li className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-5 py-3">
+      <div className="min-w-0">{children}</div>
+      <span className="text-muted-foreground">{aside}</span>
+    </li>
+  );
+}
+
 function MemberCertificationsCard({ member }: { member: MemberDetail }) {
   const certifications = readCertifications(member.certifications);
   if (certifications.length === 0) return null;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Certifications</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <Stack gap="sm">
-          {certifications.map((certification) => (
-            <div
-              key={`${certification.name}-${certification.issuedAt ?? ""}`}
-              className="flex flex-wrap items-center justify-between gap-3 border border-border px-3 py-2"
-            >
-              <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
-                <Award aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                {certification.name}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {formatDate(certification.issuedAt)}
-                {certification.issuedBy ? ` · by ${certification.issuedBy}` : ""}
-              </span>
-            </div>
-          ))}
-        </Stack>
-      </CardContent>
-    </Card>
+    <RecordCard title="Certifications">
+      {certifications.map((certification) => (
+        <RecordRow
+          key={`${certification.name}-${certification.issuedAt ?? ""}`}
+          aside={[
+            certification.issuedBy && `By ${certification.issuedBy}`,
+            certification.issuedAt && formatDate(certification.issuedAt)
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        >
+          <span className="font-semibold">{certification.name}</span>
+        </RecordRow>
+      ))}
+    </RecordCard>
   );
 }
 
@@ -735,123 +520,75 @@ function MemberInfractionsCard({ member }: { member: MemberDetail }) {
   if (infractions.length === 0) return null;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Infractions</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <Stack gap="sm">
-          {infractions.map((infraction, index) => (
-            <div
-              key={`${infraction.type}-${infraction.at ?? index}`}
-              className="flex flex-wrap items-start justify-between gap-3 border border-border px-3 py-2"
-            >
-              <span className="flex min-w-0 items-start gap-2 text-sm">
-                <ShieldAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
-                <span className="min-w-0">
-                  <span className="block font-medium text-foreground">{humanize(infraction.type)}</span>
-                  {infraction.reason ? (
-                    <span className="block text-xs text-muted-foreground">{infraction.reason}</span>
-                  ) : null}
-                </span>
-              </span>
-              <span className="text-xs text-muted-foreground">{formatDate(infraction.at)}</span>
-            </div>
-          ))}
-        </Stack>
-      </CardContent>
-    </Card>
+    <RecordCard title="Infractions">
+      {infractions.map((infraction, index) => (
+        <RecordRow
+          key={`${infraction.type}-${infraction.at ?? index}`}
+          aside={infraction.at ? formatDate(infraction.at) : null}
+        >
+          <span className="block font-semibold">{humanize(infraction.type)}</span>
+          {infraction.reason ? <span className="block text-muted-foreground">{infraction.reason}</span> : null}
+        </RecordRow>
+      ))}
+    </RecordCard>
   );
 }
 
-function MemberApplicationsCard({
-  member
-}: {
-  member: MemberDetail;
-}) {
+function MemberApplicationsCard({ member }: { member: MemberDetail }) {
   const { viewer } = useCommunityContext();
   const history = readApplicationHistory(member.applicationHistory);
   if (history.length === 0) return null;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Applications</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <Stack gap="sm">
-          {history.map((entry) => {
-            const label = (
-              <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
-                <ScrollText aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                {entry.formTitle}
-              </span>
-            );
-            return (
-              <div
-                key={entry.responseId}
-                className="flex flex-wrap items-center justify-between gap-3 border border-border px-3 py-2"
-              >
-                {viewer.canReadApplications ? (
-                  <Link
-                    to={`/applications/${entry.formId}/responses/${entry.responseId}`}
-                    className="min-w-0 rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    {label}
-                  </Link>
-                ) : (
-                  label
-                )}
-                <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <Badge variant={entry.decision === "accepted" ? "success" : "neutral"}>
-                    {humanize(entry.decision)}
-                  </Badge>
-                  {formatDate(entry.decidedAt)}
-                </span>
-              </div>
-            );
-          })}
-        </Stack>
-      </CardContent>
-    </Card>
+    <RecordCard title="Applications">
+      {history.map((entry) => (
+        <RecordRow
+          key={entry.responseId}
+          aside={[humanize(entry.decision), entry.decidedAt && formatDate(entry.decidedAt)]
+            .filter(Boolean)
+            .join(" · ")}
+        >
+          {viewer.canReadApplications ? (
+            <Link
+              to={`/applications/${entry.formId}/responses/${entry.responseId}`}
+              className="rounded-sm font-semibold outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {entry.formTitle}
+            </Link>
+          ) : (
+            <span className="font-semibold">{entry.formTitle}</span>
+          )}
+        </RecordRow>
+      ))}
+    </RecordCard>
   );
 }
 
 function MemberHistoryCard({ membershipId }: { membershipId: string }) {
   const query = useMemberHistory(membershipId);
 
+  if (query.isPending) {
+    return <LoadingState label="Loading history…" />;
+  }
+  if (query.isError) {
+    return <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />;
+  }
+  if (query.data.length === 0) {
+    return <EmptyState title="Nothing has happened yet" />;
+  }
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>History</CardTitle>
-      </CardHeader>
-      <CardContent>
-        {query.isPending ? (
-          <LoadingState label="Loading history…" />
-        ) : query.isError ? (
-          <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
-        ) : query.data.length === 0 ? (
-          <EmptyState title="No history yet" description="Staff actions on this member will appear here." />
-        ) : (
-          <Timeline>
-            {query.data.map((entry, index) => (
-              <TimelineItem
-                key={entry.id}
-                last={index === query.data.length - 1}
-                title={memberActionLabel[entry.action] ?? entry.action}
-                time={formatDateTime(entry.createdAt)}
-              >
-                <Stack gap="xs">
-                  <span>
-                    {entry.actor ? `by ${entry.actor.displayName}` : "by system"}
-                  </span>
-                  {entry.reason ? <span className="italic">“{entry.reason}”</span> : null}
-                </Stack>
-              </TimelineItem>
-            ))}
-          </Timeline>
-        )}
-      </CardContent>
+      <ul className="divide-y divide-border text-sm">
+        {query.data.map((entry) => (
+          <RecordRow key={entry.id} aside={formatDateTime(entry.createdAt)}>
+            <span>
+              <span className="font-semibold">{memberActionLabel[entry.action] ?? humanize(entry.action)}</span>
+              {entry.actor ? <span className="text-muted-foreground"> by {entry.actor.displayName}</span> : null}
+            </span>
+            {entry.reason ? <span className="block text-muted-foreground">{entry.reason}</span> : null}
+          </RecordRow>
+        ))}
+      </ul>
     </Card>
   );
 }

@@ -1,8 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Archive, MoreHorizontal, Pencil, Search, Users } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
 import {
-  Badge,
   Card,
   DropdownMenu,
   DropdownMenuContent,
@@ -11,6 +10,7 @@ import {
   DropdownMenuTrigger,
   EmptyState,
   DepartmentCrest,
+  DepartmentPlate,
   ErrorState,
   Forbidden,
   IconButton,
@@ -33,10 +33,11 @@ import type { DepartmentListItem } from "../../lib/api";
 import { useConfirm } from "../../lib/use-confirm";
 import { useSearchParamState } from "../../lib/use-search-param";
 import { useCommunityContext } from "../communities/community-layout";
+import { archiveConsequence } from "./archive-copy";
 import { DepartmentFormDialog } from "./department-form-dialog";
 
 export function DepartmentsPage() {
-  const { community, viewer } = useCommunityContext();
+  const { viewer } = useCommunityContext();
   const query = useDepartments();
   const [search, setSearch] = useSearchParamState("q", "", { replace: true });
 
@@ -50,66 +51,58 @@ export function DepartmentsPage() {
     );
   }, [query.data, search]);
 
+  if (query.isError && isForbidden(query.error)) {
+    return (
+      <Forbidden
+        requiredPermission="cms.departments.read"
+        description="You don't have permission to see the departments."
+      />
+    );
+  }
+
   return (
     <Stack gap="lg">
       <PageHeader
         title="Departments"
-        description="Create and manage departments, leadership, and rank organization."
-        actions={viewer.canManageDepartments ? <DepartmentFormDialog /> : null}
+        count={query.data?.length}
+        actions={
+          <>
+            {query.data && query.data.length > 0 ? (
+              <Input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Sheriff's Office"
+                className="w-full sm:w-60"
+                aria-label="Search departments"
+              />
+            ) : null}
+            {viewer.canManageDepartments ? <DepartmentFormDialog /> : null}
+          </>
+        }
       />
-
-      {query.data && query.data.length > 0 ? (
-        <div className="relative w-full sm:max-w-xs">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden
-          />
-          <Input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search departments"
-            className="pl-9"
-            aria-label="Search departments"
-          />
-        </div>
-      ) : null}
 
       {query.isPending ? (
         <LoadingState label="Loading departments…" />
       ) : query.isError ? (
-        isForbidden(query.error) ? (
-          <Forbidden
-            requiredPermission="cms.departments.read"
-            description="You don't have permission to view this community's departments."
-          />
-        ) : (
-          <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
-        )
+        <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
       ) : query.data.length === 0 ? (
-        <EmptyState
-          title="No departments yet"
-          description={
-            viewer.canManageDepartments
-              ? "Create your first department to organize members and rank ladders."
-              : "Departments your community creates will appear here."
-          }
-        />
+        <EmptyState title="No departments yet" />
       ) : departments.length === 0 ? (
-        <EmptyState
-          title="No departments match your search"
-          description={`Nothing here matches “${search.trim()}”.`}
-        />
+        <EmptyState title={`No departments match “${search.trim()}”`} />
       ) : (
-        <Card className="overflow-hidden p-0">
+        <Card>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Department</TableHead>
-                <TableHead>Personnel</TableHead>
+                <TableHead>Name</TableHead>
+                <TableHead>Members</TableHead>
                 <TableHead>Ranks</TableHead>
-                <TableHead>Callsign</TableHead>
+                <TableHead>Callsigns</TableHead>
                 {viewer.canManageDepartments ? (
-                  <TableHead className="w-px text-right">Actions</TableHead>
+                  <TableHead className="w-px">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
                 ) : null}
               </TableRow>
             </TableHeader>
@@ -138,32 +131,27 @@ function DepartmentRow({
 }) {
   return (
     <TableRow>
-      <TableCell>
+      <TableCell className="w-full">
         <Link
           to={`/departments/${department.slug}`}
-          className="flex items-center gap-3 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="group flex items-center gap-3 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <DepartmentCrest department={department} />
-          <span className="min-w-0">
-            <span className="flex items-center gap-2">
-              <span className="font-medium text-foreground hover:underline">{department.name}</span>
-              {department.shortName ? <Badge variant="neutral">{department.shortName}</Badge> : null}
+          <span className="min-w-40 leading-[18px]">
+            <span className="flex items-center gap-2 font-semibold">
+              <span className="group-hover:underline">{department.name}</span>
+              {/* Without a badge the crest already is the short name. */}
+              {department.iconUrl ? <DepartmentPlate department={department} /> : null}
             </span>
             {department.description ? (
-              <span className="block truncate text-xs text-muted-foreground">{department.description}</span>
+              <span className="line-clamp-1 text-[13px] text-muted-foreground">{department.description}</span>
             ) : null}
           </span>
         </Link>
       </TableCell>
-      <TableCell className="font-mono text-sm tabular-nums text-muted-foreground">
-        {department.memberCount}
-      </TableCell>
-      <TableCell className="font-mono text-sm tabular-nums text-muted-foreground">
-        {department.rankCount}
-      </TableCell>
-      <TableCell className="font-mono text-sm text-muted-foreground">
-        {department.callsignFormat ?? "—"}
-      </TableCell>
+      <TableCell className="tabular-nums">{department.memberCount}</TableCell>
+      <TableCell className="tabular-nums">{department.rankCount}</TableCell>
+      <TableCell className="text-callsign whitespace-nowrap">{department.callsignFormat}</TableCell>
       {canManage ? (
         <TableCell className="text-right">
           <DepartmentActionsMenu department={department} />
@@ -173,10 +161,6 @@ function DepartmentRow({
   );
 }
 
-/**
- * Row actions, so renaming a department isn't a four-screen trip through the
- * detail page's Settings tab.
- */
 function DepartmentActionsMenu({
   department
 }: {
@@ -190,7 +174,7 @@ function DepartmentActionsMenu({
   // Errors propagate: the confirm dialog keeps itself open and reports them.
   async function handleArchive() {
     await archive.mutateAsync(undefined);
-    toast({ title: `${department.name} archived`, variant: "success" });
+    toast({ title: `Archived ${department.name}`, variant: "success" });
   }
 
   return (
@@ -203,36 +187,23 @@ function DepartmentActionsMenu({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={() => setEditOpen(true)}>
-            <Pencil aria-hidden />
             Edit
           </DropdownMenuItem>
-          <DropdownMenuItem asChild>
-            <Link to={`/departments/${department.slug}?tab=members`}>
-              <Users aria-hidden />
-              Personnel
-            </Link>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            destructive
+            onSelect={() =>
+              confirm({
+                title: `Archive ${department.name}?`,
+                description: archiveConsequence,
+                confirmLabel: "Archive department",
+                destructive: true,
+                onConfirm: handleArchive
+              })
+            }
+          >
+            Archive
           </DropdownMenuItem>
-          {department.archivedAt ? null : (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                destructive
-                onSelect={() =>
-                  confirm({
-                    title: `Archive ${department.name}?`,
-                    description:
-                      "Archiving hides the department from the active list. Its members and ranks are kept.",
-                    confirmLabel: "Archive department",
-                    destructive: true,
-                    onConfirm: handleArchive
-                  })
-                }
-              >
-                <Archive aria-hidden />
-                Archive
-              </DropdownMenuItem>
-            </>
-          )}
         </DropdownMenuContent>
       </DropdownMenu>
 

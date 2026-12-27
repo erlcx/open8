@@ -1,4 +1,5 @@
 import type { MemberStatus } from "@open8/types";
+import type { StatusTone } from "@open8/ui";
 
 import type { MemberStatusAction } from "../../lib/api";
 
@@ -9,15 +10,11 @@ export const statusLabel: Record<MemberStatus, string> = {
   banned: "Banned"
 };
 
-/** Badge variant used to render a member status consistently across screens. */
-export const statusBadgeVariant: Record<
-  MemberStatus,
-  "success" | "warning" | "info" | "neutral" | "destructive"
-> = {
-  active: "success",
-  suspended: "warning",
+/** A status is only worth a mark when it isn't active. */
+export const statusTone: Record<Exclude<MemberStatus, "active">, StatusTone> = {
+  suspended: "away",
   removed: "neutral",
-  banned: "destructive"
+  banned: "error"
 };
 
 export interface StatusActionMeta {
@@ -58,7 +55,7 @@ export const statusActions: Record<MemberStatus, StatusActionMeta[]> = {
 
 /** Human-readable label for a member-history / audit action. */
 export const memberActionLabel: Record<string, string> = {
-  "member.invited": "Invited",
+  "member.invited": "Added",
   "member.joined": "Joined",
   "member.approved": "Approved",
   "member.suspended": "Suspended",

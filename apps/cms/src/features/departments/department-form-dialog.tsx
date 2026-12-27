@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Plus } from "lucide-react";
 import {
   Alert,
   AlertDescription,
@@ -7,25 +6,28 @@ import {
   Button,
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-  Field,
-  FieldControl,
-  FieldDescription,
-  FieldLabel,
-  Input,
   Stack,
-  Textarea,
   useToast
 } from "@open8/ui";
 
-import { useCreateDepartment, useUpdateDepartment } from "../../lib/departments";
+import { departmentColors } from "@open8/types";
+
+import { useCreateDepartment, useDepartments, useUpdateDepartment } from "../../lib/departments";
 import { errorMessage } from "@open8/api-client";
-import { api, type Department } from "../../lib/api";
-import { CommunityImagePicker } from "@open8/ui";
+import type { Department } from "../../lib/api";
+import {
+  checkDepartment,
+  cleanDepartment,
+  departmentInput,
+  departmentValues,
+  DepartmentFields,
+  type DepartmentErrors,
+  type DepartmentValues
+} from "./department-fields";
 
 interface DepartmentFormDialogProps {
   /** When provided, the dialog edits this department instead of creating one. */
@@ -51,14 +53,11 @@ export function DepartmentFormDialog({ trigger, open, onOpenChange, ...form }: D
       {controlled ? null : (
         <DialogTrigger asChild>
           {trigger ?? (
-            <Button>
-              <Plus aria-hidden />
-              New department
-            </Button>
+            <Button>New department</Button>
           )}
         </DialogTrigger>
       )}
-      <DialogContent>
+      <DialogContent aria-describedby={undefined} className="max-w-xl">
         <DepartmentForm {...form} onClose={() => setOpen(false)} />
       </DialogContent>
     </Dialog>
@@ -70,41 +69,39 @@ function DepartmentForm({
   department,
   onClose
 }: Omit<DepartmentFormDialogProps, "trigger" | "open" | "onOpenChange"> & { onClose: () => void }) {
-  const isEdit = Boolean(department);
   const { toast } = useToast();
+  const existing = useDepartments();
   const create = useCreateDepartment();
   const update = useUpdateDepartment(department?.id ?? "");
-  const mutation = isEdit ? update : create;
+  const mutation = department ? update : create;
 
-  const [name, setName] = useState(department?.name ?? "");
-  const [shortName, setShortName] = useState(department?.shortName ?? "");
-  const [callsignFormat, setCallsignFormat] = useState(department?.callsignFormat ?? "");
-  const [iconUrl, setIconUrl] = useState<string | null>(department?.iconUrl ?? null);
-  const [description, setDescription] = useState(department?.description ?? "");
-  const [nameError, setNameError] = useState<string | undefined>(undefined);
-  const [shortNameError, setShortNameError] = useState<string | undefined>(undefined);
+  const [values, setValues] = useState<DepartmentValues>(() =>
+    department
+      ? departmentValues(department)
+      : {
+          name: "",
+          shortName: "",
+          // One no other department has, while there are any left.
+          color:
+            departmentColors.find((color) => !existing.data?.some((other) => other.color === color)) ??
+            departmentColors[0],
+          callsignFormat: "",
+          iconUrl: null,
+          description: ""
+        }
+  );
+  const [errors, setErrors] = useState<DepartmentErrors>({});
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    const trimmedName = name.trim();
-    const trimmedShortName = shortName.trim();
-    setNameError(trimmedName.length < 2 ? "Enter a department name (at least 2 characters)." : undefined);
-    setShortNameError(trimmedShortName.length < 1 ? "Enter a short name." : undefined);
-    if (trimmedName.length < 2 || trimmedShortName.length < 1) {
-      return;
-    }
+    const next = cleanDepartment(values);
+    const problems = checkDepartment(next);
+    setErrors(problems);
+    if (Object.keys(problems).length > 0) return;
 
-    const input = {
-      name: trimmedName,
-      shortName: trimmedShortName,
-      callsignFormat: callsignFormat.trim().toUpperCase() || null,
-      iconUrl,
-      description: description.trim() || null
-    };
-
-    mutation.mutate(input, {
+    mutation.mutate(departmentInput(next), {
       onSuccess: (saved) => {
-        toast({ title: isEdit ? "Department updated" : `Created ${saved.name}`, variant: "success" });
+        toast({ title: department ? `Saved ${saved.name}` : `Created ${saved.name}`, variant: "success" });
         onClose();
       }
     });
@@ -114,93 +111,28 @@ function DepartmentForm({
     <form onSubmit={handleSubmit} noValidate>
       <Stack gap="md">
         <DialogHeader>
-          <DialogTitle>{isEdit ? "Edit department" : "Create a department"}</DialogTitle>
-          <DialogDescription>
-            Departments group members, callsigns, leadership, and rank ladders.
-          </DialogDescription>
+          <DialogTitle>{department ? `Edit ${department.name}` : "New department"}</DialogTitle>
         </DialogHeader>
 
         {mutation.isError ? (
           <Alert variant="destructive">
-            <AlertTitle>{isEdit ? "Couldn't save department" : "Couldn't create department"}</AlertTitle>
+            <AlertTitle>{department ? "Couldn't save the department" : "Couldn't create the department"}</AlertTitle>
             <AlertDescription>{errorMessage(mutation.error)}</AlertDescription>
           </Alert>
         ) : null}
 
-        <Field required error={nameError}>
-          <FieldLabel>Name</FieldLabel>
-          <FieldControl>
-            <Input
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Liberty State Police"
-              autoFocus
-              maxLength={120}
-              required
-            />
-          </FieldControl>
-        </Field>
-
-        <Field>
-          <FieldLabel>Icon</FieldLabel>
-          <CommunityImagePicker
-            api={api}
-            scope="department_icon"
-            value={iconUrl}
-            onChange={setIconUrl}
-          />
-          <FieldDescription>Shown across the CMS.</FieldDescription>
-        </Field>
-
-        <Field required error={shortNameError}>
-          <FieldLabel>Short name</FieldLabel>
-          <FieldControl>
-            <Input
-              value={shortName}
-              onChange={(event) => setShortName(event.target.value)}
-              placeholder="LSP"
-              maxLength={24}
-              required
-            />
-          </FieldControl>
-          <FieldDescription>Shown in compact UI and used as the department's URL.</FieldDescription>
-        </Field>
-
-        <Field>
-          <FieldLabel>Callsign format</FieldLabel>
-          <FieldControl>
-            <Input
-              value={callsignFormat}
-              onChange={(event) => setCallsignFormat(event.target.value)}
-              placeholder="1L-NN"
-              maxLength={32}
-              className="font-mono"
-            />
-          </FieldControl>
-          <FieldDescription>
-            Each <span className="font-mono">N</span> becomes a digit; other characters stay fixed.
-          </FieldDescription>
-        </Field>
-
-        <Field>
-          <FieldLabel>Description</FieldLabel>
-          <FieldControl>
-            <Textarea
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              rows={3}
-              maxLength={1000}
-              placeholder="Statewide patrol and traffic enforcement."
-            />
-          </FieldControl>
-        </Field>
+        <DepartmentFields
+          values={values}
+          errors={errors}
+          onChange={(change) => setValues((current) => ({ ...current, ...change }))}
+        />
 
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose} disabled={mutation.isPending}>
             Cancel
           </Button>
           <Button type="submit" loading={mutation.isPending}>
-            {isEdit ? "Save changes" : "Create department"}
+            {department ? "Save changes" : "Create department"}
           </Button>
         </DialogFooter>
       </Stack>

@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { UserPlus } from "lucide-react";
 import {
   Alert,
   AlertDescription,
@@ -24,11 +23,8 @@ import {
 import { useInviteMember } from "../../lib/members";
 import { errorMessage } from "@open8/api-client";
 
-interface InviteMemberDialogProps {
-}
-
-/** Invites an existing platform account to the community by Roblox username. */
-export function InviteMemberDialog({}: InviteMemberDialogProps) {
+/** Adds someone who has signed in to this site before, by Roblox username. */
+export function InviteMemberDialog() {
   const { toast } = useToast();
   const invite = useInviteMember();
   const [open, setOpen] = useState(false);
@@ -64,7 +60,7 @@ export function InviteMemberDialog({}: InviteMemberDialogProps) {
       },
       {
         onSuccess: (member) => {
-          toast({ title: `Invited ${member.displayName ?? member.account.displayName}`, variant: "success" });
+          toast({ title: `Added ${member.displayName ?? member.account.displayName}`, variant: "success" });
           handleOpenChange(false);
         }
       }
@@ -74,25 +70,22 @@ export function InviteMemberDialog({}: InviteMemberDialogProps) {
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button>
-          <UserPlus aria-hidden />
-          Invite member
-        </Button>
+        <Button>Add member</Button>
       </DialogTrigger>
       <DialogContent>
         <form onSubmit={handleSubmit} noValidate>
           <Stack gap="md">
             <DialogHeader>
-              <DialogTitle>Invite a member</DialogTitle>
+              <DialogTitle>Add member</DialogTitle>
               <DialogDescription>
-                They need to have signed in to this site with Roblox once. They join as an active member
+                They need to have signed in to this site with Roblox once. They can use it as a member
                 right away.
               </DialogDescription>
             </DialogHeader>
 
             {invite.isError ? (
               <Alert variant="destructive">
-                <AlertTitle>Couldn't send invite</AlertTitle>
+                <AlertTitle>Couldn't add them</AlertTitle>
                 <AlertDescription>{errorMessage(invite.error)}</AlertDescription>
               </Alert>
             ) : null}
@@ -119,7 +112,7 @@ export function InviteMemberDialog({}: InviteMemberDialogProps) {
                   onChange={(event) => setNotes(event.target.value)}
                   rows={3}
                   maxLength={5000}
-                  placeholder="Referred by Sgt. Vance. Prior LSP experience on another server."
+                  placeholder="Referred by Sgt. Vance. Two years as a trooper on another server."
                 />
               </FieldControl>
             </Field>
@@ -129,7 +122,7 @@ export function InviteMemberDialog({}: InviteMemberDialogProps) {
                 Cancel
               </Button>
               <Button type="submit" loading={invite.isPending}>
-                Send invite
+                Add member
               </Button>
             </DialogFooter>
           </Stack>

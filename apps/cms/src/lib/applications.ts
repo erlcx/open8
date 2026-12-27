@@ -84,11 +84,13 @@ export function useDeleteApplicationForm(formRef: string) {
 // --- responses (staff review) ---------------------------------------------
 
 export function useApplicationResponses(
-  params: { formId?: string; status?: ApplicationResponseStatus } = {}
+  params: { formId?: string; status?: ApplicationResponseStatus } = {},
+  options: { enabled?: boolean } = {}
 ) {
   return useQuery({
     queryKey: applicationKeys.responses(params.formId, params.status),
-    queryFn: () => api.listApplicationResponses(params)
+    queryFn: () => api.listApplicationResponses(params),
+    enabled: options.enabled ?? true
   });
 }
 

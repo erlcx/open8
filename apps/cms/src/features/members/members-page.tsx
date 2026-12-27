@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Search } from "lucide-react";
 import {
   Badge,
   Card,
@@ -11,8 +10,12 @@ import {
   Input,
   LoadingState,
   PageHeader,
-  SegmentedControl,
-  SegmentedControlItem,
+  RankInsignia,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Stack,
   Table,
   TableBody,
@@ -32,9 +35,8 @@ import { useCommunityContext } from "../communities/community-layout";
 import { InviteMemberDialog } from "./invite-member-dialog";
 import { MemberActionsMenu } from "./member-actions";
 import { MemberAvatar } from "./member-avatar";
-import { statusBadgeVariant, statusLabel } from "./member-status";
-
-type StatusFilter = "all" | MemberStatus;
+import { statusLabel } from "./member-status";
+import { MemberStatusIndicator } from "./member-status-indicator";
 
 export function MembersPage() {
   const { community, viewer } = useCommunityContext();
@@ -61,73 +63,79 @@ export function MembersPage() {
     }),
     [statusFilter, debounced]
   );
+  const filtered = Boolean(filters.status || filters.search);
 
   const query = useMembers(filters);
+  // With no insignia anywhere, the space kept for them would only be a gap.
+  const insignia = (query.data ?? []).some((member) =>
+    member.departments.some((posting) => posting.rank?.iconUrl)
+  );
+
+  if (query.isError && isForbidden(query.error)) {
+    return (
+      <Forbidden
+        requiredPermission="cms.members.read"
+        description="You don't have permission to see the members."
+      />
+    );
+  }
 
   return (
     <Stack gap="lg">
       <PageHeader
         title="Members"
-        description="Invite, review, and manage your community roster."
-        actions={viewer.canManageMembers ? <InviteMemberDialog /> : null}
+        count={query.data?.length}
+        actions={
+          <>
+            <Input
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+              placeholder="RosaLindgren44"
+              className="w-full sm:w-60"
+              aria-label="Search by name or Roblox username"
+              type="search"
+            />
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger className="w-40" aria-label="Status">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All statuses</SelectItem>
+                {memberStatuses.map((status) => (
+                  <SelectItem key={status} value={status}>
+                    {statusLabel[status]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {viewer.canManageMembers ? <InviteMemberDialog /> : null}
+          </>
+        }
       />
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <SegmentedControl
-          value={statusFilter}
-          onValueChange={(value) => value && setStatusFilter(value as StatusFilter)}
-          aria-label="Filter by status"
-        >
-          <SegmentedControlItem value="all">All</SegmentedControlItem>
-          {memberStatuses.map((status) => (
-            <SegmentedControlItem key={status} value={status}>
-              {statusLabel[status]}
-            </SegmentedControlItem>
-          ))}
-        </SegmentedControl>
-
-        <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input
-            value={searchInput}
-            onChange={(event) => setSearchInput(event.target.value)}
-            placeholder="Search by name or Roblox username"
-            className="pl-9"
-            aria-label="Search members"
-          />
-        </div>
-      </div>
 
       {query.isPending ? (
         <LoadingState label="Loading members…" />
       ) : query.isError ? (
-        isForbidden(query.error) ? (
-          <Forbidden
-            requiredPermission="cms.members.read"
-            description="You don't have permission to view this community's members."
-          />
-        ) : (
-          <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
-        )
+        <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
       ) : query.data.length === 0 ? (
-        <EmptyState
-          title={search || statusFilter !== "all" ? "No members match your filters" : "No members yet"}
-          description={
-            search || statusFilter !== "all"
-              ? "Try a different status or search term."
-              : "Invite an existing account to start building your roster."
-          }
-        />
+        <EmptyState title={filtered ? "Nobody matches your search" : "No members yet"} />
       ) : (
-        <Card className="overflow-hidden p-0">
+        <Card>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Member</TableHead>
-                <TableHead>Departments</TableHead>
-                <TableHead>Status</TableHead>
+                <TableHead>Name</TableHead>
+                <TableHead>Rank</TableHead>
+                <TableHead>Callsign</TableHead>
                 <TableHead>Joined</TableHead>
-                {viewer.canManageMembers ? <TableHead className="w-px text-right">Actions</TableHead> : null}
+                <TableHead>
+                  <span className="sr-only">Status</span>
+                </TableHead>
+                {viewer.canManageMembers ? (
+                  <TableHead className="w-px">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                ) : null}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -135,6 +143,7 @@ export function MembersPage() {
                 <MemberRow
                   key={member.id}
                   member={member}
+                  insignia={insignia}
                   canManage={viewer.canManageMembers}
                   isOwner={member.accountId === community.ownerAccountId}
                 />
@@ -149,11 +158,12 @@ export function MembersPage() {
 
 interface MemberRowProps {
   member: MemberListItem;
+  insignia: boolean;
   canManage: boolean;
   isOwner: boolean;
 }
 
-function MemberRow({ member, canManage, isOwner }: MemberRowProps) {
+function MemberRow({ member, insignia, canManage, isOwner }: MemberRowProps) {
   const name = member.displayName ?? member.account.displayName;
   const robloxUsername = member.robloxUsername ?? member.account.robloxUsername;
   return (
@@ -161,43 +171,44 @@ function MemberRow({ member, canManage, isOwner }: MemberRowProps) {
       <TableCell>
         <Link
           to={`/members/${member.slug}`}
-          className="flex items-center gap-3 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="group flex items-center gap-3 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <MemberAvatar account={member.account} name={name} size="sm" />
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="truncate font-medium text-foreground hover:underline">{name}</span>
-              {isOwner ? <Badge variant="primary">Owner</Badge> : null}
-            </div>
+          <MemberAvatar account={member.account} name={name} />
+          <span className="min-w-0 whitespace-nowrap leading-[18px]">
+            <span className="flex items-center gap-2 font-semibold">
+              <span className="group-hover:underline">{name}</span>
+              {isOwner ? <Badge>Owner</Badge> : null}
+            </span>
             {robloxUsername ? (
-              <div className="truncate text-xs text-muted-foreground">@{robloxUsername}</div>
+              <span className="block text-[13px] text-muted-foreground">{robloxUsername}</span>
             ) : null}
-          </div>
+          </span>
         </Link>
       </TableCell>
       <TableCell>
-        {member.departments.length === 0 ? (
-          <span className="text-sm text-muted-foreground">—</span>
-        ) : (
-          <div className="flex flex-wrap gap-1.5">
-            {member.departments.map((d) => (
-              <DepartmentPlate key={d.id} department={d} />
-            ))}
-          </div>
-        )}
+        {member.departments.map(({ rank, ...department }) => (
+          <span key={department.id} className="flex h-6 items-center gap-3 whitespace-nowrap">
+            {insignia ? <RankInsignia src={rank?.iconUrl} /> : null}
+            {rank ? rank.name : <span className="text-muted-foreground">No rank</span>}
+            <DepartmentPlate department={department} />
+          </span>
+        ))}
       </TableCell>
       <TableCell>
-        <Badge variant={statusBadgeVariant[member.status]}>{statusLabel[member.status]}</Badge>
+        {member.departments.map((posting) => (
+          <span key={posting.id} className="text-callsign flex h-6 items-center whitespace-nowrap">
+            {posting.callsign}
+          </span>
+        ))}
       </TableCell>
-      <TableCell className="text-sm text-muted-foreground">{formatDate(member.joinedAt)}</TableCell>
+      <TableCell className="whitespace-nowrap text-muted-foreground">{formatDate(member.joinedAt)}</TableCell>
+      <TableCell className="whitespace-nowrap">
+        <MemberStatusIndicator status={member.status} />
+      </TableCell>
       {canManage ? (
         <TableCell className="text-right">
           {isOwner ? null : (
-            <MemberActionsMenu
-              membershipId={member.id}
-              status={member.status}
-              memberName={name}
-            />
+            <MemberActionsMenu membershipId={member.id} status={member.status} memberName={name} />
           )}
         </TableCell>
       ) : null}

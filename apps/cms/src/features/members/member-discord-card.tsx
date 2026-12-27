@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Stack, useToast } from "@open8/ui";
+import { Button, Card, CardTitle, useToast } from "@open8/ui";
 
 import { type MemberDetail } from "../../lib/api";
 import { errorMessage } from "@open8/api-client";
@@ -8,10 +8,8 @@ import { formatDateTime } from "../../lib/format";
 import { useCommunityContext } from "../communities/community-layout";
 
 /**
- * The member's Discord link status + sync state. Linking is managed globally in
- * Account settings (it belongs to the account), so this card is
- * read-only about the link itself: a member sees where to connect, and staff who
- * can manage members see the sync state and a per-member resync.
+ * Someone's Discord link and when their roles were last updated. The link belongs to the
+ * account, so it's managed on the account page; staff can only update the roles from here.
  */
 export function MemberDiscordCard({
   member
@@ -34,88 +32,61 @@ export function MemberDiscordCard({
   }
 
   const rows = states.data ?? [];
-  const aggregate: "ok" | "error" | "skipped" | null = rows.some((s) => s.lastStatus === "error")
-    ? "error"
-    : rows.some((s) => s.lastStatus === "ok")
-      ? "ok"
-      : rows.length > 0
-        ? "skipped"
-        : null;
-  const lastSyncedAt = rows.reduce<string | null>(
-    (latest, s) => (s.lastSyncedAt && (!latest || s.lastSyncedAt > latest) ? s.lastSyncedAt : latest),
-    null
-  );
-  const firstError = rows.find((s) => s.lastError)?.lastError ?? null;
+  const problem = rows.find((state) => state.lastStatus === "error");
+  const lastSyncedAt = rows
+    .flatMap((state) => (state.lastStatus === "ok" ? (state.lastSyncedAt ?? []) : []))
+    .sort()
+    .at(-1);
 
   return (
-    <Card>
-      <CardHeader>
+    <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
+      <div className="min-w-0 space-y-1 text-sm">
         <CardTitle>Discord</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <Stack gap="md">
-          <div className="space-y-0.5 text-sm">
-            {linkedHandle ? (
-              <p>
-                Linked as <span className="font-medium">{linkedHandle}</span>
-              </p>
-            ) : isSelf ? (
-              <p className="text-muted-foreground">
-                Your Discord account isn't linked.{" "}
-                <Link to="/account" className="font-medium text-foreground underline">
-                  Connect it in Account settings
-                </Link>{" "}
-                to sync your roles.
-              </p>
-            ) : (
-              <p className="text-muted-foreground">This member hasn't linked Discord.</p>
-            )}
-          </div>
-
-          {isStaff ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-              <div className="space-y-0.5 text-sm">
-                <div className="flex items-center gap-2">
-                  <span className="text-muted-foreground">Sync status</span>
-                  {aggregate ? (
-                    <Badge
-                      variant={
-                        aggregate === "ok"
-                          ? "success"
-                          : aggregate === "error"
-                            ? "destructive"
-                            : "neutral"
-                      }
-                    >
-                      {aggregate}
-                    </Badge>
-                  ) : (
-                    <Badge variant="neutral">never synced</Badge>
-                  )}
-                  {lastSyncedAt ? (
-                    <span className="text-xs text-muted-foreground">{formatDateTime(lastSyncedAt)}</span>
-                  ) : null}
-                </div>
-                {firstError ? <p className="text-xs text-destructive">{firstError}</p> : null}
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={resync.isPending || !linkedHandle}
-                onClick={() =>
-                  resync.mutate(undefined, {
-                    onSuccess: () => toast({ title: "Member resync started", variant: "success" }),
-                    onError: (err) =>
-                      toast({ title: "Discord", description: errorMessage(err), variant: "destructive" })
-                  })
-                }
-              >
-                Resync
-              </Button>
-            </div>
-          ) : null}
-        </Stack>
-      </CardContent>
+        {linkedHandle ? (
+          <p>
+            Linked as <span className="font-semibold">{linkedHandle}</span>
+          </p>
+        ) : isSelf ? (
+          <p className="text-muted-foreground">
+            <Link to="/account" className="font-semibold text-foreground underline">
+              Link your Discord account
+            </Link>{" "}
+            to get your roles.
+          </p>
+        ) : (
+          <p className="text-muted-foreground">Hasn't linked a Discord account.</p>
+        )}
+        {isStaff && linkedHandle ? (
+          problem ? (
+            <p className="text-destructive">
+              Couldn't update their roles{problem.lastError ? `: ${problem.lastError}` : "."}
+            </p>
+          ) : (
+            <p className="text-muted-foreground">
+              {lastSyncedAt
+                ? `Roles updated ${formatDateTime(lastSyncedAt)}`
+                : rows.length > 0
+                  ? "Not in your Discord server"
+                  : "Roles not updated yet"}
+            </p>
+          )
+        ) : null}
+      </div>
+      {isStaff && linkedHandle ? (
+        <Button
+          variant="secondary"
+          size="sm"
+          loading={resync.isPending}
+          onClick={() =>
+            resync.mutate(undefined, {
+              onSuccess: () => toast({ title: "Updating their roles", variant: "success" }),
+              onError: (error) => toast({ title: errorMessage(error), variant: "destructive" })
+            })
+          }
+        >
+          Update roles
+        </Button>
+      ) : null}
     </Card>
   );
 }
