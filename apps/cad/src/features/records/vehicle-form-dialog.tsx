@@ -80,7 +80,7 @@ export function VehicleForm({
         if (canSubmit) mutation.mutate();
       }}
     >
-      <div className="min-h-0 flex-1 space-y-4 overflow-auto p-4">
+      <div className="min-h-0 flex-1 space-y-4 overflow-auto px-4 pb-4 pt-1">
         {mutation.isError ? (
           <Alert variant="destructive">
             <AlertTitle>Couldn't save vehicle</AlertTitle>

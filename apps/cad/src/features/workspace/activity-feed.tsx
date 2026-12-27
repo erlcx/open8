@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, History } from "lucide-react";
-import { Button, ErrorState, LoadingState, Timeline, TimelineItem } from "@open8/ui";
+import { Button, ErrorState, LoadingState } from "@open8/ui";
 
 import { api } from "../../lib/api";
 import { errorMessage } from "@open8/api-client";
+import { formatDateTime } from "../../lib/dates";
 import { SectionEmpty, SectionHeading } from "./section";
 
 /** Humanize an audit action key (`call.unit_assigned` → "Unit assigned"). */
@@ -15,13 +15,8 @@ function actionLabel(action: string): string {
 }
 
 /**
- * "Who did what, when" for one CAD entity, backed by the audit log and gated on
- * `cad.records.read` (the panel is only rendered when `canView`).
- *
- * Attribution is the whole point of this panel, so the latest entry is always
- * visible — it used to sit behind a collapsed "Show activity" toggle, which made
- * every record look unattributed until you went looking. The toggle now only
- * expands the rest of the trail.
+ * Who did what, and when, for one CAD entity (from the audit log, for `cad.records.read`).
+ * The latest entry always shows, so nothing looks unattributed; the button shows the rest.
  */
 export function ActivityFeed({
   objectType,
@@ -46,12 +41,11 @@ export function ActivityFeed({
   const shown = expanded ? entries : entries.slice(0, 1);
 
   return (
-    <section className="space-y-2 border-t border-border pt-4">
+    <section className="space-y-2">
       <div className="flex items-center gap-2">
-        <SectionHeading icon={<History aria-hidden />}>Activity</SectionHeading>
+        <SectionHeading>History</SectionHeading>
         {entries.length > 1 ? (
           <Button variant="ghost" size="xs" className="ml-auto" onClick={() => setExpanded((value) => !value)}>
-            {expanded ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
             {expanded ? "Show less" : `Show all ${entries.length}`}
           </Button>
         ) : null}
@@ -67,25 +61,24 @@ export function ActivityFeed({
           className="px-4 py-6"
         />
       ) : entries.length === 0 ? (
-        <SectionEmpty
-          icon={<History aria-hidden />}
-          title="No recorded activity"
-          description="Actions taken on this record show up here."
-        />
+        <SectionEmpty>Nothing yet.</SectionEmpty>
       ) : (
-        <Timeline>
-          {shown.map((entry, index) => (
-            <TimelineItem
-              key={entry.id}
-              last={index === shown.length - 1}
-              title={actionLabel(entry.action)}
-              time={new Date(entry.createdAt).toLocaleString()}
-            >
-              {entry.actorName ?? "System"}
-              {entry.reason ? ` · ${entry.reason}` : ""}
-            </TimelineItem>
+        <ul className="space-y-1">
+          {shown.map((entry) => (
+            <li key={entry.id} className="flex gap-3 text-sm">
+              <span className="min-w-0 flex-1">
+                {actionLabel(entry.action)}{" "}
+                <span className="text-muted-foreground">
+                  {entry.actorName ? `by ${entry.actorName}` : "automatically"}
+                  {entry.reason ? `, ${entry.reason}` : ""}
+                </span>
+              </span>
+              <time className="shrink-0 text-muted-foreground" dateTime={entry.createdAt}>
+                {formatDateTime(entry.createdAt)}
+              </time>
+            </li>
           ))}
-        </Timeline>
+        </ul>
       )}
     </section>
   );

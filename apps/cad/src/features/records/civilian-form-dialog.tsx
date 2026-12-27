@@ -64,7 +64,7 @@ export function CivilianForm({
       if (isEdit) {
         queryClient.invalidateQueries({ queryKey: ["cad", "civilian", saved.id] });
       }
-      toast({ title: isEdit ? "Character updated" : "Character registered", variant: "success" });
+      toast({ title: isEdit ? "Civilian updated" : "Civilian created", variant: "success" });
       onSaved(saved);
     }
   });
@@ -80,10 +80,10 @@ export function CivilianForm({
         if (canSubmit) mutation.mutate();
       }}
     >
-      <div className="min-h-0 flex-1 space-y-4 overflow-auto p-4">
+      <div className="min-h-0 flex-1 space-y-4 overflow-auto px-4 pb-4 pt-1">
         {mutation.isError ? (
           <Alert variant="destructive">
-            <AlertTitle>Couldn't save character</AlertTitle>
+            <AlertTitle>Couldn't save civilian</AlertTitle>
             <AlertDescription>{errorMessage(mutation.error)}</AlertDescription>
           </Alert>
         ) : null}
@@ -129,7 +129,7 @@ export function CivilianForm({
           Cancel
         </Button>
         <Button type="submit" loading={mutation.isPending} disabled={!canSubmit}>
-          {isEdit ? "Save changes" : "Register character"}
+          {isEdit ? "Save changes" : "Create civilian"}
         </Button>
       </PanelFooter>
     </form>

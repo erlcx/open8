@@ -26,8 +26,7 @@ function NotFoundPage() {
   );
 }
 
-const TAGLINE =
-  "Command live ER:LC operations — units, calls, dispatch, warrants, and records, built on the same members and civilians you manage in the CMS.";
+const TAGLINE = "Units, calls and records for your ER:LC community.";
 
 const router = createBrowserRouter([
   {

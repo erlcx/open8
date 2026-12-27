@@ -1,26 +1,24 @@
 import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { LogOut, MapPin, PhoneCall, Plus, UserPlus } from "lucide-react";
-import { Badge, Button, EmptyState, ErrorState, Kbd, LoadingState, useToast } from "@open8/ui";
+import { Button, cn, DepartmentPlate, ErrorState, LoadingState, useToast } from "@open8/ui";
 
 import { api } from "../../lib/api";
 import type { SurfaceProps } from "../../lib/surfaces";
 import { errorMessage } from "@open8/api-client";
-import { useUnitStatuses } from "../../lib/cad-options";
-import { invalidateDispatch, unitsQuery } from "../../lib/query";
+import { optionSolid, useUnitStatuses } from "../../lib/cad-options";
+import { invalidateDispatch, openCallsQuery, unitsQuery } from "../../lib/query";
 import { useLiveState } from "../workspace/live-state";
+import { PanelEmpty } from "../workspace/section";
 import { useWorkspace } from "../workspace/workspace-context";
 import { CallForm } from "./call-form-dialog";
 import { canOperateBoard, openCallDetail } from "./calls-surface";
 import { GoOnDutyDialog } from "./go-on-duty-dialog";
-import { Elapsed, UnitStatusBadge } from "./shared";
+import { Elapsed, placeLabel, PrioritySquare, UnitStatus } from "./shared";
 
 /**
- * "My Unit" — the responder's home. Off duty, it's a single Go-on-duty action.
- * On duty, it's a compact status console: callsign + service, the current status
- * with time-in-status, the current call, one-tap (or one-key) status changes, and
- * (with self-dispatch) starting your own on-view call. This is what makes the CAD
- * one role-independent tool: a unit works from here, no dispatcher required.
+ * "My unit", the responder's home. Off duty it's a single way to go on duty. On duty it
+ * shows your callsign and status, status changes by tap or number key, and your current
+ * call, so a unit can work without a dispatcher.
  */
 export function MyUnitSurface({ access }: SurfaceProps) {
   const { toast } = useToast();
@@ -38,7 +36,6 @@ export function MyUnitSurface({ access }: SurfaceProps) {
     openFloat({
       dedupeKey: "new-call",
       title: "New call",
-      icon: <PhoneCall />,
       w: 520,
       h: 500,
       render: (ctl) => (
@@ -53,6 +50,7 @@ export function MyUnitSurface({ access }: SurfaceProps) {
     });
 
   const units = useQuery(unitsQuery());
+  const calls = useQuery({ ...openCallsQuery(), enabled: canOpenCalls });
 
   const myUnit = units.data?.find((unit) => unit.membershipId === access.membershipId) ?? null;
   const canGoOnDuty = access.capabilities.canManageUnits || access.capabilities.canManageFireEms;
@@ -103,20 +101,13 @@ export function MyUnitSurface({ access }: SurfaceProps) {
 
   if (!myUnit) {
     return (
-      <div className="flex h-full items-center justify-center p-4">
-        <EmptyState
+      <>
+        <PanelEmpty
           title="You're off duty"
-          description={
-            canGoOnDuty
-              ? "Go on duty to start working as a unit."
-              : "Your role can't go on duty in this community."
-          }
+          description={canGoOnDuty ? undefined : "None of your ranks can go on duty."}
           action={
             canGoOnDuty ? (
-              <Button size="sm" onClick={() => setOnDutyOpen(true)}>
-                <UserPlus aria-hidden />
-                Go on duty
-              </Button>
+              <Button onClick={() => setOnDutyOpen(true)}>Go on duty</Button>
             ) : undefined
           }
         />
@@ -128,7 +119,7 @@ export function MyUnitSurface({ access }: SurfaceProps) {
             onDone={() => undefined}
           />
         ) : null}
-      </div>
+      </>
     );
   }
 
@@ -137,78 +128,88 @@ export function MyUnitSurface({ access }: SurfaceProps) {
       ? state?.players.find((player) => player.robloxId === myUnit.robloxUserId) ?? null
       : null;
   const liveWhere = livePlayer?.location
-    ? [livePlayer.location.street, livePlayer.location.postal ? `Postal ${livePlayer.location.postal}` : null]
+    ? [livePlayer.location.street, livePlayer.location.postal ? `postal ${livePlayer.location.postal}` : null]
         .filter(Boolean)
-        .join(" · ")
+        .join(", ")
     : null;
+  const call = calls.data?.find((entry) => entry.id === myUnit.assignedCallId) ?? null;
 
   return (
     <div
       ref={panelRef}
       tabIndex={0}
       onKeyDown={onKeyDown}
-      className="flex h-full flex-col outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      className="flex min-h-full flex-col gap-4 px-4 pb-4 pt-1 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
-      {/* Identity */}
-      <div className="border-b border-border p-3">
-        <div className="flex items-center gap-2">
-          {myUnit.callsign ? <span className="font-mono text-base font-semibold">{myUnit.callsign}</span> : null}
-          <span className="truncate text-sm text-muted-foreground">{myUnit.memberName}</span>
-          {myUnit.departmentName ? <Badge variant="outline">{myUnit.departmentName}</Badge> : null}
+      <div className="flex items-start gap-4">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-2xl leading-8 text-callsign">
+            {myUnit.callsign ?? myUnit.memberName}
+          </p>
+          {liveWhere ? (
+            <p className="truncate text-[13px] text-muted-foreground">{liveWhere}</p>
+          ) : null}
         </div>
-        <div className="mt-1.5 flex items-center gap-2">
-          <UnitStatusBadge status={myUnit.status} />
-          <span className="text-xs text-muted-foreground">
-            <Elapsed since={myUnit.statusSince} /> in status · on duty <Elapsed since={myUnit.onDutyAt} />
-          </span>
+        <div className="text-sm">
+          <UnitStatus status={myUnit.status} className="font-semibold" />
+          <Elapsed since={myUnit.statusSince} className="block text-right text-muted-foreground" />
         </div>
-        {liveWhere ? (
-          <div className="mt-1 flex items-center gap-1 text-xs text-success">
-            <MapPin aria-hidden className="size-3 shrink-0" />
-            {liveWhere} · live
-          </div>
-        ) : null}
+        {myUnit.department ? <DepartmentPlate department={myUnit.department} /> : null}
       </div>
 
-      {/* Current call */}
-      <div className="border-b border-border px-3 py-2 text-sm">
-        {myUnit.assignedCallId && myUnit.assignedCallNumber !== null ? (
-          canOpenCalls ? (
+      {/* The number under each status is its key. */}
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-1.5">
+        {settable.map(({ key, label, color }, index) => {
+          const current = myUnit.status === key;
+          return (
             <button
+              key={key}
               type="button"
-              onClick={() => openCallDetail(ws, access, myUnit.assignedCallId!, myUnit.assignedCallNumber)}
-              className="font-medium text-primary underline-offset-2 hover:underline"
+              aria-pressed={current}
+              disabled={setStatus.isPending}
+              onClick={() => (current ? undefined : setStatus.mutate(key))}
+              className={cn(
+                "flex min-h-12 flex-col items-center justify-center rounded px-1.5 text-[13px] font-semibold leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                current ? optionSolid[color] : "bg-secondary hover:bg-accent",
+                !current && color === "destructive" && "text-destructive"
+              )}
             >
-              On call #{myUnit.assignedCallNumber}
+              {label}
+              {index < 9 ? (
+                <span className={cn("text-xs font-normal", !current && "text-muted-foreground")}>
+                  {index + 1}
+                </span>
+              ) : null}
             </button>
-          ) : (
-            <span className="font-medium">On call #{myUnit.assignedCallNumber}</span>
-          )
-        ) : (
-          <span className="text-muted-foreground">No active call</span>
-        )}
+          );
+        })}
       </div>
 
-      {/* Status hotkeys — the number beside each label is its key. */}
-      <div className="flex flex-wrap gap-1.5 p-3">
-        {settable.map(({ key, label }, index) => (
-          <Button
-            key={key}
-            size="xs"
-            variant={myUnit.status === key ? "primary" : "outline"}
-            disabled={setStatus.isPending}
-            onClick={() => setStatus.mutate(key)}
-          >
-            {label}
-            {index < 9 ? <Kbd className="ml-1">{index + 1}</Kbd> : null}
-          </Button>
-        ))}
-      </div>
+      {call ? (
+        <button
+          type="button"
+          onClick={() => openCallDetail(ws, access, call.id, call.callNumber)}
+          className="flex items-start gap-3 rounded bg-secondary p-3 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <PrioritySquare priority={call.priority} />
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">
+              {call.type} <span className="font-normal text-muted-foreground">#{call.callNumber}</span>
+            </span>
+            <span className="block text-sm">{placeLabel(call)}</span>
+          </span>
+        </button>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {myUnit.assignedCallNumber !== null
+            ? `You're on call #${myUnit.assignedCallNumber}.`
+            : "You're not on a call."}
+        </p>
+      )}
 
-      <div className="mt-auto flex items-center gap-2 border-t border-border p-3">
+      <div className="mt-auto flex items-center gap-2">
         {canSelfDispatch ? (
           <Button size="sm" variant="outline" onClick={openNewCall}>
-            <Plus aria-hidden />
             New call
           </Button>
         ) : null}
@@ -219,8 +220,7 @@ export function MyUnitSurface({ access }: SurfaceProps) {
           loading={offDuty.isPending}
           onClick={() => offDuty.mutate()}
         >
-          <LogOut aria-hidden />
-          Off duty
+          Go off duty
         </Button>
       </div>
     </div>

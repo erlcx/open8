@@ -20,7 +20,6 @@ import {
   UserPlus
 } from "lucide-react";
 import {
-  Badge,
   CommandDialog,
   CommandEmpty,
   CommandGroup,
@@ -44,13 +43,14 @@ import { openVehicle } from "../records/vehicles-surface";
 import { openBolo } from "../records/bolos-surface";
 import { openRecordDetail } from "../records/records-surface";
 import { layoutIcon } from "./layout-icons";
+import { DangerBadge } from "../records/shared";
 import { useWorkspace } from "./workspace-context";
 
 /** Which "screen" the palette is on — root, a unit's actions, or picking a call. */
 type Page = { kind: "root" } | { kind: "unit"; unitId: string } | { kind: "assign"; unitId: string };
 
 function unitLabel(unit: UnitSummary): string {
-  return [unit.callsign, unit.memberName].filter(Boolean).join(" · ");
+  return [unit.callsign, unit.memberName].filter(Boolean).join(", ");
 }
 
 /**
@@ -224,10 +224,10 @@ export function CommandPalette({
         onValueChange={setQuery}
         placeholder={
           page.kind === "assign"
-            ? "Pick a call to assign the unit to…"
+            ? "Pick a call"
             : page.kind === "unit" && activeUnit
-              ? `${unitLabel(activeUnit)} — pick an action…`
-              : "Search people, plates, records — or a unit callsign…"
+              ? `${unitLabel(activeUnit)}: pick an action`
+              : "Plate, name or call"
         }
         onKeyDown={(event) => {
           // Backspace on an empty query steps back a page instead of doing nothing.
@@ -242,7 +242,7 @@ export function CommandPalette({
           palette under the pointer every time one of those changes. */}
       <CommandList className="h-80">
         {search.data?.bolos.length ? null : (
-          <CommandEmpty>{debounced.length > 0 ? "No matches." : "Type to search or run a command."}</CommandEmpty>
+          <CommandEmpty>{debounced.length > 0 ? "No matches." : "Type to search."}</CommandEmpty>
         )}
 
         {/* ── UNIT actions (drill-in) ──────────────────────────────────────── */}
@@ -254,7 +254,7 @@ export function CommandPalette({
             </CommandItem>
 
             {page.kind === "unit" ? (
-              <CommandGroup heading={`${unitLabel(activeUnit)} · ${unitStatuses.get(activeUnit.status).label}`}>
+              <CommandGroup heading={`${unitLabel(activeUnit)}, ${unitStatuses.get(activeUnit.status).label.toLowerCase()}`}>
                 {unitStatuses.settable.map(({ key, label }) => (
                   <CommandItem
                     key={`ustatus-${key}`}
@@ -263,13 +263,13 @@ export function CommandPalette({
                     onSelect={() => run(() => setStatus.mutate({ unitId: activeUnit.id, status: key }))}
                   >
                     <Radio aria-hidden />
-                    <span className="truncate">Set status · {label}</span>
+                    <span className="truncate">Set {label.toLowerCase()}</span>
                   </CommandItem>
                 ))}
                 {isDispatcher ? (
                   <CommandItem value="assign to call" onSelect={() => goTo({ kind: "assign", unitId: activeUnit.id })}>
                     <UserPlus aria-hidden />
-                    Assign to call…
+                    Assign to call
                     <ChevronRight aria-hidden className="ml-auto size-4 text-muted-foreground" />
                   </CommandItem>
                 ) : null}
@@ -288,14 +288,14 @@ export function CommandPalette({
                 ) : null}
                 <CommandItem value="off duty" onSelect={() => run(() => offDuty.mutate(activeUnit.id))}>
                   <LogOut aria-hidden />
-                  Off duty
+                  Take off duty
                 </CommandItem>
               </CommandGroup>
             ) : (
-              <CommandGroup heading={`Assign ${unitLabel(activeUnit)} to…`}>
+              <CommandGroup heading={`Assign ${unitLabel(activeUnit)} to`}>
                 {(calls.data ?? []).length === 0 ? (
                   <CommandItem value="no calls" disabled>
-                    No open calls to assign to.
+                    No open calls.
                   </CommandItem>
                 ) : (
                   (calls.data ?? []).map((call) => (
@@ -304,9 +304,9 @@ export function CommandPalette({
                       value={`call ${call.callNumber} ${call.type} ${call.location ?? ""}`}
                       onSelect={() => run(() => assign.mutate({ unitId: activeUnit.id, callId: call.id }))}
                     >
-                      <span className="font-mono text-xs text-muted-foreground">#{call.callNumber}</span>
+                      <span className="tabular-nums text-muted-foreground">#{call.callNumber}</span>
                       <span className="truncate">{call.type}</span>
-                      <span className="ml-auto text-xs text-muted-foreground">{callPriorities.get(call.priority).label}</span>
+                      <span className="ml-auto text-muted-foreground">{callPriorities.get(call.priority).label}</span>
                     </CommandItem>
                   ))
                 )}
@@ -329,12 +329,12 @@ export function CommandPalette({
                     }
                   >
                     <PhoneCall aria-hidden />
-                    <span className="shrink-0 font-mono text-xs text-muted-foreground">#{call.callNumber}</span>
+                    <span className="shrink-0 tabular-nums text-muted-foreground">#{call.callNumber}</span>
                     <span className="truncate">{call.type}</span>
                     {call.location ? (
-                      <span className="truncate text-xs text-muted-foreground">· {call.location}</span>
+                      <span className="truncate text-muted-foreground">{call.location}</span>
                     ) : null}
-                    <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                    <span className="ml-auto shrink-0 text-muted-foreground">
                       {callPriorities.get(call.priority).label}
                     </span>
                   </CommandItem>
@@ -356,10 +356,10 @@ export function CommandPalette({
                       >
                         <Siren aria-hidden />
                         <span className="truncate">{row.title}</span>
-                        <span className="truncate text-xs text-muted-foreground">
-                          · {row.type === "person" ? row.characterName : row.vehiclePlate}
+                        <span className="truncate text-muted-foreground">
+                          {row.type === "person" ? row.characterName : row.vehiclePlate}
                         </span>
-                        <Badge variant="destructive" className="ml-auto">BOLO</Badge>
+                        <span className="ml-auto"><DangerBadge>BOLO</DangerBadge></span>
                       </CommandItem>
                     ))}
                   </CommandGroup>
@@ -375,8 +375,8 @@ export function CommandPalette({
                       >
                         <Contact aria-hidden />
                         <span className="truncate">{row.displayName}</span>
-                        {row.ownerName ? <span className="text-xs text-muted-foreground">· {row.ownerName}</span> : null}
-                        {row.hasBolo ? <Badge variant="destructive" className="ml-auto">BOLO</Badge> : null}
+                        {row.ownerName ? <span className="text-muted-foreground">{row.ownerName}</span> : null}
+                        {row.hasBolo ? <span className="ml-auto"><DangerBadge>BOLO</DangerBadge></span> : null}
                       </CommandItem>
                     ))}
                   </CommandGroup>
@@ -391,11 +391,11 @@ export function CommandPalette({
                         onSelect={() => openResult("veh", row.id)}
                       >
                         <Car aria-hidden />
-                        <span className="font-mono">{row.plate}</span>
+                        <span className="text-callsign">{row.plate}</span>
                         {row.characterName ? (
-                          <span className="text-xs text-muted-foreground">· {row.characterName}</span>
+                          <span className="text-muted-foreground">{row.characterName}</span>
                         ) : null}
-                        {row.hasBolo ? <Badge variant="destructive" className="ml-auto">BOLO</Badge> : null}
+                        {row.hasBolo ? <span className="ml-auto"><DangerBadge>BOLO</DangerBadge></span> : null}
                       </CommandItem>
                     ))}
                   </CommandGroup>
@@ -411,6 +411,9 @@ export function CommandPalette({
                       >
                         <Gavel aria-hidden />
                         <span className="truncate">{row.characterName}</span>
+                        {row.status === "active" ? (
+                          <span className="ml-auto"><DangerBadge>Active</DangerBadge></span>
+                        ) : null}
                       </CommandItem>
                     ))}
                   </CommandGroup>
@@ -451,7 +454,7 @@ export function CommandPalette({
 
             {/* ── Units (dispatch console — drill into a unit's actions) ─────── */}
             {isDispatcher && onDutyUnits.length > 0 ? (
-              <CommandGroup heading="Units — select to command">
+              <CommandGroup heading="Units">
                 {onDutyUnits.map((unit) => (
                   <CommandItem
                     key={`unit-${unit.id}`}
@@ -459,11 +462,11 @@ export function CommandPalette({
                     onSelect={() => goTo({ kind: "unit", unitId: unit.id })}
                   >
                     <Radio aria-hidden />
-                    <span className="shrink-0 font-mono">{unit.callsign ?? "—"}</span>
+                    <span className="shrink-0 text-callsign">{unit.callsign}</span>
                     <span className="truncate text-muted-foreground">{unit.memberName}</span>
-                    <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                    <span className="ml-auto shrink-0 text-muted-foreground">
                       {unitStatuses.get(unit.status).label}
-                      {unit.assignedCallNumber !== null ? ` · #${unit.assignedCallNumber}` : ""}
+                      {unit.assignedCallNumber !== null ? `, #${unit.assignedCallNumber}` : ""}
                     </span>
                     <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
                   </CommandItem>
@@ -484,7 +487,7 @@ export function CommandPalette({
                   }
                 >
                   <Search aria-hidden />
-                  <span className="truncate">Search the MDT for “{debounced}”</span>
+                  <span className="truncate">Show all results for “{debounced}”</span>
                 </CommandItem>
               ) : null}
               {isDispatcher ? (
@@ -506,7 +509,7 @@ export function CommandPalette({
                       onSelect={() => run(() => setStatus.mutate({ unitId: myUnit.id, status: key }))}
                     >
                       <Radio aria-hidden />
-                      <span className="truncate">My status · {label}</span>
+                      <span className="truncate">Set me {label.toLowerCase()}</span>
                     </CommandItem>
                   ))}
                   <CommandItem value="go off duty" onSelect={() => run(() => offDuty.mutate(myUnit.id))}>
@@ -515,7 +518,7 @@ export function CommandPalette({
                   </CommandItem>
                 </>
               ) : caps.canManageUnits || caps.canManageFireEms ? (
-                // Opens the dialog itself — docking the My Unit panel only moved
+                // Opens the dialog itself — docking the My unit panel only moved
                 // the same action one more click away.
                 <CommandItem value="go on duty" onSelect={() => run(() => setOnDutyOpen(true))}>
                   <Radio aria-hidden />
@@ -524,19 +527,19 @@ export function CommandPalette({
               ) : null}
               <CommandItem value="toggle edit mode layout" onSelect={() => run(() => ws.setEditMode(!ws.editMode))}>
                 <Settings2 aria-hidden />
-                {ws.editMode ? "Exit edit mode" : "Edit layout"}
+                {ws.editMode ? "Stop arranging panels" : "Arrange panels"}
               </CommandItem>
               <CommandItem
                 value="toggle density compact comfortable"
                 onSelect={() => run(() => ws.setDensity(ws.density === "compact" ? "comfortable" : "compact"))}
               >
                 <SlidersHorizontal aria-hidden />
-                {ws.density === "compact" ? "Comfortable density" : "Compact density"}
+                {ws.density === "compact" ? "Use comfortable spacing" : "Use compact spacing"}
               </CommandItem>
             </CommandGroup>
 
             {/* ── Windows ───────────────────────────────────────────────────── */}
-            <CommandGroup heading="Open window">
+            <CommandGroup heading="Open a panel">
               {visibleSurfaces.map((surface) => (
                 <CommandItem
                   key={`win-${surface.key}`}

@@ -69,22 +69,22 @@ export const useCallPriorities = () => useCadOptions().callPriorities;
 
 export const useIncidentTypes = () => useCadOptions().incidentTypes;
 
-/** Solid fills matching each `Badge` variant, for map markers. */
+/** The colour itself, for dots and map markers. */
 export const optionFill: Record<CadOptionColor, string> = {
   neutral: "bg-muted-foreground",
   primary: "bg-primary",
   info: "bg-info",
   success: "bg-success",
   warning: "bg-warning",
-  destructive: "bg-destructive"
+  destructive: "bg-destructive-solid"
 };
 
-/** The coloured edge on a board row. */
-export const optionEdge: Record<CadOptionColor, string> = {
-  neutral: "border-l-muted-foreground",
-  primary: "border-l-primary",
-  info: "border-l-info",
-  success: "border-l-success",
-  warning: "border-l-warning",
-  destructive: "border-l-destructive"
+/** The same colours as a filled block with readable text on it. */
+export const optionSolid: Record<CadOptionColor, string> = {
+  neutral: "bg-muted-foreground text-background",
+  primary: "bg-primary text-primary-foreground",
+  info: "bg-info text-info-foreground",
+  success: "bg-success text-success-foreground",
+  warning: "bg-warning text-warning-foreground",
+  destructive: "bg-destructive-solid text-destructive-foreground"
 };

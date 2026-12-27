@@ -1,12 +1,11 @@
-import type { FieldDefinition } from "../../lib/api";
-import { getSelectOptions } from "./field-meta";
+import { useQuery } from "@tanstack/react-query";
 
-/** Render a stored field value read-only (mirror of the CMS display component). */
+import { api, type FieldDefinition } from "../../lib/api";
+import { formatDate, formatDateTime } from "../../lib/dates";
+import { entryDetail, entryLabel, getSelectOptions } from "./field-meta";
+
+/** A filled-in field value, read-only. */
 export function FieldValueDisplay({ field, value }: { field: FieldDefinition; value: unknown }) {
-  if (value === undefined || value === null || value === "") {
-    return <span className="text-muted-foreground">—</span>;
-  }
-
   switch (field.type) {
     case "boolean":
       return <span>{value === true ? "Yes" : "No"}</span>;
@@ -22,7 +21,7 @@ export function FieldValueDisplay({ field, value }: { field: FieldDefinition; va
     case "number":
       return <span className="tabular-nums">{String(value)}</span>;
     case "date":
-      return <span>{formatDate(value, field.config.includeTime === true)}</span>;
+      return <span>{(field.config.includeTime === true ? formatDateTime : formatDate)(String(value))}</span>;
     case "select": {
       const options = getSelectOptions(field.config);
       const labelFor = (entry: string) => options.find((option) => option.value === entry)?.label ?? entry;
@@ -31,20 +30,35 @@ export function FieldValueDisplay({ field, value }: { field: FieldDefinition; va
       }
       return <span>{labelFor(String(value))}</span>;
     }
+    case "lookup":
+      return <LookupValue field={field} entryId={String(value)} />;
     case "image":
-      return typeof value === "string" ? (
-        <img src={value} alt={field.label} className="size-10 rounded object-cover" />
-      ) : (
-        <span className="text-muted-foreground">—</span>
-      );
+      return <img src={String(value)} alt={field.label} className="size-16 rounded object-cover" />;
     default:
       return <span className="whitespace-pre-wrap break-words">{String(value)}</span>;
   }
 }
 
-function formatDate(value: unknown, includeTime: boolean): string {
-  if (typeof value !== "string") return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return includeTime ? date.toLocaleString() : date.toLocaleDateString();
+/** The name of the list entry the value points at, such as the offence a citation is for. */
+function LookupValue({ field, entryId }: { field: FieldDefinition; entryId: string }) {
+  const datasetId = typeof field.config.datasetId === "string" ? field.config.datasetId : "";
+  const dataset = useQuery({
+    queryKey: ["cad", "datasets", datasetId],
+    queryFn: () => api.getCadDataset(datasetId),
+    enabled: Boolean(datasetId)
+  });
+  if (datasetId && dataset.isPending) {
+    return <span className="text-muted-foreground">Loading…</span>;
+  }
+  if (dataset.isError) return <span className="text-muted-foreground">Couldn't load</span>;
+
+  const entry = dataset.data?.entries.find((candidate) => candidate.id === entryId);
+  if (!entry) return <span className="text-muted-foreground">No longer in the list</span>;
+  return (
+    <span>
+      {[entryLabel(entry, dataset.data!.fields), entryDetail(entry, dataset.data!.fields)]
+        .filter(Boolean)
+        .join(", ")}
+    </span>
+  );
 }

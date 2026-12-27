@@ -1,19 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Search } from "lucide-react";
 import {
-  BadgeCheck,
-  Car,
-  Contact,
-  Fingerprint,
-  Gavel,
-  Pencil,
-  Plus,
-  ReceiptText,
-  ScrollText,
-  Search
-} from "lucide-react";
-import {
-  Badge,
   Button,
   ContextMenu,
   ContextMenuContent,
@@ -39,7 +27,8 @@ import { canUseModule } from "../../lib/modules";
 import { useDebounced } from "../../lib/use-debounced";
 import { ActivityFeed } from "../workspace/activity-feed";
 import { PanelHeaderSlot } from "../workspace/panel-header-slot";
-import { PanelEmpty, SectionEmpty } from "../workspace/section";
+import { formatDate } from "../../lib/dates";
+import { DetailHeader, PanelEmpty, PanelRow, RowList, SectionEmpty } from "../workspace/section";
 import { useLiveState } from "../workspace/live-state";
 import { useSurfaceTarget, useWorkspace } from "../workspace/workspace-context";
 import { CivilianForm } from "./civilian-form-dialog";
@@ -48,22 +37,28 @@ import { openVehicle } from "./vehicles-surface";
 import { BoloAlerts } from "./bolos-surface";
 import { openIssueRecord, openRecordDetail } from "./records-surface";
 import { FieldGrid } from "./field-grid";
-import { LicenseStatusBadge, MemberStatusBadge, RecordStatusBadge, recordTypeLabel } from "./shared";
-import { CivilianPresenceBadge, VehiclePresenceBadge } from "./in-game-badge";
+import {
+  DangerBadge,
+  DangerNotice,
+  LicenseStatus,
+  memberStatusLabel,
+  RecordStatus,
+  recordTypeLabel
+} from "./shared";
+import { CivilianPresence, VehiclePresence } from "./in-game-badge";
 
 /** The LEO actions an officer can take against a person, each gated by its own
  *  capability + enabled module. This is the officer's "charge this person" flow. */
 interface IssueAction {
   type: LeoRecordType;
   label: string;
-  icon: ReactNode;
   module: CadModule;
 }
 
 const ALL_ISSUE_ACTIONS: readonly IssueAction[] = [
-  { type: "citation", label: "Issue citation", icon: <ReceiptText aria-hidden />, module: "citations" },
-  { type: "arrest", label: "Log arrest", icon: <Fingerprint aria-hidden />, module: "arrests" },
-  { type: "warrant", label: "Issue warrant", icon: <Gavel aria-hidden />, module: "warrants" }
+  { type: "citation", label: "Issue citation", module: "citations" },
+  { type: "arrest", label: "Log arrest", module: "arrests" },
+  { type: "warrant", label: "Issue warrant", module: "warrants" }
 ];
 
 /** Filter the issue actions to the ones this member can actually perform. */
@@ -96,8 +91,7 @@ export function openCivilian(
 ) {
   ws.openFloat({
     dedupeKey: `civilian:${characterId}`,
-    title: displayName ? `Civilian · ${displayName}` : "Civilian profile",
-    icon: <Contact />,
+    title: displayName ?? "Civilian",
     w: 620,
     h: 640,
     render: () => (
@@ -160,8 +154,7 @@ function CivilianSearch({
             onClick={() =>
               ws.openFloat({
                 dedupeKey: "new-civilian",
-                title: "Register character",
-                icon: <Contact />,
+                title: "New civilian",
                 w: 560,
                 h: 600,
                 render: (ctl) => (
@@ -177,7 +170,6 @@ function CivilianSearch({
               })
             }
           >
-            <Plus aria-hidden />
             New civilian
           </Button>
         ) : null}
@@ -189,7 +181,7 @@ function CivilianSearch({
           <Input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="John Doe, Maria Alvarez…"
+            placeholder="Maria Alvarez"
             className="h-8 pl-8"
             aria-label="Search civilians"
           />
@@ -207,34 +199,29 @@ function CivilianSearch({
           />
         ) : results.data.characters.length === 0 ? (
           <PanelEmpty
-            icon={<Contact aria-hidden />}
-            title={search ? "No matching civilians" : "No civilians registered"}
+            title={search ? "No matching civilians" : "No civilians yet"}
             description={
               search
-                ? "No registered character matches that name."
-                : "Characters registered in this community show up here."
+                ? "Try part of the name."
+                : "Characters show up here once members create them."
             }
           />
         ) : (
-          <ul className="divide-y divide-border">
+          <ul>
             {results.data.characters.map((character) => (
               <li key={character.id}>
                 <ContextMenu>
                   <ContextMenuTrigger asChild>
-                    <button
-                      type="button"
-                      onClick={() => onSelect(character.id, character.displayName)}
-                      className="flex w-full items-center gap-3 px-3 py-2.5 text-left outline-none transition-colors hover:bg-accent focus-visible:bg-accent [[data-density=compact]_&]:py-1.5"
-                    >
+                    <PanelRow onClick={() => onSelect(character.id, character.displayName)}>
                       <PersonAvatar name={character.displayName} src={character.idPhotoUrl} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium">{character.displayName}</span>
-                        <span className="block truncate text-xs text-muted-foreground">
-                          {character.owner.displayName}
+                        <span className="block truncate font-semibold">{character.displayName}</span>
+                        <span className="block truncate text-muted-foreground">
+                          Played by {character.owner.displayName}
                         </span>
                       </span>
-                      <CivilianPresenceBadge robloxUserId={character.owner.robloxUserId} />
-                    </button>
+                      <CivilianPresence robloxUserId={character.owner.robloxUserId} />
+                    </PanelRow>
                   </ContextMenuTrigger>
                   <ContextMenuContent className="min-w-[11rem]">
                     <ContextMenuItem onSelect={() => onSelect(character.id, character.displayName)}>
@@ -295,7 +282,6 @@ function CivilianDetail({
     openFloat({
       dedupeKey: `new-vehicle-for:${characterId}`,
       title: "Register vehicle",
-      icon: <Car />,
       w: 540,
       h: 560,
       render: (ctl) => (
@@ -311,41 +297,27 @@ function CivilianDetail({
       )
     });
 
+  const openEdit = () =>
+    openFloat({
+      dedupeKey: `edit-civilian:${characterId}`,
+      title: `Edit ${profile.data!.character.displayName}`,
+      w: 560,
+      h: 600,
+      render: (ctl) => (
+        <CivilianForm
+          fields={profile.data!.fields}
+          character={profile.data!.character}
+          onSaved={() => {
+            ctl.close();
+            void profile.refetch();
+          }}
+          onCancel={ctl.close}
+        />
+      )
+    });
+
   return (
     <div className="flex h-full flex-col">
-      {canManage && profile.data ? (
-        <div className="flex items-center gap-2 border-b border-border p-2">
-          <Button
-            variant="outline"
-            size="xs"
-            className="ml-auto"
-            onClick={() =>
-              openFloat({
-                dedupeKey: `edit-civilian:${characterId}`,
-                title: `Edit · ${profile.data!.character.displayName}`,
-                icon: <Pencil />,
-                w: 560,
-                h: 600,
-                render: (ctl) => (
-                  <CivilianForm
-                    fields={profile.data!.fields}
-                    character={profile.data!.character}
-                    onSaved={() => {
-                      ctl.close();
-                      void profile.refetch();
-                    }}
-                    onCancel={ctl.close}
-                  />
-                )
-              })
-            }
-          >
-            <Pencil aria-hidden />
-            Edit
-          </Button>
-        </div>
-      ) : null}
-
       <div className="min-h-0 flex-1 overflow-auto">
         {profile.isPending ? (
           <LoadingState label="Loading profile…" />
@@ -357,54 +329,59 @@ function CivilianDetail({
           />
         ) : (
           <div className="space-y-4 p-4">
-            <header className="flex items-start gap-3">
-              <PersonAvatar
-                size="xl"
-                name={profile.data.character.displayName}
-                src={profile.data.character.idPhotoUrl}
-              />
-              <div className="min-w-0 flex-1">
-                <h2 className="truncate text-lg font-semibold">{profile.data.character.displayName}</h2>
-                <p className="truncate text-sm text-muted-foreground">
-                  Owner: {profile.data.owner.displayName}
-                  {profile.data.owner.robloxUsername ? ` (@${profile.data.owner.robloxUsername})` : ""}
-                </p>
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  <CivilianPresenceBadge robloxUserId={profile.data.owner.robloxUserId} />
-                  {profile.data.owner.status !== "active" ? (
-                    <MemberStatusBadge status={profile.data.owner.status} />
+            <DetailHeader
+              lead={
+                <PersonAvatar
+                  size="xl"
+                  name={profile.data.character.displayName}
+                  src={profile.data.character.idPhotoUrl}
+                />
+              }
+              title={profile.data.character.displayName}
+              meta={
+                <>
+                  Played by {profile.data.owner.displayName}
+                  {profile.data.owner.status !== "active"
+                    ? ` (${memberStatusLabel(profile.data.owner.status).toLowerCase()})`
+                    : ""}
+                </>
+              }
+              actions={
+                <>
+                  <CivilianPresence robloxUserId={profile.data.owner.robloxUserId} />
+                  {canManage ? (
+                    <Button variant="outline" size="sm" onClick={openEdit}>
+                      Edit
+                    </Button>
                   ) : null}
-                  <CivilianDangerStrip
-                    records={profile.data.records}
-                    licenses={profile.data.licenses}
-                    wanted={
-                      liveStatus === "live" && profile.data.owner.robloxUserId
-                        ? liveState?.players.find((p) => p.robloxId === profile.data.owner.robloxUserId)?.wantedLevel ?? 0
-                        : 0
-                    }
-                  />
-                </div>
-              </div>
-            </header>
+                </>
+              }
+            />
+
+            <CivilianWarnings
+              profile={profile.data}
+              wanted={
+                liveStatus === "live" && profile.data.owner.robloxUserId
+                  ? liveState?.players.find((p) => p.robloxId === profile.data.owner.robloxUserId)
+                      ?.wantedLevel ?? 0
+                  : 0
+              }
+            />
 
             <BoloAlerts bolos={profile.data.bolos} />
 
             <Tabs defaultValue="profile">
               <TabsList>
                 <TabsTrigger value="profile">
-                  <Contact aria-hidden className="size-4" />
                   Profile
                 </TabsTrigger>
                 <TabsTrigger value="vehicles">
-                  <Car aria-hidden className="size-4" />
                   Vehicles ({profile.data.vehicles.length})
                 </TabsTrigger>
                 <TabsTrigger value="licenses">
-                  <BadgeCheck aria-hidden className="size-4" />
                   Licenses ({profile.data.licenses.length})
                 </TabsTrigger>
                 <TabsTrigger value="records">
-                  <ScrollText aria-hidden className="size-4" />
                   Records ({profile.data.records.length})
                 </TabsTrigger>
               </TabsList>
@@ -417,34 +394,25 @@ function CivilianDetail({
                 {canManage ? (
                   <div className="mb-3">
                     <Button size="sm" variant="outline" onClick={openRegisterVehicle}>
-                      <Plus aria-hidden />
                       Register vehicle
                     </Button>
                   </div>
                 ) : null}
                 {profile.data.vehicles.length === 0 ? (
-                  <SectionEmpty
-                    icon={<Car aria-hidden />}
-                    title="No registered vehicles"
-                    description={canManage ? "Register one against this character above." : undefined}
-                  />
+                  <SectionEmpty>No vehicles.</SectionEmpty>
                 ) : (
-                  <ul className="space-y-2">
+                  <ul className="-mx-4">
                     {profile.data.vehicles.map((vehicle) => (
                       <li key={vehicle.id}>
-                        <button
-                          type="button"
-                          onClick={() => openVehicle(ws, ws.access, vehicle.id, vehicle.plate)}
-                          className="flex w-full items-center gap-2 rounded-md border border-border px-3 py-2 text-left outline-none transition-colors hover:bg-accent focus-visible:bg-accent"
-                        >
-                          <span className="font-mono text-sm font-medium">{vehicle.plate}</span>
-                          <VehiclePresenceBadge plate={vehicle.plate} />
+                        <PanelRow onClick={() => openVehicle(ws, ws.access, vehicle.id, vehicle.plate)}>
+                          <span className="flex-1 text-callsign">{vehicle.plate}</span>
+                          <VehiclePresence plate={vehicle.plate} />
                           {vehicle.activeFlags > 0 ? (
-                            <Badge variant="destructive">
-                              {vehicle.activeFlags} flag{vehicle.activeFlags === 1 ? "" : "s"}
-                            </Badge>
+                            <DangerBadge>
+                              {vehicle.activeFlags === 1 ? "Flagged" : `${vehicle.activeFlags} flags`}
+                            </DangerBadge>
                           ) : null}
-                        </button>
+                        </PanelRow>
                       </li>
                     ))}
                   </ul>
@@ -453,30 +421,21 @@ function CivilianDetail({
 
               <TabsContent value="licenses">
                 {profile.data.licenses.length === 0 ? (
-                  <SectionEmpty
-                    icon={<BadgeCheck aria-hidden />}
-                    title="No licenses"
-                    description="This character holds no licenses in this community."
-                  />
+                  <SectionEmpty>No licenses.</SectionEmpty>
                 ) : (
-                  <ul className="space-y-2">
+                  <RowList>
                     {profile.data.licenses.map((license) => (
-                      <li
-                        key={license.id}
-                        className="flex items-center justify-between rounded-md border border-border px-3 py-2"
-                      >
-                        <span className="text-sm font-medium">{license.licenseTypeName}</span>
-                        <span className="flex items-center gap-2">
-                          <LicenseStatusBadge status={license.status} />
-                          {license.expiresAt ? (
-                            <span className="text-xs text-muted-foreground">
-                              exp {new Date(license.expiresAt).toLocaleDateString()}
-                            </span>
-                          ) : null}
+                      <li key={license.id} className="flex items-center gap-3 py-2 text-sm">
+                        <span className="min-w-0 flex-1 truncate font-semibold">
+                          {license.licenseTypeName}
                         </span>
+                        {license.expiresAt && license.status === "active" ? (
+                          <span className="text-muted-foreground">until {formatDate(license.expiresAt)}</span>
+                        ) : null}
+                        <LicenseStatus status={license.status} />
                       </li>
                     ))}
-                  </ul>
+                  </RowList>
                 )}
               </TabsContent>
 
@@ -495,24 +454,18 @@ function CivilianDetail({
                           })
                         }
                       >
-                        {action.icon}
                         {action.label}
                       </Button>
                     ))}
                   </div>
                 ) : null}
                 {profile.data.records.length === 0 ? (
-                  <SectionEmpty
-                    icon={<ScrollText aria-hidden />}
-                    title="No records against this person"
-                    description="Citations, arrests and warrants filed against this character appear here."
-                  />
+                  <SectionEmpty>No records.</SectionEmpty>
                 ) : (
-                  <ul className="space-y-2">
+                  <ul className="-mx-4">
                     {profile.data.records.map((record) => (
                       <li key={record.id}>
-                        <button
-                          type="button"
+                        <PanelRow
                           onClick={() =>
                             openRecordDetail(
                               ws,
@@ -522,16 +475,15 @@ function CivilianDetail({
                               profile.data!.character.displayName
                             )
                           }
-                          className="flex w-full items-center justify-between rounded-md border border-border px-3 py-2 text-left outline-none transition-colors hover:bg-accent focus-visible:bg-accent"
                         >
-                          <span className="text-sm font-medium">{recordTypeLabel(record.recordType)}</span>
-                          <span className="flex items-center gap-2">
-                            <RecordStatusBadge status={record.status} />
-                            <span className="text-xs text-muted-foreground">
-                              {new Date(record.occurredAt).toLocaleDateString()}
-                            </span>
+                          <span className="flex-1 font-semibold">
+                            {recordTypeLabel(record.recordType)}
                           </span>
-                        </button>
+                          <RecordStatus type={record.recordType} status={record.status} />
+                          <span className="w-24 text-right text-muted-foreground">
+                            {formatDate(record.occurredAt)}
+                          </span>
+                        </PanelRow>
                       </li>
                     ))}
                   </ul>
@@ -552,34 +504,38 @@ function CivilianDetail({
 }
 
 /**
- * At-a-glance risk on a civilian: live wanted level, active warrants, and any
- * suspended/revoked licenses — the signals an officer needs before an approach,
- * surfaced in the header instead of buried in tabs.
+ * What an officer needs to know before walking up: active warrants, the live wanted level,
+ * and licenses that aren't valid. Shown above the tabs, never inside one.
  */
-function CivilianDangerStrip({
-  records,
-  licenses,
-  wanted
-}: {
-  records: CivilianProfile["records"];
-  licenses: CivilianProfile["licenses"];
-  wanted: number;
-}) {
-  const activeWarrants = records.filter((r) => r.recordType === "warrant" && r.status === "active").length;
-  const badLicenses = licenses.filter((l) => l.status === "suspended" || l.status === "revoked").length;
-  if (activeWarrants === 0 && wanted === 0 && badLicenses === 0) return null;
+function CivilianWarnings({ profile, wanted }: { profile: CivilianProfile; wanted: number }) {
+  const ws = useWorkspace();
+  const warrants = profile.records.filter(
+    (record) => record.recordType === "warrant" && record.status === "active"
+  );
+  const licenses = profile.licenses.filter((license) => license.status !== "active");
+
   return (
     <>
-      {wanted > 0 ? <Badge variant="destructive">Wanted {wanted}</Badge> : null}
-      {activeWarrants > 0 ? (
-        <Badge variant="destructive">
-          {activeWarrants} active warrant{activeWarrants === 1 ? "" : "s"}
-        </Badge>
-      ) : null}
-      {badLicenses > 0 ? (
-        <Badge variant="warning">
-          {badLicenses} license issue{badLicenses === 1 ? "" : "s"}
-        </Badge>
+      {warrants.map((warrant) => (
+        <DangerNotice
+          key={warrant.id}
+          title="Active warrant"
+          onOpen={() =>
+            openRecordDetail(ws, ws.access, "warrant", warrant.id, profile.character.displayName)
+          }
+        >
+          <p>Issued {formatDate(warrant.occurredAt)}</p>
+        </DangerNotice>
+      ))}
+      {wanted > 0 ? <DangerNotice title={`Wanted level ${wanted} in the game`} /> : null}
+      {licenses.length > 0 ? (
+        <p className="flex flex-wrap items-center gap-2 text-sm">
+          {licenses.map((license) => (
+            <span key={license.id} className="inline-flex items-center gap-2">
+              {license.licenseTypeName} <LicenseStatus status={license.status} />
+            </span>
+          ))}
+        </p>
       ) : null}
     </>
   );

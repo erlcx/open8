@@ -1,54 +1,53 @@
-import { Car, Radio } from "lucide-react";
-import { Badge, Tooltip, TooltipContent, TooltipTrigger } from "@open8/ui";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@open8/ui";
+import type { ReactNode } from "react";
 
 import { useLiveState } from "../workspace/live-state";
 
 /**
- * Live cross-reference badges. These read the workspace's single SSE
- * subscription and surface in-game presence as **complementary, non-authoritative**
- * data — the DB registry is always the source of truth. Nothing shows unless the
- * live feed is currently `live` and a match exists.
+ * Whether a person or vehicle is in the game right now, from the workspace's one live feed.
+ * The registry stays the source of truth: these show nothing unless the feed is live and a
+ * match exists.
  */
+function InGame({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="inline-flex shrink-0 items-center gap-2 text-sm">
+          <span className="size-2 rounded-full bg-success" aria-hidden />
+          {label}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{children}</TooltipContent>
+    </Tooltip>
+  );
+}
 
-/** "In-game" presence for a character's owning member, matched by Roblox id. */
-export function CivilianPresenceBadge({ robloxUserId }: { robloxUserId: string | null }) {
+/** A character's owning member, matched by Roblox id. */
+export function CivilianPresence({ robloxUserId }: { robloxUserId: string | null }) {
   const { state, status } = useLiveState();
   if (!robloxUserId || status !== "live" || !state) return null;
 
   const player = state.players.find((entry) => entry.robloxId === robloxUserId);
   if (!player) return null;
 
-  const location = player.location;
-  const where = location
-    ? [location.street, location.postal ? `Postal ${location.postal}` : null].filter(Boolean).join(" · ")
-    : null;
+  const where = [
+    player.location?.street,
+    player.location?.postal ? `postal ${player.location.postal}` : null
+  ]
+    .filter(Boolean)
+    .join(", ");
 
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Badge variant="success" className="gap-1.5">
-          <Radio aria-hidden className="size-3" />
-          In-game
-        </Badge>
-      </TooltipTrigger>
-      <TooltipContent>
-        <div className="space-y-0.5 text-xs">
-          <div className="font-medium">{player.name}</div>
-          <div className="text-muted-foreground">
-            {player.team}
-            {player.callsign ? ` · ${player.callsign}` : ""}
-            {player.wantedLevel > 0 ? ` · wanted ${player.wantedLevel}` : ""}
-          </div>
-          {where ? <div className="text-muted-foreground">{where}</div> : null}
-          <div className="text-muted-foreground">Live game data · complementary</div>
-        </div>
-      </TooltipContent>
-    </Tooltip>
+    <InGame label="In the game">
+      <p className="font-semibold">{player.name}</p>
+      <p>{[player.team, player.callsign].filter(Boolean).join(", ")}</p>
+      {where ? <p>{where}</p> : null}
+    </InGame>
   );
 }
 
-/** "Spawned in-game" presence for a vehicle, matched by plate. */
-export function VehiclePresenceBadge({ plate }: { plate: string }) {
+/** A vehicle that's out on the map, matched by plate. */
+export function VehiclePresence({ plate }: { plate: string }) {
   const { state, status } = useLiveState();
   if (status !== "live" || !state) return null;
 
@@ -57,23 +56,9 @@ export function VehiclePresenceBadge({ plate }: { plate: string }) {
   if (!live) return null;
 
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Badge variant="success" className="gap-1.5">
-          <Car aria-hidden className="size-3" />
-          Spawned
-        </Badge>
-      </TooltipTrigger>
-      <TooltipContent>
-        <div className="space-y-0.5 text-xs">
-          <div className="font-medium">{live.name}</div>
-          <div className="text-muted-foreground">
-            Driver {live.owner}
-            {live.colorName ? ` · ${live.colorName}` : ""}
-          </div>
-          <div className="text-muted-foreground">Live game data · complementary</div>
-        </div>
-      </TooltipContent>
-    </Tooltip>
+    <InGame label="In the game">
+      <p className="font-semibold">{[live.colorName, live.name].filter(Boolean).join(" ")}</p>
+      <p>Driven by {live.owner}</p>
+    </InGame>
   );
 }

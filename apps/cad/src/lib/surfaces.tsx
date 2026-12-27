@@ -90,7 +90,7 @@ function makeInProgressSurface(label: string): ComponentType<SurfaceProps> {
       <div className="flex h-full items-center justify-center p-4">
         <EmptyState
           title={`${label} is coming soon`}
-          description="This panel's workspace is being built in an upcoming milestone. Its access gating and place in the workspace are already live."
+          description="This panel isn't built yet."
         />
       </div>
     );
@@ -162,7 +162,7 @@ const builtSurfaces: SurfaceDefinition[] = [
   // self-dispatch) — the home for anyone who can run a unit.
   {
     key: "my-unit",
-    title: "My Unit",
+    title: "My unit",
     icon: <Radio />,
     modules: ["dispatch", "fire_ems"],
     capability: (caps) => caps.canManageUnits || caps.canManageFireEms,
@@ -193,7 +193,7 @@ const builtSurfaces: SurfaceDefinition[] = [
   },
   {
     key: "mdt",
-    title: "MDT / Search",
+    title: "MDT search",
     icon: moduleDefinition("mdt")?.icon,
     modules: ["mdt"],
     presentations: allPresentations,

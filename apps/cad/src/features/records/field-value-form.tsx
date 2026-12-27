@@ -201,7 +201,7 @@ function SelectValueInput({
   return (
     <Select value={typeof value === "string" ? value : ""} onValueChange={onChange}>
       <SelectTrigger>
-        <SelectValue placeholder="Choose…" />
+        <SelectValue placeholder="Choose" />
       </SelectTrigger>
       <SelectContent>
         {options.map((option) => (
@@ -243,7 +243,7 @@ function LookupValueInput({
       onValueChange={(entryId) => onChange(entryId, entries.find((entry) => entry.id === entryId))}
     >
       <SelectTrigger>
-        <SelectValue placeholder={dataset.isPending ? "Loading…" : "Choose an entry…"} />
+        <SelectValue placeholder={dataset.isPending ? "Loading…" : "Choose an entry"} />
       </SelectTrigger>
       <SelectContent>
         {entries.map((entry) => {

@@ -1,8 +1,6 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Badge,
-  Button,
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
@@ -18,6 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
   DepartmentPlate,
+  cn,
   ErrorState,
   Input,
   LoadingState,
@@ -27,112 +26,80 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  TableBody,
-  TableRow,
   useToast
 } from "@open8/ui";
-import { MapPin, Radio, Search, UserPlus } from "lucide-react";
+import { Search } from "lucide-react";
 
 import { api, type CadAccess, type Call, type UnitSummary } from "../../lib/api";
 import type { SurfaceProps } from "../../lib/surfaces";
 import { errorMessage } from "@open8/api-client";
-import { optionEdge, useUnitStatuses, type OptionList } from "../../lib/cad-options";
+import { useUnitStatuses, type OptionList } from "../../lib/cad-options";
+import { formatDateTime, formatTime } from "../../lib/dates";
 import { invalidateDispatch, openCallsQuery, unitsQuery } from "../../lib/query";
 import { openCallDetail } from "./calls-surface";
 import { useDebounced } from "../../lib/use-debounced";
 import { useLiveState } from "../workspace/live-state";
 import { PanelHeaderSlot } from "../workspace/panel-header-slot";
-import { PanelEmpty, SectionEmpty } from "../workspace/section";
+import { PanelEmpty, RowList, SectionEmpty, TextLink } from "../workspace/section";
 import { useConfirm } from "../workspace/use-confirm";
 import { useWorkspace } from "../workspace/workspace-context";
-import { BoardCell, BoardHead, BoardHeader, BoardTable } from "./board-table";
-import { GoOnDutyDialog } from "./go-on-duty-dialog";
-import { Elapsed, UnitStatusBadge } from "./shared";
+import { BoardCell, BoardGroup, BoardRow, BoardTable, WIDE_CELL } from "./board-table";
+import { Elapsed, UnitStatus, useIsAlarm } from "./shared";
 
-/** How the board is grouped. Status mirrors the reference's available-pool triage. */
 type GroupBy = "status" | "department" | "none";
 
 interface UnitGroup {
   key: string;
-  /** A department group header renders a name (+ icon); a status group renders a badge. */
-  name: string | null;
-  iconUrl: string | null;
-  status: string | null;
+  label: string;
   units: UnitSummary[];
-  available: number;
 }
 
-const byNameOnly = (a: UnitSummary, b: UnitSummary) =>
-  (a.callsign ?? a.memberName).localeCompare(b.callsign ?? b.memberName);
-
-/** Partition the flat unit list into board groups for the chosen grouping. */
+/** Partition the units for the board. By status, what matters is who can be sent. */
 function buildGroups(units: UnitSummary[], groupBy: GroupBy, statuses: OptionList): UnitGroup[] {
-  const byStatusThenName = (a: UnitSummary, b: UnitSummary) =>
-    statuses.position(a.status) - statuses.position(b.status) || byNameOnly(a, b);
+  const alarm = (unit: UnitSummary) => Number(statuses.get(unit.status).color === "destructive");
+  const sorted = [...units].sort(
+    (a, b) =>
+      alarm(b) - alarm(a) ||
+      statuses.position(a.status) - statuses.position(b.status) ||
+      (a.callsign ?? a.memberName).localeCompare(b.callsign ?? b.memberName)
+  );
+  if (groupBy === "none") return [{ key: "all", label: "On duty", units: sorted }];
 
-  if (groupBy === "none") {
-    const sorted = [...units].sort(byStatusThenName);
+  if (groupBy === "status") {
+    const isFree = (unit: UnitSummary) => unit.status === "available" && !unit.assignedCallId;
     return [
+      { key: "free", label: statuses.get("available").label, units: sorted.filter(isFree) },
+      { key: "call", label: "On a call", units: sorted.filter((unit) => unit.assignedCallId) },
       {
-        key: "all",
-        name: null,
-        iconUrl: null,
-        status: null,
-        units: sorted,
-        available: sorted.filter((u) => u.status === "available").length
+        key: "other",
+        label: "Not on a call",
+        units: sorted.filter((unit) => !isFree(unit) && !unit.assignedCallId)
       }
-    ];
+    ].filter((group) => group.units.length > 0);
   }
 
   const groups = new Map<string, UnitGroup>();
-  for (const unit of units) {
-    const key = groupBy === "status" ? unit.status : unit.departmentId ?? "none";
-    let group = groups.get(key);
-    if (!group) {
-      group = {
-        key,
-        name: groupBy === "department" ? unit.departmentName ?? "No department" : null,
-        iconUrl: groupBy === "department" ? unit.departmentIconUrl : null,
-        status: groupBy === "status" ? unit.status : null,
-        units: [],
-        available: 0
-      };
-      groups.set(key, group);
-    }
+  for (const unit of sorted) {
+    const key = unit.departmentId ?? "none";
+    const group = groups.get(key) ?? { key, label: unit.department?.name ?? "No department", units: [] };
     group.units.push(unit);
-    if (unit.status === "available") group.available += 1;
+    groups.set(key, group);
   }
-
-  for (const group of groups.values()) {
-    group.units.sort(groupBy === "status" ? byNameOnly : byStatusThenName);
-  }
-
-  const list = [...groups.values()];
-  if (groupBy === "status") {
-    return list.sort((a, b) => statuses.position(a.status!) - statuses.position(b.status!));
-  }
-  return list.sort((a, b) => {
-    if (a.key === "none") return 1;
-    if (b.key === "none") return -1;
-    return (a.name ?? "").localeCompare(b.name ?? "");
-  });
+  return [...groups.values()].sort(
+    (a, b) => Number(a.key === "none") - Number(b.key === "none") || a.label.localeCompare(b.label)
+  );
 }
 
 /**
- * The active-units board, a dense dispatch table: on-duty units grouped
- * by status (in the community's order), by department, or flat, with a callsign /
- * member / department filter. Each row shows a status color rail, callsign, member
- * (with live location), department, live status + time-in-status, and current call
- * at a glance. Actions (set status, assign to a call, clear, off duty) live on
- * right-click. Members manage their own unit (`cad.units.manage`); dispatchers
- * override any.
+ * Who is on duty: callsign, name, department, status, call and time. Actions (set status,
+ * assign to a call, clear, off duty) are on right-click. Members manage their own unit
+ * (`cad.units.manage`); dispatchers manage anyone's.
  */
 export function UnitsSurface({ access }: SurfaceProps) {
   const { toast } = useToast();
   const ws = useWorkspace();
   const queryClient = useQueryClient();
   const { confirm, confirmDialog } = useConfirm();
-  const [onDutyOpen, setOnDutyOpen] = useState(false);
   const [historyUnit, setHistoryUnit] = useState<UnitSummary | null>(null);
   const [groupBy, setGroupBy] = useState<GroupBy>("status");
   const [search, setSearch] = useState("");
@@ -146,19 +113,15 @@ export function UnitsSurface({ access }: SurfaceProps) {
     access.capabilities.canDispatch ||
     access.capabilities.canManageFireEms;
 
-  // The open board, for the row's "Assign to call…" submenu — already in cache
+  // The open board, for the row's "Assign to call" submenu — already in cache
   // (the websocket writes it), so this costs nothing extra for a dispatcher.
   const calls = useQuery({ ...openCallsQuery(), enabled: canDispatch });
-
-  const myUnit = units.data?.find((unit) => unit.membershipId === access.membershipId) ?? null;
-  const canGoOnDuty =
-    (access.capabilities.canManageUnits || access.capabilities.canManageFireEms) && !myUnit;
 
   const filtered = useMemo(() => {
     const list = units.data ?? [];
     if (!query) return list;
     return list.filter((unit) =>
-      [unit.callsign, unit.memberName, unit.departmentName]
+      [unit.callsign, unit.memberName, unit.department?.name, unit.department?.shortName]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(query))
     );
@@ -172,7 +135,6 @@ export function UnitsSurface({ access }: SurfaceProps) {
 
   // The department column is redundant when the board is already grouped by it.
   const showDept = groupBy !== "department";
-  const colCount = showDept ? 6 : 5;
 
   const offDuty = useMutation({
     mutationFn: (unitId: string) => api.goOffDuty(unitId),
@@ -194,7 +156,7 @@ export function UnitsSurface({ access }: SurfaceProps) {
     confirm({
       title: `Take ${unit.callsign ?? unit.memberName} off duty?`,
       description:
-        "This ends their duty session and clears them from any call they're attached to. They'll have to go back on duty themselves.",
+        "They're cleared from any call they're on, and have to go back on duty themselves.",
       confirmLabel: "Take off duty",
       destructive: true,
       onConfirm: () => offDuty.mutateAsync(unit.id).then(() => undefined)
@@ -204,26 +166,10 @@ export function UnitsSurface({ access }: SurfaceProps) {
   return (
     <div className="flex h-full flex-col">
       <PanelHeaderSlot>
-        {units.data ? (
-          <Badge variant="neutral" title={`${statuses.get("available").label} / on duty`}>
-            {available}/{units.data.length}
-          </Badge>
-        ) : null}
-        <Select value={groupBy} onValueChange={(value) => value && setGroupBy(value as GroupBy)}>
-          <SelectTrigger className="h-7 w-[6.5rem] text-xs" aria-label="Group units by">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="status">By status</SelectItem>
-            <SelectItem value="department">By dept</SelectItem>
-            <SelectItem value="none">Flat</SelectItem>
-          </SelectContent>
-        </Select>
-        {canGoOnDuty ? (
-          <Button type="button" size="xs" onClick={() => setOnDutyOpen(true)}>
-            <UserPlus aria-hidden />
-            Go on duty
-          </Button>
+        {units.data && units.data.length > 0 ? (
+          <span className="pr-1 text-sm text-muted-foreground">
+            {available} of {units.data.length} {statuses.get("available").label.toLowerCase()}
+          </span>
         ) : null}
       </PanelHeaderSlot>
 
@@ -233,11 +179,21 @@ export function UnitsSurface({ access }: SurfaceProps) {
           <Input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="1A-12, Ridgeway, Highway Patrol…"
+            placeholder="1A-12"
             className="h-8 pl-8"
             aria-label="Filter units"
           />
         </div>
+        <Select value={groupBy} onValueChange={(value) => value && setGroupBy(value as GroupBy)}>
+          <SelectTrigger className="h-8 w-36 shrink-0" aria-label="Group units by">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="status">By status</SelectItem>
+            <SelectItem value="department">By department</SelectItem>
+            <SelectItem value="none">No groups</SelectItem>
+          </SelectContent>
+        </Select>
       </PanelToolbar>
 
       <div className="min-h-0 flex-1 overflow-auto scrollbar-thin">
@@ -251,61 +207,37 @@ export function UnitsSurface({ access }: SurfaceProps) {
           />
         ) : filtered.length === 0 ? (
           <PanelEmpty
-            icon={<Radio aria-hidden />}
             title={query ? "No matching units" : "Nobody is on duty"}
-            description={
-              query
-                ? "No on-duty unit matches that filter."
-                : "Units appear here as members go on duty."
-            }
-            action={
-              canGoOnDuty && !query ? (
-                <Button size="sm" onClick={() => setOnDutyOpen(true)}>
-                  <UserPlus aria-hidden />
-                  Go on duty
-                </Button>
-              ) : undefined
-            }
+            description={query ? "Try a callsign, a name or a department." : "Units show up here once they go on duty."}
           />
         ) : (
-          <BoardTable>
-            <BoardHeader>
-              <BoardHead className="w-20">Unit</BoardHead>
-              <BoardHead>Member</BoardHead>
-              {showDept ? <BoardHead className="w-28">Dept</BoardHead> : null}
-              <BoardHead className="w-24">Status</BoardHead>
-              <BoardHead className="w-12 text-right">Time</BoardHead>
-              <BoardHead className="w-12">Call</BoardHead>
-            </BoardHeader>
-            <TableBody>
-              {groups.map((group) => (
-                <UnitGroupRows
-                  key={group.key}
-                  group={group}
-                  colCount={colCount}
-                  showDept={showDept}
-                  access={access}
-                  myMembershipId={access.membershipId}
-                  openCalls={calls.data ?? []}
-                  onOpenCall={canOpenCalls ? (callId) => openCallDetail(ws, access, callId) : undefined}
-                  onOffDuty={requestOffDuty}
-                  offDutyPendingId={offDuty.isPending ? (offDuty.variables as string) : null}
-                  onHistory={setHistoryUnit}
-                />
-              ))}
-            </TableBody>
+          <BoardTable
+            columns={["Callsign", "Name", ...(showDept ? ["Department"] : []), "Status", "Call", "Time"]}
+          >
+            {groups.map((group) => (
+              <Fragment key={group.key}>
+                <BoardGroup label={group.label} count={group.units.length} />
+                {group.units.map((unit) => (
+                  <UnitTableRow
+                    key={unit.id}
+                    unit={unit}
+                    showDept={showDept}
+                    access={access}
+                    isMine={unit.membershipId === access.membershipId}
+                    openCalls={calls.data ?? []}
+                    onOpenCall={
+                      canOpenCalls ? (callId) => openCallDetail(ws, access, callId) : undefined
+                    }
+                    onOffDuty={() => requestOffDuty(unit)}
+                    offDutyPending={offDuty.isPending && offDuty.variables === unit.id}
+                    onHistory={() => setHistoryUnit(unit)}
+                  />
+                ))}
+              </Fragment>
+            ))}
           </BoardTable>
         )}
       </div>
-
-      {canGoOnDuty ? (
-        <GoOnDutyDialog
-          access={access}
-          open={onDutyOpen}
-          onOpenChange={setOnDutyOpen}
-          onDone={() => undefined}
-        />
-      ) : null}
 
       {historyUnit ? (
         <UnitHistoryDialog
@@ -316,70 +248,6 @@ export function UnitsSurface({ access }: SurfaceProps) {
       ) : null}
       {confirmDialog}
     </div>
-  );
-}
-
-function UnitGroupRows({
-  group,
-  colCount,
-  showDept,
-  access,
-  myMembershipId,
-  openCalls,
-  onOpenCall,
-  onOffDuty,
-  offDutyPendingId,
-  onHistory
-}: {
-  group: UnitGroup;
-  colCount: number;
-  showDept: boolean;
-  access: CadAccess;
-  myMembershipId: string;
-  openCalls: Call[];
-  onOpenCall?: (callId: string) => void;
-  onOffDuty: (unit: UnitSummary) => void;
-  offDutyPendingId: string | null;
-  onHistory: (unit: UnitSummary) => void;
-}) {
-  const availableLabel = useUnitStatuses().get("available").label;
-  return (
-    <>
-      {group.name !== null || group.status !== null ? (
-        <TableRow className="bg-muted/40 hover:bg-muted/40">
-          <BoardCell colSpan={colCount} className="py-1">
-            <span className="flex items-center gap-1.5 text-xs font-semibold">
-              {group.status !== null ? (
-                <UnitStatusBadge status={group.status} />
-              ) : (
-                <>
-                  {group.name}
-                </>
-              )}
-              <span className="font-normal text-muted-foreground">
-                {group.status !== null
-                  ? `${group.units.length}`
-                  : `${group.available}/${group.units.length} ${availableLabel}`}
-              </span>
-            </span>
-          </BoardCell>
-        </TableRow>
-      ) : null}
-      {group.units.map((unit) => (
-        <UnitTableRow
-          key={unit.id}
-          unit={unit}
-          showDept={showDept}
-          access={access}
-          isMine={unit.membershipId === myMembershipId}
-          openCalls={openCalls}
-          onOpenCall={onOpenCall}
-          onOffDuty={() => onOffDuty(unit)}
-          offDutyPending={offDutyPendingId === unit.id}
-          onHistory={() => onHistory(unit)}
-        />
-      ))}
-    </>
   );
 }
 
@@ -408,6 +276,7 @@ function UnitTableRow({
   const queryClient = useQueryClient();
   const { state, status: liveStatus } = useLiveState();
   const statuses = useUnitStatuses();
+  const alarm = useIsAlarm()(unit.status);
 
   const canDispatch =
     access.capabilities.canManageCalls ||
@@ -444,9 +313,9 @@ function UnitTableRow({
       ? state?.players.find((player) => player.robloxId === unit.robloxUserId) ?? null
       : null;
   const liveWhere = livePlayer?.location
-    ? [livePlayer.location.street, livePlayer.location.postal ? `P${livePlayer.location.postal}` : null]
+    ? [livePlayer.location.street, livePlayer.location.postal ? `postal ${livePlayer.location.postal}` : null]
         .filter(Boolean)
-        .join(" · ")
+        .join(", ")
     : null;
 
   // Attaching a unit to a call is the dispatcher's most frequent action; it used
@@ -457,66 +326,47 @@ function UnitTableRow({
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <TableRow
+        <BoardRow
           data-busy={busy || undefined}
-          className="outline-none data-[busy]:opacity-60 [[data-density=compact]_&]:text-xs"
+          className={cn(
+            "hover:bg-accent/40 data-[busy]:opacity-60",
+            alarm && "bg-destructive-solid/25 hover:bg-destructive-solid/35"
+          )}
         >
-          <BoardCell
-            className={`whitespace-nowrap border-l-2 font-mono font-medium ${optionEdge[statuses.get(unit.status).color]}`}
-          >
-            {unit.callsign ?? "—"}
-          </BoardCell>
-          <BoardCell className="max-w-0">
-            <span className="flex items-center gap-1.5">
-              <span className="truncate">{unit.memberName}</span>
-              {isMine ? <Badge variant="outline">You</Badge> : null}
+          <BoardCell className="text-callsign">{unit.callsign}</BoardCell>
+          <BoardCell className="w-full max-w-0">
+            <span className="block truncate">
+              {unit.memberName}
+              {isMine ? <span className="text-muted-foreground"> (you)</span> : null}
             </span>
             {liveWhere ? (
-              <span className="flex items-center gap-1 truncate text-xs text-success">
-                <MapPin aria-hidden className="size-3 shrink-0" />
-                {liveWhere}
-              </span>
+              <span className="block truncate text-[13px] text-muted-foreground">{liveWhere}</span>
             ) : null}
           </BoardCell>
           {showDept ? (
-            <BoardCell className="max-w-0">
-              {unit.departmentName ? (
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <DepartmentPlate
-                    department={{
-                      name: unit.departmentName,
-                      shortName: unit.departmentShortName,
-                      color: unit.departmentColor ?? "#4a5868"
-                    }}
-                  />
-                </span>
-              ) : (
-                <span className="text-xs text-muted-foreground">—</span>
-              )}
+            <BoardCell className={WIDE_CELL}>
+              {unit.department ? <DepartmentPlate department={unit.department} /> : null}
             </BoardCell>
           ) : null}
           <BoardCell>
-            <UnitStatusBadge status={unit.status} />
+            <UnitStatus status={unit.status} />
           </BoardCell>
-          <BoardCell className="whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground">
-            <Elapsed since={unit.statusSince} />
-          </BoardCell>
-          <BoardCell className="whitespace-nowrap">
+          <BoardCell>
             {unit.assignedCallId && unit.assignedCallNumber !== null && onOpenCall ? (
-              <button
-                type="button"
+              <TextLink
                 onClick={() => onOpenCall(unit.assignedCallId!)}
-                className="font-mono text-xs font-medium text-primary underline-offset-2 hover:underline"
+                className="font-normal tabular-nums"
               >
                 #{unit.assignedCallNumber}
-              </button>
+              </TextLink>
             ) : unit.assignedCallNumber !== null ? (
-              <span className="font-mono text-xs text-muted-foreground">#{unit.assignedCallNumber}</span>
-            ) : (
-              <span className="text-xs text-muted-foreground">—</span>
-            )}
+              <span className="tabular-nums">#{unit.assignedCallNumber}</span>
+            ) : null}
           </BoardCell>
-        </TableRow>
+          <BoardCell className="min-w-14 text-right text-muted-foreground">
+            <Elapsed since={unit.statusSince} />
+          </BoardCell>
+        </BoardRow>
       </ContextMenuTrigger>
       <ContextMenuContent className="min-w-[12rem]">
         {canControl ? (
@@ -536,14 +386,14 @@ function UnitTableRow({
         ) : null}
         {canDispatch ? (
           <ContextMenuSub>
-            <ContextMenuSubTrigger>Assign to call…</ContextMenuSubTrigger>
+            <ContextMenuSubTrigger>Assign to call</ContextMenuSubTrigger>
             <ContextMenuSubContent className="max-h-72 min-w-[14rem] overflow-auto">
               {assignable.length === 0 ? (
-                <ContextMenuItem disabled>No open calls to assign to</ContextMenuItem>
+                <ContextMenuItem disabled>No open calls</ContextMenuItem>
               ) : (
                 assignable.map((call) => (
                   <ContextMenuItem key={call.id} onSelect={() => assign.mutate(call.id)}>
-                    <span className="font-mono text-xs text-muted-foreground">#{call.callNumber}</span>
+                    <span className="tabular-nums text-muted-foreground">#{call.callNumber}</span>
                     <span className="truncate">{call.type}</span>
                   </ContextMenuItem>
                 ))
@@ -564,7 +414,7 @@ function UnitTableRow({
           <>
             <ContextMenuSeparator />
             <ContextMenuItem destructive disabled={offDutyPending} onSelect={onOffDuty}>
-              {offDutyPending ? "Going off duty…" : "Off duty"}
+              {isMine ? "Go off duty" : "Take off duty"}
             </ContextMenuItem>
           </>
         ) : null}
@@ -593,9 +443,9 @@ function UnitHistoryDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{[unit.callsign, unit.memberName].filter(Boolean).join(" · ")}</DialogTitle>
+          <DialogTitle>{[unit.callsign, unit.memberName].filter(Boolean).join(" ")}</DialogTitle>
           <DialogDescription>
-            Status history — on duty since {new Date(unit.onDutyAt).toLocaleString()}.
+            On duty since {formatDateTime(unit.onDutyAt)}.
           </DialogDescription>
         </DialogHeader>
 
@@ -608,26 +458,19 @@ function UnitHistoryDialog({
             onRetry={() => void history.refetch()}
           />
         ) : history.data.length === 0 ? (
-          <SectionEmpty
-            icon={<Radio aria-hidden />}
-            title="No status changes yet"
-            description="This unit hasn't changed status since going on duty."
-          />
+          <SectionEmpty>No status changes yet.</SectionEmpty>
         ) : (
-          <ul className="max-h-80 space-y-1.5 overflow-auto">
+          <RowList className="max-h-80 overflow-auto">
             {history.data.map((entry) => (
-              <li
-                key={entry.id}
-                className="flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm"
-              >
-                <UnitStatusBadge status={entry.status} />
-                <span className="min-w-0 flex-1 truncate text-muted-foreground">{entry.note}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {new Date(entry.createdAt).toLocaleTimeString()}
+              <li key={entry.id} className="flex items-center gap-3 py-2 text-sm">
+                <span className="w-12 shrink-0 tabular-nums text-muted-foreground">
+                  {formatTime(entry.createdAt)}
                 </span>
+                <UnitStatus status={entry.status} />
+                <span className="min-w-0 flex-1 truncate text-muted-foreground">{entry.note}</span>
               </li>
             ))}
-          </ul>
+          </RowList>
         )}
       </DialogContent>
     </Dialog>

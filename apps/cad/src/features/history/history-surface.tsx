@@ -1,13 +1,9 @@
 import { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { History } from "lucide-react";
 import {
-  Badge,
   Button,
+  cn,
   ErrorState,
-  Field,
-  FieldControl,
-  FieldLabel,
   Input,
   LoadingState
 } from "@open8/ui";
@@ -16,14 +12,21 @@ import { cadHistoryEntityTypes, type CadHistoryEntityType } from "@open8/types";
 import { api, type HistoryEntry } from "../../lib/api";
 import type { SurfaceProps } from "../../lib/surfaces";
 import { errorMessage } from "@open8/api-client";
-import { PanelEmpty } from "../workspace/section";
+import { formatDateTime } from "../../lib/dates";
+import { PanelEmpty, TextLink } from "../workspace/section";
 import { useWorkspace } from "../workspace/workspace-context";
 import { openCallDetail } from "../dispatch/calls-surface";
 import { openBolo } from "../records/bolos-surface";
 import { openCivilian } from "../records/civilians-surface";
 import { openRecordDetail } from "../records/records-surface";
+import { recordStatusLabel } from "../records/shared";
 
 const PAGE_SIZE = 50;
+
+const STATUS_LABELS: Record<string, string> = {
+  inactive: "Called off",
+  "off duty": "Ended"
+};
 
 const TYPE_LABELS: Record<CadHistoryEntityType, string> = {
   call: "Calls",
@@ -36,15 +39,9 @@ const TYPE_LABELS: Record<CadHistoryEntityType, string> = {
 };
 
 /**
- * The CAD history panel: a filterable, paginated read over closed/inactive
- * CAD entities (resolved/cancelled calls, completed unit sessions, past BOLOs, closed
- * warrants/citations, arrests, and removed dispatch notes). Retention is a
- * non-destructive read window — the server only returns history within the
- * community's retention window.
- *
- * Every row that carries an id opens the thing it refers to: records and BOLOs open
- * their own float, calls (and the dispatch notes written on them) open the calls
- * board, and any row naming a character cross-links to that civilian's profile.
+ * Closed and past CAD entries: resolved calls, ended duty sessions, old BOLOs, closed
+ * records and removed notes, filtered by type and date. The server only returns what is
+ * inside the community's retention window. Rows open what they refer to.
  */
 export function HistorySurface({ access }: SurfaceProps) {
   const ws = useWorkspace();
@@ -117,58 +114,54 @@ export function HistorySurface({ access }: SurfaceProps) {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="space-y-2 border-b border-border px-3 py-2">
+      <div className="space-y-2 px-4 pb-2">
         <div className="flex flex-wrap gap-1.5">
-          {cadHistoryEntityTypes.map((type) => {
-            const active = selected.has(type);
-            return (
-              <button
-                key={type}
-                type="button"
-                onClick={() => toggleType(type)}
-                className="outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-full"
-                aria-pressed={active}
-              >
-                <Badge variant={active ? "primary" : "outline"}>{TYPE_LABELS[type]}</Badge>
-              </button>
-            );
-          })}
+          {cadHistoryEntityTypes.map((type) => (
+            <button
+              key={type}
+              type="button"
+              onClick={() => toggleType(type)}
+              aria-pressed={selected.has(type)}
+              className={cn(
+                "h-8 rounded px-3 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                selected.has(type)
+                  ? "bg-foreground text-background"
+                  : "bg-secondary hover:bg-accent"
+              )}
+            >
+              {TYPE_LABELS[type]}
+            </button>
+          ))}
         </div>
-        <div className="grid grid-cols-2 gap-2">
-          <Field>
-            <FieldLabel className="text-xs">From</FieldLabel>
-            <FieldControl>
-              <Input
-                type="date"
-                value={from}
-                onChange={(event) => {
-                  setPage(0);
-                  setFrom(event.target.value);
-                }}
-                className="h-8"
-              />
-            </FieldControl>
-          </Field>
-          <Field>
-            <FieldLabel className="text-xs">To</FieldLabel>
-            <FieldControl>
-              <Input
-                type="date"
-                value={to}
-                onChange={(event) => {
-                  setPage(0);
-                  setTo(event.target.value);
-                }}
-                className="h-8"
-              />
-            </FieldControl>
-          </Field>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+          <label className="flex items-center gap-2">
+            From
+            <Input
+              type="date"
+              value={from}
+              onChange={(event) => {
+                setPage(0);
+                setFrom(event.target.value);
+              }}
+              className="h-8 w-36"
+            />
+          </label>
+          <label className="flex items-center gap-2">
+            to
+            <Input
+              type="date"
+              value={to}
+              onChange={(event) => {
+                setPage(0);
+                setTo(event.target.value);
+              }}
+              className="h-8 w-36"
+            />
+          </label>
+          {data?.retentionDays != null ? (
+            <span className="text-muted-foreground">Goes back {data.retentionDays} days</span>
+          ) : null}
         </div>
-        {data?.retentionDays != null ? (
-          <p className="text-xs text-muted-foreground">
-            History older than {data.retentionDays} days isn't shown.
-          </p>
-        ) : null}
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto">
@@ -182,12 +175,15 @@ export function HistorySurface({ access }: SurfaceProps) {
           />
         ) : query.data.entries.length === 0 ? (
           <PanelEmpty
-            icon={<History aria-hidden />}
-            title="Nothing in this window"
-            description="Closed calls, finished duty sessions, past BOLOs and closed records land here. Widen the date range or clear the type filters."
+            title="Nothing here yet"
+            description={
+              types.length > 0 || from || to
+                ? "Try other dates or types."
+                : "Closed calls, duty sessions and records show up here."
+            }
           />
         ) : (
-          <ul className="divide-y divide-border">
+          <ul>
             {query.data.entries.map((entry) => (
               <HistoryRow
                 key={`${entry.entityType}:${entry.id}`}
@@ -200,27 +196,31 @@ export function HistorySurface({ access }: SurfaceProps) {
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-2 border-t border-border px-3 py-2 text-xs text-muted-foreground">
-        <span>{total === 0 ? "No results" : `Showing ${start}–${end} of ${total}`}</span>
-        <div className="flex gap-1">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={page === 0 || query.isFetching}
-            onClick={() => setPage((p) => Math.max(0, p - 1))}
-          >
-            Previous
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={end >= total || query.isFetching}
-            onClick={() => setPage((p) => p + 1)}
-          >
-            Next
-          </Button>
+      {total > PAGE_SIZE ? (
+        <div className="flex items-center justify-between gap-2 px-4 py-3 text-sm text-muted-foreground">
+          <span>
+            {start} to {end} of {total}
+          </span>
+          <div className="flex gap-1">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page === 0 || query.isFetching}
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+            >
+              Previous
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={end >= total || query.isFetching}
+              onClick={() => setPage((p) => p + 1)}
+            >
+              Next
+            </Button>
+          </div>
         </div>
-      </div>
+      ) : null}
     </div>
   );
 }
@@ -234,45 +234,38 @@ function HistoryRow({
   onOpen?: () => void;
   onOpenCharacter?: () => void;
 }) {
+  const details = [
+    entry.subtitle === entry.characterName ? null : entry.subtitle,
+    entry.callNumber !== null && entry.entityType !== "call" && entry.entityType !== "note"
+      ? `call #${entry.callNumber}`
+      : null
+  ].filter(Boolean);
   return (
-    <li className="flex items-start gap-3 px-3 py-2.5 transition-colors hover:bg-accent/40">
-      <span className="min-w-0 flex-1">
-        {onOpen ? (
-          <button
-            type="button"
-            onClick={onOpen}
-            className="block max-w-full truncate text-left text-sm font-medium text-primary underline-offset-2 outline-none hover:underline focus-visible:underline"
-          >
-            {entry.title}
-          </button>
-        ) : (
-          <span className="block truncate text-sm font-medium">{entry.title}</span>
-        )}
-        <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-          {new Date(entry.occurredAt).toLocaleString()}
-          {entry.subtitle ? ` · ${entry.subtitle}` : ""}
-          {entry.callNumber !== null && entry.entityType !== "call" ? ` · call #${entry.callNumber}` : ""}
-        </span>
-        {entry.characterName ? (
-          <span className="mt-0.5 block text-xs">
-            {onOpenCharacter ? (
-              <button
-                type="button"
-                onClick={onOpenCharacter}
-                className="text-primary underline-offset-2 outline-none hover:underline focus-visible:underline"
-              >
+    <li className="flex items-start gap-3 px-4 py-2 text-sm">
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-semibold">
+          {onOpen ? <TextLink onClick={onOpen}>{entry.title}</TextLink> : entry.title}
+        </p>
+        {details.length > 0 || entry.characterName ? (
+          <p className="truncate text-muted-foreground">
+            {details.join(", ")}
+            {details.length > 0 && entry.characterName ? ", " : null}
+            {entry.characterName && onOpenCharacter ? (
+              <TextLink onClick={onOpenCharacter} className="font-normal">
                 {entry.characterName}
-              </button>
+              </TextLink>
             ) : (
-              <span className="text-muted-foreground">{entry.characterName}</span>
+              entry.characterName
             )}
-          </span>
+          </p>
         ) : null}
-      </span>
-      <span className="flex shrink-0 flex-col items-end gap-1">
-        <Badge variant="outline">{TYPE_LABELS[entry.entityType]}</Badge>
-        {entry.status ? <span className="text-xs text-muted-foreground">{entry.status}</span> : null}
-      </span>
+      </div>
+      <div className="shrink-0 text-right text-muted-foreground">
+        <time dateTime={entry.occurredAt}>{formatDateTime(entry.occurredAt)}</time>
+        {entry.status ? (
+          <p>{STATUS_LABELS[entry.status] ?? recordStatusLabel(entry.status)}</p>
+        ) : null}
+      </div>
     </li>
   );
 }

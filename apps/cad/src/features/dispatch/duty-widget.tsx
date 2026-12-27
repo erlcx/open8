@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, LogOut, PhoneCall, UserPlus } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import {
   Button,
   DropdownMenu,
@@ -19,9 +19,7 @@ import { invalidateDispatch, unitsQuery } from "../../lib/query";
 import { useWorkspace } from "../workspace/workspace-context";
 import { openCallDetail } from "./calls-surface";
 import { GoOnDutyDialog } from "./go-on-duty-dialog";
-import { UnitStatusBadge } from "./shared";
-
-/** The widget reads the same websocket-fed units key as the board surfaces. */
+import { UnitStatus } from "./shared";
 
 /**
  * The Top Bar duty widget: the member's own duty loop, available from every
@@ -70,8 +68,7 @@ export function DutyWidget({ access }: { access: CadAccess }) {
   if (!myUnit) {
     return (
       <>
-        <Button size="sm" variant="outline" className="h-7 px-2.5" onClick={() => setOnDutyOpen(true)}>
-          <UserPlus aria-hidden />
+        <Button size="sm" variant="outline" onClick={() => setOnDutyOpen(true)}>
           Go on duty
         </Button>
         <GoOnDutyDialog
@@ -87,21 +84,20 @@ export function DutyWidget({ access }: { access: CadAccess }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="sm" variant="outline" className="h-7 gap-1.5 px-2">
-          <span className="font-mono text-xs font-medium">{myUnit.callsign ?? "On duty"}</span>
-          <UnitStatusBadge status={myUnit.status} />
+        <Button size="sm" variant="outline" className="gap-2.5">
+          <span className="text-callsign">{myUnit.callsign ?? "On duty"}</span>
+          <UnitStatus status={myUnit.status} />
           <ChevronDown aria-hidden className="size-3.5 text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-[13rem]">
         <DropdownMenuLabel>
-          {myUnit.memberName} · {myUnit.departmentName ?? "No department"}
+          {[myUnit.memberName, myUnit.department?.name].filter(Boolean).join(", ")}
         </DropdownMenuLabel>
         {myUnit.assignedCallId && myUnit.assignedCallNumber !== null && canOpenCalls ? (
           <DropdownMenuItem
             onSelect={() => openCallDetail(ws, access, myUnit.assignedCallId!, myUnit.assignedCallNumber)}
           >
-            <PhoneCall aria-hidden className="size-4" />
             Open call #{myUnit.assignedCallNumber}
           </DropdownMenuItem>
         ) : null}
@@ -121,7 +117,6 @@ export function DutyWidget({ access }: { access: CadAccess }) {
         ))}
         <DropdownMenuSeparator />
         <DropdownMenuItem disabled={offDuty.isPending} onSelect={() => offDuty.mutate()}>
-          <LogOut aria-hidden className="size-4" />
           Go off duty
         </DropdownMenuItem>
       </DropdownMenuContent>

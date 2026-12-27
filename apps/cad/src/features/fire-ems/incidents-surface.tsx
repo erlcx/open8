@@ -1,18 +1,10 @@
 import { useMemo, useState, type ChangeEvent } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  CheckCircle2,
-  Flame,
-  HeartPulse,
-  LifeBuoy,
-  Pencil,
-  Plus,
-  Search,
-  Trash2
-} from "lucide-react";
+import { Search, Trash2 } from "lucide-react";
 import {
   Badge,
   Button,
+  DepartmentPlate,
   ErrorState,
   Field,
   FieldControl,
@@ -21,8 +13,6 @@ import {
   Input,
   LoadingState,
   PanelToolbar,
-  SegmentedControl,
-  SegmentedControlItem,
   Select,
   SelectContent,
   SelectItem,
@@ -40,12 +30,22 @@ import { useIncidentTypes } from "../../lib/cad-options";
 import { openCallDetail } from "../dispatch/calls-surface";
 import { openCivilian } from "../records/civilians-surface";
 import { PanelHeaderSlot } from "../workspace/panel-header-slot";
-import { PanelEmpty, SectionEmpty, SectionHeading } from "../workspace/section";
+import { formatDateTime } from "../../lib/dates";
+import { placeLabel } from "../dispatch/shared";
+import {
+  DetailHeader,
+  PanelEmpty,
+  PanelRow,
+  RowList,
+  SectionEmpty,
+  SectionHeading,
+  TextLink
+} from "../workspace/section";
 import { useConfirm } from "../workspace/use-confirm";
 import { useWorkspace } from "../workspace/workspace-context";
 import { useDebounced } from "../../lib/use-debounced";
 import { IncidentForm } from "./incident-form-dialog";
-import { IncidentStatusBadge, IncidentTypeBadge } from "./shared";
+import { IncidentType } from "./shared";
 
 const ALL_TYPES = "__all__";
 
@@ -64,7 +64,6 @@ export function IncidentsSurface({ access }: SurfaceProps) {
     ws.openFloat({
       dedupeKey: `incident:${incidentId}`,
       title: incidentNumber ? `Incident #${incidentNumber}` : "Incident report",
-      icon: <Flame />,
       w: 620,
       h: 660,
       render: (ctl) => (
@@ -123,7 +122,6 @@ function IncidentsList({
   return (
     <div className="flex h-full flex-col">
       <PanelHeaderSlot>
-        {incidents.data ? <Badge variant="neutral">{filtered.length}</Badge> : null}
         {canManage ? (
           <Button
             type="button"
@@ -132,7 +130,6 @@ function IncidentsList({
               ws.openFloat({
                 dedupeKey: "new-incident",
                 title: "New incident report",
-                icon: <Flame />,
                 w: 600,
                 h: 640,
                 render: (ctl) => (
@@ -148,33 +145,34 @@ function IncidentsList({
               })
             }
           >
-            <Plus aria-hidden />
             New report
           </Button>
         ) : null}
       </PanelHeaderSlot>
 
-      <div className="border-b border-border px-3 py-2">
-        <SegmentedControl value={status} onValueChange={(value) => value && setStatus(value as StatusFilter)}>
-          <SegmentedControlItem value="all">All</SegmentedControlItem>
-          <SegmentedControlItem value="draft">Drafts</SegmentedControlItem>
-          <SegmentedControlItem value="filed">Filed</SegmentedControlItem>
-        </SegmentedControl>
-      </div>
-
-      <PanelToolbar>
-        <div className="relative min-w-0 flex-1">
+      <PanelToolbar className="flex-wrap">
+        <div className="relative min-w-40 flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Structure fire, Pine Avenue, 118…"
+            placeholder="Structure fire, Pine Avenue"
             className="h-8 pl-8"
             aria-label="Search incident reports"
           />
         </div>
+        <Select value={status} onValueChange={(value) => value && setStatus(value as StatusFilter)}>
+          <SelectTrigger className="h-8 w-28 shrink-0" aria-label="Report status">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All</SelectItem>
+            <SelectItem value="draft">Drafts</SelectItem>
+            <SelectItem value="filed">Filed</SelectItem>
+          </SelectContent>
+        </Select>
         <Select value={type} onValueChange={(value) => value && setType(value)}>
-          <SelectTrigger className="h-8 w-[7rem] text-xs" aria-label="Incident type">
+          <SelectTrigger className="h-8 w-32 shrink-0" aria-label="Incident type">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -199,55 +197,31 @@ function IncidentsList({
           />
         ) : filtered.length === 0 ? (
           <PanelEmpty
-            icon={<Flame aria-hidden />}
             title={search ? "No matching reports" : "No incident reports"}
             description={
               search
-                ? "No report matches that number, title or location."
-                : "Reports written up after a fire, medical or rescue call show up here."
+                ? "Try a number, a title or a street."
+                : "Reports from fire, medical and rescue calls show up here."
             }
           />
         ) : (
-          <ul className="divide-y divide-border">
+          <ul>
             {filtered.map((incident) => (
               <li key={incident.id}>
-                <button
-                  type="button"
-                  onClick={() => onSelect(incident.id, incident.incidentNumber)}
-                  className="flex w-full items-start gap-3 px-3 py-2.5 text-left outline-none transition-colors hover:bg-accent focus-visible:bg-accent [[data-density=compact]_&]:py-1.5"
-                >
+                <PanelRow onClick={() => onSelect(incident.id, incident.incidentNumber)}>
+                  <span className="min-w-8 shrink-0 tabular-nums text-muted-foreground">
+                    #{incident.incidentNumber}
+                  </span>
                   <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-2">
-                      <span className="font-mono text-xs text-muted-foreground">#{incident.incidentNumber}</span>
-                      <span className="truncate text-sm font-medium">{incident.title}</span>
+                    <span className="block truncate font-semibold">{incident.title}</span>
+                    <span className="block truncate text-muted-foreground">
+                      {[incident.location, formatDateTime(incident.occurredAt)].filter(Boolean).join(", ")}
                     </span>
-                    <span className="mt-0.5 block text-xs text-muted-foreground">
-                      {new Date(incident.occurredAt).toLocaleString()}
-                      {incident.departmentName ? ` · ${incident.departmentName}` : ""}
-                      {incident.callNumber ? ` · Call #${incident.callNumber}` : ""}
-                    </span>
-                    {incident.patientNoteCount > 0 || incident.rescueLogCount > 0 ? (
-                      <span className="mt-1 flex items-center gap-3 text-xs text-muted-foreground">
-                        {incident.patientNoteCount > 0 ? (
-                          <span className="flex items-center gap-1">
-                            <HeartPulse aria-hidden className="size-3" />
-                            {incident.patientNoteCount}
-                          </span>
-                        ) : null}
-                        {incident.rescueLogCount > 0 ? (
-                          <span className="flex items-center gap-1">
-                            <LifeBuoy aria-hidden className="size-3" />
-                            {incident.rescueLogCount}
-                          </span>
-                        ) : null}
-                      </span>
-                    ) : null}
                   </span>
-                  <span className="flex shrink-0 flex-col items-end gap-1">
-                    <IncidentTypeBadge type={incident.type} />
-                    <IncidentStatusBadge status={incident.status} />
-                  </span>
-                </button>
+                  {incident.status === "draft" ? <Badge variant="warning">Draft</Badge> : null}
+                  <IncidentType type={incident.type} />
+                  {incident.department ? <DepartmentPlate department={incident.department} /> : null}
+                </PanelRow>
               </li>
             ))}
           </ul>
@@ -298,7 +272,7 @@ function IncidentDetailView({
     mutationFn: () => api.deleteIncident(incidentId),
     onSuccess: () => {
       invalidate();
-      toast({ title: "Report removed", variant: "success" });
+      toast({ title: "Report deleted", variant: "success" });
       onClose();
     },
     onError: (error) => toast({ title: errorMessage(error), variant: "destructive" })
@@ -307,66 +281,27 @@ function IncidentDetailView({
   const incident = detail.data?.incident;
   const canOpenCalls = canOpenSurface("dispatch-calls");
 
+  const openEdit = () =>
+    openFloat({
+      dedupeKey: `edit-incident:${incidentId}`,
+      title: `Edit incident #${incident!.incidentNumber}`,
+      w: 600,
+      h: 640,
+      render: (ctl) => (
+        <IncidentForm
+          access={access}
+          incident={incident}
+          onSaved={() => {
+            ctl.close();
+            invalidate();
+          }}
+          onCancel={ctl.close}
+        />
+      )
+    });
+
   return (
     <div className="flex h-full flex-col">
-      {canManage && incident ? (
-        <div className="flex items-center gap-2 border-b border-border p-2">
-          <div className="ml-auto flex items-center gap-2">
-            {incident.status === "draft" ? (
-              <Button size="xs" onClick={() => file.mutate()} loading={file.isPending}>
-                <CheckCircle2 aria-hidden />
-                File report
-              </Button>
-            ) : null}
-            <Button
-              variant="outline"
-              size="xs"
-              onClick={() =>
-                openFloat({
-                  dedupeKey: `edit-incident:${incidentId}`,
-                  title: `Edit incident #${incident.incidentNumber}`,
-                  icon: <Pencil />,
-                  w: 600,
-                  h: 640,
-                  render: (ctl) => (
-                    <IncidentForm
-                      access={access}
-                      incident={incident}
-                      onSaved={() => {
-                        ctl.close();
-                        invalidate();
-                      }}
-                      onCancel={ctl.close}
-                    />
-                  )
-                })
-              }
-            >
-              <Pencil aria-hidden />
-              Edit
-            </Button>
-            <IconButton
-              size="sm"
-              variant="ghost"
-              label="Delete this report"
-              loading={remove.isPending}
-              onClick={() =>
-                confirm({
-                  title: `Delete incident #${incident.incidentNumber}?`,
-                  description:
-                    "This permanently removes the report along with its patient care notes and rescue log. This can't be undone.",
-                  confirmLabel: "Delete report",
-                  destructive: true,
-                  onConfirm: () => remove.mutateAsync().then(() => undefined)
-                })
-              }
-            >
-              <Trash2 />
-            </IconButton>
-          </div>
-        </div>
-      ) : null}
-
       <div className="min-h-0 flex-1 overflow-auto">
         {detail.isPending ? (
           <LoadingState label="Loading incident…" />
@@ -378,54 +313,88 @@ function IncidentDetailView({
           />
         ) : (
           <div className="space-y-5 p-4">
-            <header className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-sm text-muted-foreground">#{detail.data.incident.incidentNumber}</span>
-                <h2 className="text-lg font-semibold">{detail.data.incident.title}</h2>
-                <IncidentTypeBadge type={detail.data.incident.type} />
-                <IncidentStatusBadge status={detail.data.incident.status} />
+            <div className="space-y-3">
+              <DetailHeader
+                title={detail.data.incident.title}
+                meta={
+                  <>
+                    #{detail.data.incident.incidentNumber}
+                    {detail.data.incident.authorName ? ` by ${detail.data.incident.authorName}` : ""},{" "}
+                    {formatDateTime(detail.data.incident.occurredAt)}
+                  </>
+                }
+                actions={
+                  canManage ? (
+                    <>
+                      {detail.data.incident.status === "draft" ? (
+                        <Button size="sm" onClick={() => file.mutate()} loading={file.isPending}>
+                          File report
+                        </Button>
+                      ) : null}
+                      <Button variant="outline" size="sm" onClick={openEdit}>
+                        Edit
+                      </Button>
+                      <IconButton
+                        size="sm"
+                        variant="ghost"
+                        label="Delete this report"
+                        loading={remove.isPending}
+                        onClick={() =>
+                          confirm({
+                            title: `Delete incident #${detail.data.incident.incidentNumber}?`,
+                            description:
+                              "Its patient notes and rescue log are deleted too. This can't be undone.",
+                            confirmLabel: "Delete report",
+                            destructive: true,
+                            onConfirm: () => remove.mutateAsync().then(() => undefined)
+                          })
+                        }
+                      >
+                        <Trash2 />
+                      </IconButton>
+                    </>
+                  ) : null
+                }
+              />
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                <IncidentType type={detail.data.incident.type} />
+                {detail.data.department ? (
+                  <DepartmentPlate department={detail.data.department} />
+                ) : null}
+                {detail.data.incident.status === "draft" ? (
+                  <Badge variant="warning">Draft</Badge>
+                ) : detail.data.incident.filedAt ? (
+                  <span className="text-muted-foreground">
+                    Filed {formatDateTime(detail.data.incident.filedAt)}
+                  </span>
+                ) : null}
               </div>
-              <p className="text-sm text-muted-foreground">
-                {new Date(detail.data.incident.occurredAt).toLocaleString()}
-                {detail.data.department ? ` · ${detail.data.department.name}` : ""}
-                {detail.data.incident.authorName ? ` · ${detail.data.incident.authorName}` : ""}
-                {detail.data.incident.filedAt
-                  ? ` · filed ${new Date(detail.data.incident.filedAt).toLocaleString()}`
-                  : ""}
-              </p>
-              {detail.data.incident.location || detail.data.incident.postal ? (
-                <p className="text-sm text-muted-foreground">
-                  {[
-                    detail.data.incident.location,
-                    detail.data.incident.postal ? `Postal ${detail.data.incident.postal}` : null
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
+              {placeLabel(detail.data.incident) ? (
+                <p className="font-semibold">{placeLabel(detail.data.incident)}</p>
               ) : null}
               {detail.data.call ? (
-                <p className="text-sm text-muted-foreground">
-                  Linked to{" "}
+                <p className="text-sm">
+                  From{" "}
                   {canOpenCalls ? (
-                    <button
-                      type="button"
-                      onClick={() => openCallDetail(ws, ws.access, detail.data.call!.id, detail.data.call!.callNumber)}
-                      className="font-medium text-primary underline-offset-2 hover:underline"
+                    <TextLink
+                      onClick={() =>
+                        openCallDetail(ws, ws.access, detail.data.call!.id, detail.data.call!.callNumber)
+                      }
                     >
                       call #{detail.data.call.callNumber}
-                    </button>
+                    </TextLink>
                   ) : (
-                    <span className="font-medium">call #{detail.data.call.callNumber}</span>
-                  )}{" "}
-                  — {detail.data.call.type}
+                    `call #${detail.data.call.callNumber}`
+                  )}
+                  , {detail.data.call.type}
                 </p>
               ) : null}
-            </header>
+            </div>
 
             {detail.data.incident.narrative ? (
               <p className="whitespace-pre-wrap text-sm">{detail.data.incident.narrative}</p>
             ) : (
-              <p className="text-sm text-muted-foreground">No narrative recorded.</p>
+              <p className="text-sm text-muted-foreground">No report text yet.</p>
             )}
 
             {detail.data.patientCareNotesEnabled ? (
@@ -500,7 +469,7 @@ function PatientNotesSection({
       setVitals({ bp: "", hr: "", rr: "", spo2: "" });
       setNarrative("");
       onChanged();
-      toast({ title: "Patient note added", variant: "success" });
+      toast({ title: "Patient added", variant: "success" });
     },
     onError: (error) => toast({ title: errorMessage(error), variant: "destructive" })
   });
@@ -509,94 +478,72 @@ function PatientNotesSection({
     mutationFn: (noteId: string) => api.removePatientNote(incidentId, noteId),
     onSuccess: () => {
       onChanged();
-      toast({ title: "Patient note removed", variant: "success" });
+      toast({ title: "Patient note deleted", variant: "success" });
     },
     onError: (error) => toast({ title: errorMessage(error), variant: "destructive" })
   });
 
   return (
-    <section className="space-y-2 border-t border-border pt-4">
-      <SectionHeading icon={<HeartPulse aria-hidden />}>Patient care notes</SectionHeading>
+    <section className="space-y-3">
+      <SectionHeading>Patients</SectionHeading>
 
       {detail.patientNotes.length === 0 ? (
-        <SectionEmpty
-          icon={<HeartPulse aria-hidden />}
-          title="No patient care notes"
-          description={canManage ? "Record patient contacts, vitals and transport below." : undefined}
-        />
+        <SectionEmpty>No patients.</SectionEmpty>
       ) : (
-        <ul className="space-y-1.5">
+        <RowList>
           {detail.patientNotes.map((note) => (
-            <li key={note.id} className="rounded-md border border-border px-3 py-2 text-sm">
-              <div className="flex items-start gap-2">
-                <div className="min-w-0 flex-1">
+            <li key={note.id} className="flex items-start gap-3 py-3 text-sm first:pt-0">
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className="font-semibold">
                   {note.patientCharacterId && note.patientCharacterName && canOpenCivilians ? (
-                    // The patient is a registered character — the crew should be
-                    // one click from their record, not reading a name off a page.
-                    <button
-                      type="button"
+                    <TextLink
                       onClick={() =>
-                        openCivilian(
-                          ws,
-                          ws.access,
-                          note.patientCharacterId!,
-                          note.patientCharacterName
-                        )
+                        openCivilian(ws, ws.access, note.patientCharacterId!, note.patientCharacterName)
                       }
-                      className="font-medium text-primary underline-offset-2 hover:underline"
                     >
                       {note.patientCharacterName}
-                    </button>
-                  ) : note.patientName || note.patientCharacterName ? (
-                    <p className="font-medium">{note.patientCharacterName ?? note.patientName}</p>
-                  ) : null}
-                  {note.chiefComplaint ? (
-                    <p className="text-xs">
-                      <span className="font-medium text-muted-foreground">CC:</span> {note.chiefComplaint}
-                    </p>
-                  ) : null}
-                  {note.vitals && Object.values(note.vitals).some(Boolean) ? (
-                    <div className="mt-0.5 flex flex-wrap gap-1">
-                      {note.vitals.bp ? <VitalChip label="BP" value={note.vitals.bp} /> : null}
-                      {note.vitals.hr ? <VitalChip label="HR" value={note.vitals.hr} /> : null}
-                      {note.vitals.rr ? <VitalChip label="RR" value={note.vitals.rr} /> : null}
-                      {note.vitals.spo2 ? <VitalChip label="SpO₂" value={note.vitals.spo2} /> : null}
-                    </div>
-                  ) : null}
-                  <p className="mt-0.5 whitespace-pre-wrap break-words">{note.narrative}</p>
-                  {note.transport ? (
-                    <p className="mt-0.5 text-xs">
-                      <span className="font-medium text-muted-foreground">Transport:</span> {note.transport}
-                    </p>
-                  ) : null}
-                  <span className="mt-1 block text-xs text-muted-foreground">
-                    {note.authorName ?? "Staff"} · {new Date(note.createdAt).toLocaleString()}
-                  </span>
-                </div>
-                {canManage ? (
-                  <IconButton
-                    size="xs"
-                    variant="ghost"
-                    label="Delete this patient note"
-                    loading={remove.isPending && remove.variables === note.id}
-                    onClick={() =>
-                      onConfirm({
-                        title: "Delete this patient note?",
-                        description:
-                          "The patient contact, vitals and care narrative are removed from the report. This can't be undone.",
-                        confirmLabel: "Delete note",
-                        destructive: true,
-                        onConfirm: () => remove.mutateAsync(note.id).then(() => undefined)
-                      })
-                    }
-                  >
-                    <Trash2 />
-                  </IconButton>
+                    </TextLink>
+                  ) : (
+                    note.patientCharacterName ?? note.patientName ?? "Unnamed patient"
+                  )}
+                  {note.chiefComplaint ? `, ${note.chiefComplaint}` : ""}
+                </p>
+                {note.vitals && Object.values(note.vitals).some(Boolean) ? (
+                  <p className="flex flex-wrap gap-x-4 tabular-nums">
+                    {note.vitals.bp ? <Vital label="BP" value={note.vitals.bp} /> : null}
+                    {note.vitals.hr ? <Vital label="HR" value={note.vitals.hr} /> : null}
+                    {note.vitals.rr ? <Vital label="RR" value={note.vitals.rr} /> : null}
+                    {note.vitals.spo2 ? <Vital label="SpO₂" value={note.vitals.spo2} /> : null}
+                  </p>
                 ) : null}
+                <p className="whitespace-pre-wrap break-words">{note.narrative}</p>
+                {note.transport ? <p>{note.transport}</p> : null}
+                <p className="text-muted-foreground">
+                  {note.authorName ?? "Staff"}, {formatDateTime(note.createdAt)}
+                </p>
               </div>
+              {canManage ? (
+                <IconButton
+                  size="xs"
+                  variant="ghost"
+                  label="Delete this patient note"
+                  loading={remove.isPending && remove.variables === note.id}
+                  onClick={() =>
+                    onConfirm({
+                      title: "Delete this patient note?",
+                      description: "The patient's vitals and care notes go with it. This can't be undone.",
+                      confirmLabel: "Delete note",
+                      destructive: true,
+                      onConfirm: () => remove.mutateAsync(note.id).then(() => undefined)
+                    })
+                  }
+                >
+                  <Trash2 />
+                </IconButton>
+              ) : null}
             </li>
           ))}
-        </ul>
+        </RowList>
       )}
 
       {canManage ? (
@@ -644,7 +591,7 @@ function PatientNotesSection({
                 <Input
                   value={transport}
                   onChange={(event) => setTransport(event.target.value)}
-                  placeholder="Transported to St. Mary's"
+                  placeholder="Taken to Liberty General"
                   maxLength={200}
                 />
               </FieldControl>
@@ -655,7 +602,7 @@ function PatientNotesSection({
                 <Textarea
                   value={narrative}
                   onChange={(event) => setNarrative(event.target.value)}
-                  placeholder="Patient presented with…"
+                  placeholder="Alert, chest pain for 20 minutes, given oxygen"
                   rows={2}
                   maxLength={5000}
                 />
@@ -663,8 +610,7 @@ function PatientNotesSection({
             </Field>
             <div>
               <Button type="submit" size="sm" variant="outline" loading={add.isPending} disabled={!narrative.trim()}>
-                <Plus aria-hidden />
-                Add note
+                Add patient
               </Button>
             </div>
           </Stack>
@@ -674,12 +620,11 @@ function PatientNotesSection({
   );
 }
 
-/** A compact vitals reading chip (e.g. "BP 120/80"). */
-function VitalChip({ label, value }: { label: string; value: string }) {
+/** One reading, such as "BP 120/80". */
+function Vital({ label, value }: { label: string; value: string }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded bg-muted/60 px-1.5 py-0.5 text-[11px] tabular-nums">
-      <span className="font-medium text-muted-foreground">{label}</span>
-      {value}
+    <span>
+      <span className="text-muted-foreground">{label}</span> {value}
     </span>
   );
 }
@@ -711,7 +656,7 @@ function RescueLogsSection({
       setDescription("");
       setOutcome("");
       onChanged();
-      toast({ title: "Rescue log added", variant: "success" });
+      toast({ title: "Entry added", variant: "success" });
     },
     onError: (error) => toast({ title: errorMessage(error), variant: "destructive" })
   });
@@ -720,58 +665,50 @@ function RescueLogsSection({
     mutationFn: (entryId: string) => api.removeRescueLog(incidentId, entryId),
     onSuccess: () => {
       onChanged();
-      toast({ title: "Rescue log removed", variant: "success" });
+      toast({ title: "Entry deleted", variant: "success" });
     },
     onError: (error) => toast({ title: errorMessage(error), variant: "destructive" })
   });
 
   return (
-    <section className="space-y-2 border-t border-border pt-4">
-      <SectionHeading icon={<LifeBuoy aria-hidden />}>Rescue log</SectionHeading>
+    <section className="space-y-3">
+      <SectionHeading>Rescue log</SectionHeading>
 
       {detail.rescueLogs.length === 0 ? (
-        <SectionEmpty
-          icon={<LifeBuoy aria-hidden />}
-          title="No rescue actions logged"
-          description={canManage ? "Log what the crew did, in the order they did it." : undefined}
-        />
+        <SectionEmpty>Nothing logged yet.</SectionEmpty>
       ) : (
-        <ul className="space-y-1.5">
+        <RowList>
           {detail.rescueLogs.map((entry) => (
-            <li key={entry.id} className="rounded-md border border-border px-3 py-2 text-sm">
-              <div className="flex items-start gap-2">
-                <div className="min-w-0 flex-1">
-                  <p className="whitespace-pre-wrap break-words">{entry.description}</p>
-                  {entry.outcome ? (
-                    <p className="text-xs text-muted-foreground">Outcome: {entry.outcome}</p>
-                  ) : null}
-                  <span className="mt-1 block text-xs text-muted-foreground">
-                    {entry.authorName ?? "Staff"} · {new Date(entry.occurredAt).toLocaleString()}
-                  </span>
-                </div>
-                {canManage ? (
-                  <IconButton
-                    size="xs"
-                    variant="ghost"
-                    label="Delete this log entry"
-                    loading={remove.isPending && remove.variables === entry.id}
-                    onClick={() =>
-                      onConfirm({
-                        title: "Delete this log entry?",
-                        description: "The action and its outcome are removed from the report. This can't be undone.",
-                        confirmLabel: "Delete entry",
-                        destructive: true,
-                        onConfirm: () => remove.mutateAsync(entry.id).then(() => undefined)
-                      })
-                    }
-                  >
-                    <Trash2 />
-                  </IconButton>
-                ) : null}
+            <li key={entry.id} className="flex items-start gap-3 py-3 text-sm first:pt-0">
+              <div className="min-w-0 flex-1">
+                <p className="whitespace-pre-wrap break-words">{entry.description}</p>
+                {entry.outcome ? <p>{entry.outcome}</p> : null}
+                <p className="text-muted-foreground">
+                  {entry.authorName ?? "Staff"}, {formatDateTime(entry.occurredAt)}
+                </p>
               </div>
+              {canManage ? (
+                <IconButton
+                  size="xs"
+                  variant="ghost"
+                  label="Delete this log entry"
+                  loading={remove.isPending && remove.variables === entry.id}
+                  onClick={() =>
+                    onConfirm({
+                      title: "Delete this log entry?",
+                      description: "This can't be undone.",
+                      confirmLabel: "Delete entry",
+                      destructive: true,
+                      onConfirm: () => remove.mutateAsync(entry.id).then(() => undefined)
+                    })
+                  }
+                >
+                  <Trash2 />
+                </IconButton>
+              ) : null}
             </li>
           ))}
-        </ul>
+        </RowList>
       )}
 
       {canManage ? (
@@ -806,8 +743,7 @@ function RescueLogsSection({
             </Field>
             <div>
               <Button type="submit" size="sm" variant="outline" loading={add.isPending} disabled={!description.trim()}>
-                <Plus aria-hidden />
-                Add log entry
+                Add entry
               </Button>
             </div>
           </Stack>

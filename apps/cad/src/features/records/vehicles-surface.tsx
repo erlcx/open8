@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Car, Flag, Pencil, Plus, Search, StickyNote, Trash2, X } from "lucide-react";
+import { Search, Trash2 } from "lucide-react";
 import {
-  Badge,
   Button,
   ContextMenu,
   ContextMenuContent,
@@ -16,7 +15,6 @@ import {
   Input,
   LoadingState,
   PanelToolbar,
-  Stack,
   Textarea,
   useToast
 } from "@open8/ui";
@@ -27,14 +25,23 @@ import { errorMessage } from "@open8/api-client";
 import { useDebounced } from "../../lib/use-debounced";
 import { ActivityFeed } from "../workspace/activity-feed";
 import { PanelHeaderSlot } from "../workspace/panel-header-slot";
-import { PanelEmpty, SectionEmpty, SectionHeading } from "../workspace/section";
+import { formatDateTime } from "../../lib/dates";
+import {
+  DetailHeader,
+  PanelEmpty,
+  PanelRow,
+  SectionEmpty,
+  SectionHeading,
+  TextLink
+} from "../workspace/section";
 import { useConfirm } from "../workspace/use-confirm";
 import { useSurfaceTarget, useWorkspace } from "../workspace/workspace-context";
 import { VehicleForm } from "./vehicle-form-dialog";
 import { BoloAlerts } from "./bolos-surface";
 import { openCivilian } from "./civilians-surface";
 import { FieldGrid } from "./field-grid";
-import { VehiclePresenceBadge } from "./in-game-badge";
+import { VehiclePresence } from "./in-game-badge";
+import { DangerBadge, DangerNotice } from "./shared";
 
 /**
  * The vehicle registry panel: search by plate / owner, then a detail with the
@@ -54,8 +61,7 @@ export function openVehicle(
 ) {
   ws.openFloat({
     dedupeKey: `vehicle:${vehicleId}`,
-    title: plate ? `Vehicle · ${plate}` : "Vehicle",
-    icon: <Car />,
+    title: plate ? `Vehicle ${plate}` : "Vehicle",
     w: 560,
     h: 600,
     render: () => (
@@ -125,7 +131,6 @@ function VehicleSearch({
               ws.openFloat({
                 dedupeKey: "new-vehicle",
                 title: "Register vehicle",
-                icon: <Car />,
                 w: 540,
                 h: 560,
                 render: (ctl) => (
@@ -141,8 +146,7 @@ function VehicleSearch({
               })
             }
           >
-            <Plus aria-hidden />
-            Register
+            Register vehicle
           </Button>
         ) : null}
       </PanelHeaderSlot>
@@ -153,8 +157,8 @@ function VehicleSearch({
           <Input
             value={plate}
             onChange={(event) => setPlate(event.target.value)}
-            placeholder="ABC-123"
-            className="h-8 pl-8 uppercase placeholder:normal-case"
+            placeholder="XFL809"
+            className="h-8 pl-8 text-callsign [text-transform:uppercase] placeholder:font-normal"
             aria-label="Search by plate"
           />
         </div>
@@ -178,39 +182,29 @@ function VehicleSearch({
           />
         ) : results.data.vehicles.length === 0 ? (
           <PanelEmpty
-            icon={<Car aria-hidden />}
             title={params.plate || params.owner ? "No matching vehicles" : "No vehicles registered"}
             description={
               params.plate || params.owner
-                ? "No registered vehicle matches that plate or owner."
-                : "Vehicles registered in this community show up here."
+                ? "Try part of the plate, or the owner's name."
+                : "Vehicles show up here once they're registered."
             }
           />
         ) : (
-          <ul className="divide-y divide-border">
+          <ul>
             {results.data.vehicles.map((vehicle) => (
               <li key={vehicle.id}>
                 <ContextMenu>
                   <ContextMenuTrigger asChild>
-                    <button
-                      type="button"
-                      onClick={() => onSelect(vehicle.id, vehicle.plate)}
-                      className="flex w-full items-center gap-3 px-3 py-2.5 text-left outline-none transition-colors hover:bg-accent focus-visible:bg-accent [[data-density=compact]_&]:py-1.5"
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="block font-mono text-sm font-medium">{vehicle.plate}</span>
-                        <span className="block truncate text-xs text-muted-foreground">
-                          {vehicle.character.displayName}
-                        </span>
-                      </span>
-                      <VehiclePresenceBadge plate={vehicle.plate} />
+                    <PanelRow onClick={() => onSelect(vehicle.id, vehicle.plate)}>
+                      <span className="w-20 shrink-0 text-callsign">{vehicle.plate}</span>
+                      <span className="min-w-0 flex-1 truncate">{vehicle.character.displayName}</span>
+                      <VehiclePresence plate={vehicle.plate} />
                       {vehicle.activeFlags > 0 ? (
-                        <Badge variant="destructive" className="gap-1">
-                          <Flag aria-hidden className="size-3" />
-                          {vehicle.activeFlags}
-                        </Badge>
+                        <DangerBadge>
+                          {vehicle.activeFlags === 1 ? "Flagged" : `${vehicle.activeFlags} flags`}
+                        </DangerBadge>
                       ) : null}
-                    </button>
+                    </PanelRow>
                   </ContextMenuTrigger>
                   <ContextMenuContent className="min-w-[11rem]">
                     <ContextMenuItem onSelect={() => onSelect(vehicle.id, vehicle.plate)}>
@@ -260,41 +254,27 @@ function VehicleDetail({
     queryFn: () => api.getVehicle(vehicleId)
   });
 
+  const openEdit = () =>
+    openFloat({
+      dedupeKey: `edit-vehicle:${vehicleId}`,
+      title: `Edit vehicle ${detail.data!.vehicle.plate}`,
+      w: 540,
+      h: 560,
+      render: (ctl) => (
+        <VehicleForm
+          fields={detail.data!.fields}
+          vehicle={detail.data!.vehicle}
+          onSaved={() => {
+            ctl.close();
+            void detail.refetch();
+          }}
+          onCancel={ctl.close}
+        />
+      )
+    });
+
   return (
     <div className="flex h-full flex-col">
-      {canManage && detail.data ? (
-        <div className="flex items-center gap-2 border-b border-border p-2">
-          <Button
-            variant="outline"
-            size="xs"
-            className="ml-auto"
-            onClick={() =>
-              openFloat({
-                dedupeKey: `edit-vehicle:${vehicleId}`,
-                title: `Edit vehicle · ${detail.data!.vehicle.plate}`,
-                icon: <Pencil />,
-                w: 540,
-                h: 560,
-                render: (ctl) => (
-                  <VehicleForm
-                    fields={detail.data!.fields}
-                    vehicle={detail.data!.vehicle}
-                    onSaved={() => {
-                      ctl.close();
-                      void detail.refetch();
-                    }}
-                    onCancel={ctl.close}
-                  />
-                )
-              })
-            }
-          >
-            <Pencil aria-hidden />
-            Edit
-          </Button>
-        </div>
-      ) : null}
-
       <div className="min-h-0 flex-1 overflow-auto">
         {detail.isPending ? (
           <LoadingState label="Loading vehicle…" />
@@ -306,39 +286,47 @@ function VehicleDetail({
           />
         ) : (
           <div className="space-y-5 p-4">
-            <header>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-mono text-lg font-semibold">{detail.data.vehicle.plate}</h2>
-                <VehiclePresenceBadge plate={detail.data.vehicle.plate} />
-                {detail.data.flags.filter((flag) => flag.active).length > 0 ? (
-                  <Badge variant="destructive" className="gap-1">
-                    <Flag aria-hidden className="size-3" />
-                    {detail.data.flags.filter((flag) => flag.active).length} active flag
-                    {detail.data.flags.filter((flag) => flag.active).length === 1 ? "" : "s"}
-                  </Badge>
-                ) : null}
-              </div>
-              <p className="text-sm text-muted-foreground">
-                Owner:{" "}
-                <button
-                  type="button"
-                  onClick={() =>
-                    openCivilian(
-                      ws,
-                      ws.access,
-                      detail.data.vehicle.character.id,
-                      detail.data.vehicle.character.displayName
-                    )
-                  }
-                  className="font-medium text-primary underline-offset-2 hover:underline"
-                >
-                  {detail.data.vehicle.character.displayName}
-                </button>{" "}
-                · {detail.data.owner.displayName}
-              </p>
-            </header>
+            <DetailHeader
+              title={detail.data.vehicle.plate}
+              meta={
+                <>
+                  Owned by{" "}
+                  <TextLink
+                    onClick={() =>
+                      openCivilian(
+                        ws,
+                        ws.access,
+                        detail.data.vehicle.character.id,
+                        detail.data.vehicle.character.displayName
+                      )
+                    }
+                    className="text-foreground"
+                  >
+                    {detail.data.vehicle.character.displayName}
+                  </TextLink>
+                  , played by {detail.data.owner.displayName}
+                </>
+              }
+              actions={
+                <>
+                  <VehiclePresence plate={detail.data.vehicle.plate} />
+                  {canManage ? (
+                    <Button variant="outline" size="sm" onClick={openEdit}>
+                      Edit
+                    </Button>
+                  ) : null}
+                </>
+              }
+            />
 
             <BoloAlerts bolos={detail.data.bolos} />
+            {detail.data.flags
+              .filter((flag) => flag.active)
+              .map((flag) => (
+                <DangerNotice key={flag.id} title={flag.label}>
+                  {flag.reason ? <p>{flag.reason}</p> : null}
+                </DangerNotice>
+              ))}
 
             <FieldGrid fields={detail.data.fields} values={detail.data.vehicle.values} />
 
@@ -409,46 +397,32 @@ function FlagsSection({
 
   return (
     <section className="space-y-2">
-      <SectionHeading icon={<Flag aria-hidden />}>Flags</SectionHeading>
+      <SectionHeading>Flags</SectionHeading>
 
       {detail.flags.length === 0 ? (
-        <SectionEmpty
-          icon={<Flag aria-hidden />}
-          title="No flags on this vehicle"
-          description={canManage ? "Raise one below if this plate needs to be stopped." : undefined}
-        />
+        <SectionEmpty>No flags on this vehicle.</SectionEmpty>
       ) : (
-        <ul className="space-y-1.5">
+        <ul className="space-y-2">
           {detail.flags.map((flag) => (
-            <li
-              key={flag.id}
-              className="flex items-start gap-2 rounded-md border border-border px-3 py-2 text-sm"
-            >
-              <Badge variant={flag.active ? "destructive" : "neutral"}>{flag.label}</Badge>
+            <li key={flag.id} className="flex items-start gap-3 text-sm">
               <div className="min-w-0 flex-1">
-                {flag.reason ? <p className="break-words">{flag.reason}</p> : null}
-                {/* When it went up, and when it came down — the dates the panel
-                    used to drop, which is what dates a stop. */}
-                <p className="text-xs text-muted-foreground">
-                  Raised by {flag.raisedByName ?? "staff"} · {new Date(flag.createdAt).toLocaleString()}
+                <p className={flag.active ? "font-semibold" : "text-muted-foreground"}>{flag.label}</p>
+                <p className="text-muted-foreground">
+                  Raised by {flag.raisedByName ?? "staff"}, {formatDateTime(flag.createdAt)}
+                  {flag.clearedAt
+                    ? `. Cleared by ${flag.clearedByName ?? "staff"}, ${formatDateTime(flag.clearedAt)}`
+                    : ""}
                 </p>
-                {!flag.active ? (
-                  <p className="text-xs text-muted-foreground">
-                    Cleared by {flag.clearedByName ?? "staff"}
-                    {flag.clearedAt ? ` · ${new Date(flag.clearedAt).toLocaleString()}` : ""}
-                  </p>
-                ) : null}
               </div>
               {canManage && flag.active ? (
                 <Button
-                  variant="ghost"
+                  variant="outline"
                   size="sm"
                   aria-label={`Clear the ${flag.label} flag`}
                   onClick={() => clear.mutate(flag.id)}
                   loading={clear.isPending && clear.variables === flag.id}
                 >
-                  <X aria-hidden />
-                  Clear
+                  Clear flag
                 </Button>
               ) : null}
             </li>
@@ -458,13 +432,12 @@ function FlagsSection({
 
       {canManage ? (
         <form
-          className="rounded-md border border-border p-3"
+          className="grid gap-3 pt-1 sm:grid-cols-[1fr_1.5fr_auto] sm:items-end"
           onSubmit={(event) => {
             event.preventDefault();
             if (label.trim()) raise.mutate();
           }}
         >
-          <Stack gap="sm">
             <Field required>
               <FieldLabel>New flag</FieldLabel>
               <FieldControl>
@@ -482,18 +455,14 @@ function FlagsSection({
                 <Input
                   value={reason}
                   onChange={(event) => setReason(event.target.value)}
-                  placeholder="Reported stolen on 6/22"
+                  placeholder="Reported stolen on 22 June"
                   maxLength={500}
                 />
               </FieldControl>
             </Field>
-            <div>
-              <Button type="submit" size="sm" loading={raise.isPending} disabled={!label.trim()}>
-                <Flag aria-hidden />
-                Raise flag
-              </Button>
-            </div>
-          </Stack>
+            <Button type="submit" variant="outline" loading={raise.isPending} disabled={!label.trim()}>
+              Raise flag
+            </Button>
         </form>
       ) : null}
     </section>
@@ -533,50 +502,46 @@ function NotesSection({
     mutationFn: (noteId: string) => api.removeVehicleNote(vehicleId, noteId),
     onSuccess: () => {
       invalidate();
-      toast({ title: "Note removed", variant: "success" });
+      toast({ title: "Note deleted", variant: "success" });
     },
     onError: (error) => toast({ title: errorMessage(error), variant: "destructive" })
   });
 
   return (
     <section className="space-y-2">
-      <SectionHeading icon={<StickyNote aria-hidden />}>Officer notes</SectionHeading>
+      <SectionHeading>Notes</SectionHeading>
 
       {detail.notes.length === 0 ? (
-        <SectionEmpty
-          icon={<StickyNote aria-hidden />}
-          title="No notes on this vehicle"
-          description={canManage ? "Leave what the next officer to run this plate should know." : undefined}
-        />
+        <SectionEmpty>No notes on this vehicle.</SectionEmpty>
       ) : (
-        <ul className="space-y-1.5">
+        <ul className="space-y-2">
           {detail.notes.map((note) => (
-            <li key={note.id} className="rounded-md border border-border px-3 py-2 text-sm">
-              <p className="whitespace-pre-wrap break-words">{note.body}</p>
-              <div className="mt-1 flex items-center justify-between">
-                <span className="text-xs text-muted-foreground">
-                  {note.authorName ?? "Staff"} · {new Date(note.createdAt).toLocaleString()}
-                </span>
-                {canManage ? (
-                  <IconButton
-                    size="xs"
-                    variant="ghost"
-                    label="Delete this note"
-                    loading={remove.isPending && remove.variables === note.id}
-                    onClick={() =>
-                      confirm({
-                        title: "Delete this note?",
-                        description: "The note is removed from the vehicle's record. This can't be undone.",
-                        confirmLabel: "Delete note",
-                        destructive: true,
-                        onConfirm: () => remove.mutateAsync(note.id).then(() => undefined)
-                      })
-                    }
-                  >
-                    <Trash2 />
-                  </IconButton>
-                ) : null}
+            <li key={note.id} className="flex items-start gap-3 text-sm">
+              <div className="min-w-0 flex-1">
+                <p className="whitespace-pre-wrap break-words">{note.body}</p>
+                <p className="text-muted-foreground">
+                  {note.authorName ?? "Staff"}, {formatDateTime(note.createdAt)}
+                </p>
               </div>
+              {canManage ? (
+                <IconButton
+                  size="xs"
+                  variant="ghost"
+                  label="Delete this note"
+                  loading={remove.isPending && remove.variables === note.id}
+                  onClick={() =>
+                    confirm({
+                      title: "Delete this note?",
+                      description: "This can't be undone.",
+                      confirmLabel: "Delete note",
+                      destructive: true,
+                      onConfirm: () => remove.mutateAsync(note.id).then(() => undefined)
+                    })
+                  }
+                >
+                  <Trash2 />
+                </IconButton>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -589,21 +554,20 @@ function NotesSection({
             if (body.trim()) add.mutate();
           }}
         >
-          <Stack gap="sm">
+          <div className="space-y-2">
             <Textarea
               value={body}
               onChange={(event) => setBody(event.target.value)}
-              placeholder="Driver was cooperative; vehicle released at scene."
+              placeholder="Driver was cooperative, vehicle released at scene."
               rows={2}
               maxLength={2000}
             />
             <div>
               <Button type="submit" size="sm" variant="outline" loading={add.isPending} disabled={!body.trim()}>
-                <Plus aria-hidden />
                 Add note
               </Button>
             </div>
-          </Stack>
+          </div>
         </form>
       ) : null}
       {confirmDialog}

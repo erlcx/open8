@@ -27,7 +27,7 @@ import { errorMessage } from "@open8/api-client";
 import { invalidateDispatch } from "../../lib/query";
 
 /**
- * The go-on-duty dialog: pick the department you're repping (defaulting the
+ * The go-on-duty dialog: pick the department you're on duty for (defaulting the
  * callsign from the assignment) and start a duty session. Shared by the Units
  * panel and the Top Bar duty widget.
  */
@@ -83,7 +83,7 @@ export function GoOnDutyDialog({
             <DialogHeader>
               <DialogTitle>Go on duty</DialogTitle>
               <DialogDescription>
-                Start working as a unit. Pick the department you're repping and your callsign.
+                Dispatch sees you as a unit and can send you to calls.
               </DialogDescription>
             </DialogHeader>
 
@@ -91,7 +91,7 @@ export function GoOnDutyDialog({
               <FieldLabel>Department</FieldLabel>
               {access.departments.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
-                  You're not assigned to a department — you can still go on duty without one.
+                  You're not in a department. You can go on duty without one.
                 </p>
               ) : (
                 <Select

@@ -49,7 +49,6 @@ export interface FloatSpec {
   /** Focuses an existing float instead of opening a duplicate (e.g. "call:123"). */
   dedupeKey?: string;
   title: string;
-  icon?: ReactNode;
   w?: number;
   h?: number;
   render: (ctl: FloatController) => ReactNode;

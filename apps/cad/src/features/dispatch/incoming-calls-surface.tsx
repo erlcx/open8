@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, PhoneIncoming, Plus } from "lucide-react";
-import { Badge, Button, TableBody, TableRow } from "@open8/ui";
+import { Button } from "@open8/ui";
 import type { IncomingCall, LivePlayer } from "@open8/types";
 
 import type { SurfaceProps } from "../../lib/surfaces";
@@ -9,7 +8,7 @@ import { useLiveState } from "../workspace/live-state";
 import { PanelHeaderSlot } from "../workspace/panel-header-slot";
 import { PanelEmpty } from "../workspace/section";
 import { useWorkspace } from "../workspace/workspace-context";
-import { BoardCell, BoardHead, BoardHeader, BoardTable } from "./board-table";
+import { BoardCell, BoardRow, BoardTable, WIDE_CELL } from "./board-table";
 import { CallForm } from "./call-form-dialog";
 import { canOperateBoard } from "./calls-surface";
 import { Elapsed } from "./shared";
@@ -60,7 +59,7 @@ function resolveCaller(call: IncomingCall, players: LivePlayer[]): Caller {
   return { name: player?.name ?? null, others };
 }
 
-/** Open the "convert 911 → call" form as a floating window. */
+/** Open the new-call form, filled in from a 911, as a floating window. */
 function openConvert(
   ws: Workspace,
   call: IncomingCall,
@@ -70,8 +69,7 @@ function openConvert(
 ) {
   ws.openFloat({
     dedupeKey: `convert-911:${call.externalId}`,
-    title: `Convert 911 #${call.callNumber}`,
-    icon: <PhoneIncoming />,
+    title: "New call from 911",
     w: 540,
     h: 580,
     render: (ctl) => (
@@ -82,7 +80,7 @@ function openConvert(
           description:
             [call.description || "In-game 911 call", caller.name ? `Caller: ${caller.name}` : null]
               .filter(Boolean)
-              .join(" · "),
+              .join(". "),
           location: place.location || undefined,
           postal: place.postal || undefined,
           externalRef: call.externalId
@@ -117,35 +115,23 @@ export function IncomingCallsSurface({ access }: SurfaceProps) {
   return (
     <div className="flex h-full flex-col">
       <PanelHeaderSlot>
-        {incoming.length > 0 ? (
-          <Badge variant="warning" title="Live in-game 911 calls · complementary">
-            {activeCount}
-          </Badge>
+        {activeCount > 0 ? (
+          <span className="pr-1 text-sm font-semibold text-warning">{activeCount} open</span>
         ) : null}
       </PanelHeaderSlot>
 
       <div className="min-h-0 flex-1 overflow-auto scrollbar-thin">
         {incoming.length === 0 ? (
           <PanelEmpty
-            icon={<PhoneIncoming aria-hidden />}
-            title={live ? "No 911 calls in game" : "Waiting on the game feed"}
+            title={live ? "No 911 calls" : "No game data"}
             description={
               live
-                ? "In-game 911 calls appear here the moment they're made, ready to convert into a CAD call."
-                : "This tray fills from the live game feed. It's showing nothing because the feed isn't live right now."
+                ? "911 calls made in the game show up here."
+                : "911 calls show up here once the game server is connected and running."
             }
           />
         ) : (
-          <BoardTable>
-            <BoardHeader>
-              <BoardHead className="w-12">#</BoardHead>
-              <BoardHead className="w-32">Caller</BoardHead>
-              <BoardHead>Description</BoardHead>
-              <BoardHead className="w-40">Location</BoardHead>
-              <BoardHead className="w-12 text-right">Age</BoardHead>
-              <BoardHead className="w-24" />
-            </BoardHeader>
-            <TableBody>
+          <BoardTable columns={["Number", "Description and location", "Caller", "Time", "Add to CAD"]}>
               {incoming.map((call) => {
                 const place = resolvePlace(call);
                 const caller = resolveCaller(call, live?.players ?? []);
@@ -161,7 +147,6 @@ export function IncomingCallsSurface({ access }: SurfaceProps) {
                   />
                 );
               })}
-            </TableBody>
           </BoardTable>
         )}
       </div>
@@ -186,55 +171,35 @@ function IncomingRow({
 }) {
   const cleared = Boolean(call.clearedAt);
   return (
-    <TableRow
-      className={`[[data-density=compact]_&]:text-xs ${cleared ? "text-muted-foreground" : ""}`}
-    >
-      <BoardCell className="whitespace-nowrap font-mono text-xs text-muted-foreground">
-        #{call.callNumber}
-      </BoardCell>
-      <BoardCell className="max-w-0">
-        <span className="block truncate text-xs">
-          {caller.name ?? <span className="text-muted-foreground">Caller not in game</span>}
+    <BoardRow className={cleared ? "text-muted-foreground" : undefined}>
+      <BoardCell className="text-muted-foreground">#{call.callNumber}</BoardCell>
+      <BoardCell className="w-full max-w-0">
+        <span className="block truncate font-semibold">{call.description || "911 call"}</span>
+        <span className="block truncate text-[13px] text-muted-foreground">
+          {[place.location, place.postal ? `postal ${place.postal}` : null]
+            .filter(Boolean)
+            .join(", ") || "No location"}
+          {cleared ? ". Closed in the game" : ""}
         </span>
+      </BoardCell>
+      <BoardCell className={WIDE_CELL}>
+        {caller.name}
         {caller.others > 0 ? (
-          <span className="block text-xs text-muted-foreground">
-            +{caller.others} on the call
-          </span>
+          <span className="text-muted-foreground"> +{caller.others}</span>
         ) : null}
       </BoardCell>
-      <BoardCell className="max-w-0">
-        <span className="block truncate">{call.description || "No description provided."}</span>
-        {cleared ? (
-          <span className="text-xs text-muted-foreground">Cleared in-game — still convertible</span>
-        ) : null}
-      </BoardCell>
-      <BoardCell className="max-w-0">
-        <span className="block truncate text-xs">
-          {place.location || place.postal ? (
-            [place.postal ? `Postal ${place.postal}` : null, place.location || null]
-              .filter(Boolean)
-              .join(" · ")
-          ) : (
-            <span className="text-muted-foreground">Location not reported</span>
-          )}
-        </span>
-      </BoardCell>
-      <BoardCell className="whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground">
+      <BoardCell className="min-w-14 text-right">
         <Elapsed since={call.startedAt} />
       </BoardCell>
       <BoardCell className="text-right">
         {converted ? (
-          <Badge variant="success" className="gap-1">
-            <CheckCircle2 aria-hidden className="size-3" />
-            Added
-          </Badge>
+          <span className="text-muted-foreground">Added</span>
         ) : canManage ? (
           <Button size="xs" variant="outline" onClick={onConvert}>
-            <Plus aria-hidden />
-            Convert
+            Create call
           </Button>
         ) : null}
       </BoardCell>
-    </TableRow>
+    </BoardRow>
   );
 }

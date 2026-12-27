@@ -15,7 +15,6 @@ import {
   Textarea,
   useToast
 } from "@open8/ui";
-import { Car, Contact } from "lucide-react";
 import type { BoloType } from "@open8/types";
 
 import { api, type Bolo, type CivilianSummary, type VehicleSummary } from "../../lib/api";
@@ -93,7 +92,7 @@ export function BoloForm({
         if (canSubmit) mutation.mutate();
       }}
     >
-      <div className="min-h-0 flex-1 space-y-4 overflow-auto p-4">
+      <div className="min-h-0 flex-1 space-y-4 overflow-auto px-4 pb-4 pt-1">
         {mutation.isError ? (
           <Alert variant="destructive">
             <AlertTitle>Couldn't save BOLO</AlertTitle>
@@ -125,13 +124,8 @@ export function BoloForm({
           // meant editing one never said who or what it was out on.
           <Field>
             <FieldLabel>{bolo!.type === "person" ? "Subject" : "Vehicle"}</FieldLabel>
-            <p className="flex items-center gap-1.5 text-sm">
-              {bolo!.type === "person" ? (
-                <Contact aria-hidden className="size-4 text-muted-foreground" />
-              ) : (
-                <Car aria-hidden className="size-4 text-muted-foreground" />
-              )}
-              <span className={bolo!.type === "vehicle" ? "font-mono font-medium" : "font-medium"}>
+            <p>
+              <span className={bolo!.type === "vehicle" ? "text-callsign" : "font-semibold"}>
                 {bolo!.type === "person"
                   ? bolo!.subject.characterName ?? "Unknown person"
                   : bolo!.subject.vehiclePlate ?? "Unknown vehicle"}
@@ -160,7 +154,7 @@ export function BoloForm({
             <Textarea
               value={description}
               onChange={(event) => setDescription(event.target.value)}
-              placeholder="Last seen heading north on Route 1…"
+              placeholder="Last seen heading north on Route 1"
               rows={3}
               maxLength={2000}
             />

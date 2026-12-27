@@ -227,6 +227,13 @@ export interface VehicleInput {
 
 // --- dispatch (units + calls) -------------------------------------------------
 
+/** A department as its plate shows it. */
+export interface DepartmentRef {
+  name: string;
+  shortName: string | null;
+  color: string;
+}
+
 /** An on-duty unit as shown on the dispatch board (server-resolved summary). */
 export interface UnitSummary {
   id: string;
@@ -234,10 +241,7 @@ export interface UnitSummary {
   memberName: string;
   robloxUserId: string | null;
   departmentId: string | null;
-  departmentName: string | null;
-  departmentIconUrl: string | null;
-  departmentShortName: string | null;
-  departmentColor: string | null;
+  department: DepartmentRef | null;
   callsign: string | null;
   status: string;
   assignedCallId: string | null;
@@ -486,7 +490,7 @@ export interface IncidentReport {
 /** An incident row as listed (with author + linked call/department + child counts). */
 export interface IncidentSummary extends IncidentReport {
   authorName: string | null;
-  departmentName: string | null;
+  department: DepartmentRef | null;
   callNumber: number | null;
   patientNoteCount: number;
   rescueLogCount: number;
@@ -520,7 +524,7 @@ export interface RescueLog {
 
 export interface IncidentDetail {
   incident: IncidentReport & { authorName: string | null };
-  department: { id: string; name: string } | null;
+  department: DepartmentRef | null;
   call: { id: string; callNumber: number; type: string; status: CallStatus } | null;
   patientCareNotesEnabled: boolean;
   patientNotes: PatientNote[];

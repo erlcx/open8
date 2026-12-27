@@ -7,14 +7,11 @@ import {
 } from "react";
 import {
   Check,
-  Copy,
-  Pencil,
+  MoreVertical,
   Plus,
-  RotateCcw,
   Search,
   Settings2,
-  SlidersHorizontal,
-  Trash2
+  SlidersHorizontal
 } from "lucide-react";
 import {
   Button,
@@ -63,6 +60,9 @@ interface WorkspaceProps {
   access: CadAccess;
   dispatch: CadDispatchSnapshot | null;
 }
+
+/** The search shortcut, as it's printed on this keyboard. */
+const SEARCH_KEY = /mac/i.test(navigator.platform) ? "⌘K" : "Ctrl K";
 
 /** Grid gutter per density (row height is derived from the viewport). */
 const DENSITY_METRICS = {
@@ -174,12 +174,12 @@ function WorkspaceShell({ access }: { access: CadAccess }) {
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
-            className="flex h-8 w-full max-w-md items-center gap-2 rounded-md border border-input bg-background px-3 text-sm text-muted-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label="Search or run a command"
+            className="flex h-8 w-full min-w-8 max-w-md items-center justify-center gap-2 rounded border border-input bg-background px-2 sm:justify-start sm:px-3 text-sm text-muted-foreground outline-none hover:border-foreground/60 focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label="Search the CAD"
           >
-            <Search className="size-4" />
-            <span>Search or run a command…</span>
-            <Kbd className="ml-auto">⌘K</Kbd>
+            <Search className="size-4 shrink-0" />
+            <span className="hidden truncate sm:inline">Plate, name or call</span>
+            <Kbd className="ml-auto hidden sm:inline-flex">{SEARCH_KEY}</Kbd>
           </button>
         }
         statusSlot={
@@ -205,14 +205,14 @@ function WorkspaceShell({ access }: { access: CadAccess }) {
         onAddWindow={addWindow}
       />
 
-      <div className="relative min-h-0 flex-1 overflow-hidden">
+      <div className="relative mx-2 mb-2 min-h-0 flex-1">
         {layoutsPending ? (
           <LoadingState label="Loading your workspace…" />
         ) : !activeLayout ? (
           <div className="flex h-full items-center justify-center p-6">
             <EmptyState
               title="No layouts"
-              description="Create a layout to start building your workspace."
+              description="Create one with the plus button above."
             />
           </div>
         ) : tiled.length === 0 && detached.length === 0 && !maximizedSurface ? (
@@ -221,8 +221,8 @@ function WorkspaceShell({ access }: { access: CadAccess }) {
               title="Empty layout"
               description={
                 addable.length > 0
-                  ? "Add a window from the layout bar to start working."
-                  : "No CAD tools are available to your role in this community yet."
+                  ? "Add a panel from the bar above."
+                  : "None of your ranks can use the CAD's panels yet."
               }
             />
           </div>
@@ -282,7 +282,7 @@ function WorkspaceShell({ access }: { access: CadAccess }) {
 
         {/* Maximized overlay. */}
         {maximizedSurface ? (
-          <div className="absolute inset-0 z-40 bg-background p-2">
+          <div className="absolute inset-0 z-40 bg-background">
             <PanelHost
               surface={maximizedSurface}
               access={access}
@@ -300,7 +300,6 @@ function WorkspaceShell({ access }: { access: CadAccess }) {
         <FloatLayer />
       </div>
 
-      {/* Always-visible window taskbar (a real shell row, never an overlay). */}
       <FloatDock />
 
       <CommandPalette
@@ -369,7 +368,7 @@ function LayoutBar({
   };
 
   return (
-    <PanelToolbar className="gap-2 px-3">
+    <PanelToolbar className="px-2 pb-0 pt-2">
       {/* Mode switch — the top-level CAD ⇄ Dispatch context (dispatch-gated). */}
       {dispatchEnabled ? (
         <div className="shrink-0">
@@ -390,10 +389,10 @@ function LayoutBar({
               key={layout.id}
               type="button"
               onClick={() => onSelect(layout.id)}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4 ${
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded px-3 py-1.5 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4 ${
                 active
-                  ? "bg-secondary font-semibold text-secondary-foreground"
-                  : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                  ? "bg-secondary"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground"
               }`}
             >
               <Icon aria-hidden />
@@ -412,19 +411,18 @@ function LayoutBar({
       </div>
 
       <div className="ml-auto flex shrink-0 items-center gap-1">
-        {/* Add window */}
+        {/* Add panel */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="xs" disabled={addable.length === 0}>
               <Plus aria-hidden />
-              Add window
+              Add panel
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="max-h-80 min-w-[13rem] overflow-auto">
-            <DropdownMenuLabel>Add a window</DropdownMenuLabel>
+            <DropdownMenuLabel>Add panel</DropdownMenuLabel>
             {addable.map((surface) => (
               <DropdownMenuItem key={surface.key} onSelect={() => onAddWindow(surface.key)}>
-                <span className="[&_svg]:size-4">{surface.icon}</span>
                 {surface.title}
               </DropdownMenuItem>
             ))}
@@ -454,10 +452,10 @@ function LayoutBar({
           variant={editMode ? "primary" : "ghost"}
           size="xs"
           onClick={() => setEditMode(!editMode)}
-          title="Toggle layout edit mode"
+          title="Move and resize panels"
         >
           {editMode ? <Check aria-hidden /> : <Settings2 aria-hidden />}
-          {editMode ? "Done" : "Edit"}
+          {editMode ? "Done" : "Arrange"}
         </Button>
 
         {/* Layout menu */}
@@ -465,7 +463,7 @@ function LayoutBar({
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <IconButton size="xs" variant="ghost" label="Layout options">
-                <Pencil />
+                <MoreVertical />
               </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-[12rem]">
@@ -480,16 +478,13 @@ function LayoutBar({
                   })
                 }
               >
-                <Pencil aria-hidden />
-                Rename
+                Name and icon
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => void ws.duplicateLayout(activeLayout.id)}>
-                <Copy aria-hidden />
                 Duplicate
               </DropdownMenuItem>
               {activeLayout.seedId ? (
                 <DropdownMenuItem onSelect={() => ws.resetLayout(activeLayout.id)}>
-                  <RotateCcw aria-hidden />
                   Reset to default
                 </DropdownMenuItem>
               ) : null}
@@ -502,7 +497,7 @@ function LayoutBar({
                   confirm({
                     title: `Delete "${activeLayout.name}"?`,
                     description:
-                      "This removes the layout and its window arrangement. Windows open in it stay available on your other layouts.",
+                      "Its panels stay available in your other layouts.",
                     confirmLabel: "Delete layout",
                     destructive: true,
                     // Let it throw: ConfirmDialog keeps itself open and shows why.
@@ -510,8 +505,7 @@ function LayoutBar({
                   });
                 }}
               >
-                <Trash2 aria-hidden />
-                {activeLayout.seedId ? "Reset to remove" : "Delete layout"}
+                Delete layout
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -521,7 +515,7 @@ function LayoutBar({
       <Dialog open={Boolean(nameDialog)} onOpenChange={(open) => !open && setNameDialog(null)}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>{nameDialog?.mode === "rename" ? "Rename layout" : "New layout"}</DialogTitle>
+            <DialogTitle>{nameDialog?.mode === "rename" ? "Edit layout" : "New layout"}</DialogTitle>
           </DialogHeader>
           <form
             onSubmit={(event) => {
@@ -535,7 +529,7 @@ function LayoutBar({
                 autoFocus
                 value={nameDialog?.value ?? ""}
                 onChange={(event) => setNameDialog((prev) => (prev ? { ...prev, value: event.target.value } : prev))}
-                placeholder="Traffic, Night watch…"
+                placeholder="Night watch"
                 maxLength={60}
               />
             </Field>
@@ -552,7 +546,7 @@ function LayoutBar({
                       aria-label={key}
                       aria-pressed={active}
                       onClick={() => setNameDialog((prev) => (prev ? { ...prev, iconName: key } : prev))}
-                      className={`flex size-8 items-center justify-center rounded-md border outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4 ${
+                      className={`flex size-8 items-center justify-center rounded border outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4 ${
                         active
                           ? "border-primary bg-primary text-primary-foreground"
                           : "border-input text-muted-foreground hover:bg-accent hover:text-accent-foreground"
@@ -565,11 +559,11 @@ function LayoutBar({
               </div>
             </Field>
             <DialogFooter className="mt-4">
-              <Button type="button" variant="ghost" onClick={() => setNameDialog(null)}>
+              <Button type="button" variant="outline" onClick={() => setNameDialog(null)}>
                 Cancel
               </Button>
               <Button type="submit" disabled={!nameDialog?.value.trim()}>
-                {nameDialog?.mode === "rename" ? "Save" : "Create"}
+                {nameDialog?.mode === "rename" ? "Save layout" : "Create layout"}
               </Button>
             </DialogFooter>
           </form>

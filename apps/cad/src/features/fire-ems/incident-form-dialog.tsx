@@ -125,7 +125,7 @@ export function IncidentForm({
         if (canSubmit) mutation.mutate();
       }}
     >
-      <div className="min-h-0 flex-1 space-y-4 overflow-auto p-4">
+      <div className="min-h-0 flex-1 space-y-4 overflow-auto px-4 pb-4 pt-1">
         {mutation.isError ? (
           <Alert variant="destructive">
             <AlertTitle>Couldn't save report</AlertTitle>
@@ -181,7 +181,7 @@ export function IncidentForm({
             <Textarea
               value={narrative}
               onChange={(event) => setNarrative(event.target.value)}
-              placeholder="On arrival, crews found heavy smoke showing from the second floor…"
+              placeholder="On arrival, crews found heavy smoke showing from the second floor"
               rows={4}
               maxLength={5000}
             />
@@ -224,7 +224,7 @@ export function IncidentForm({
                 <SelectItem value={NO_CALL}>No linked call</SelectItem>
                 {(linkableCalls.data ?? []).map((call) => (
                   <SelectItem key={call.id} value={call.id}>
-                    #{call.callNumber} — {call.type}
+                    #{call.callNumber} {call.type}
                     {call.status === "resolved" || call.status === "cancelled"
                       ? ` (${callStatusLabel(call.status).toLowerCase()})`
                       : ""}

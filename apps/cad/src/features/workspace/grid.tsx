@@ -195,7 +195,7 @@ export function WorkspaceGrid({ windows, editMode, gap, onChange, titleFor, rend
                   role="separator"
                   aria-label={`Resize ${titleFor(win)} window`}
                   onPointerDown={(event) => beginResize(event, win)}
-                  className="absolute -bottom-1 -right-1 z-20 size-4 cursor-se-resize touch-none rounded-br border-b-2 border-r-2 border-primary/60 bg-background/60"
+                  className="absolute -bottom-1 -right-1 z-20 size-4 cursor-se-resize touch-none rounded-br border-b-2 border-r-2 border-foreground/70"
                 />
               ) : null}
             </div>
@@ -212,10 +212,10 @@ function GridBackdrop({ cellW, cellH }: { cellW: number; cellH: number }) {
   return (
     <div
       aria-hidden
-      className="pointer-events-none absolute inset-0 opacity-[0.15]"
+      className="pointer-events-none absolute inset-0 opacity-10"
       style={{
         backgroundImage:
-          "linear-gradient(to right, hsl(var(--primary)) 1px, transparent 1px), linear-gradient(to bottom, hsl(var(--primary)) 1px, transparent 1px)",
+          "linear-gradient(to right, hsl(var(--foreground)) 1px, transparent 1px), linear-gradient(to bottom, hsl(var(--foreground)) 1px, transparent 1px)",
         backgroundSize: `${cellW}px ${cellH}px`,
         backgroundPosition: `0 0`
       }}

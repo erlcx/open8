@@ -43,33 +43,27 @@ export function FloatLayer() {
 }
 
 /**
- * The permanent window dock — a persistent taskbar along the bottom of the shell
- * (a real shell row, not an overlay, so it never covers content and is always
- * visible). It lists every floating detail/form window: click an open one to
- * raise it, a minimized one to restore it, or its ✕ to close it.
+ * The window dock: a row along the bottom of the shell listing every open window. Click one
+ * to raise or restore it, or its ✕ to close it. It isn't there until something is open.
  */
 export function FloatDock() {
   const { floats, focusFloat, closeFloat } = useWorkspace();
+  if (floats.length === 0) return null;
 
   return (
-    <div className="flex h-9 shrink-0 items-center gap-1.5 overflow-x-auto border-t border-border bg-muted/40 px-2 scrollbar-thin">
-      <span className="shrink-0 select-none pl-1 pr-0.5 text-label text-[11px]">
-        Windows
-      </span>
-      {floats.length === 0 ? (
-        <span className="truncate text-xs text-muted-foreground">
-          Open a record or form and it docks here.
-        </span>
-      ) : (
-        floats.map((float) => (
-          <FloatDockChip
-            key={float.id}
-            float={float}
-            onOpen={() => focusFloat(float.id)}
-            onClose={() => closeFloat(float.id)}
-          />
-        ))
-      )}
+    <div
+      role="toolbar"
+      aria-label="Open windows"
+      className="flex h-11 shrink-0 items-center gap-1.5 overflow-x-auto bg-card px-2 scrollbar-thin"
+    >
+      {floats.map((float) => (
+        <FloatDockChip
+          key={float.id}
+          float={float}
+          onOpen={() => focusFloat(float.id)}
+          onClose={() => closeFloat(float.id)}
+        />
+      ))}
     </div>
   );
 }
@@ -86,28 +80,25 @@ function FloatDockChip({
 }) {
   return (
     <span
-      className={`inline-flex h-6 shrink-0 items-center gap-1 rounded border pl-1.5 pr-0.5 text-xs transition-colors ${
-        float.minimized
-          ? "border-border bg-card text-muted-foreground hover:bg-accent"
-          : "border-primary/50 bg-accent text-accent-foreground"
+      className={`inline-flex h-8 shrink-0 items-center gap-1 rounded pl-3 pr-1 text-sm ${
+        float.minimized ? "text-muted-foreground hover:bg-accent" : "bg-secondary"
       }`}
     >
       <button
         type="button"
         onClick={onOpen}
-        title={float.minimized ? `Restore ${float.title}` : `Focus ${float.title}`}
-        className="inline-flex min-w-0 items-center gap-1.5 outline-none [&_svg]:size-3.5"
+        title={float.minimized ? `Restore ${float.title}` : `Bring ${float.title} to the front`}
+        className="max-w-48 truncate rounded outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        {float.icon}
-        <span className="max-w-40 truncate">{float.title}</span>
+        {float.title}
       </button>
       <button
         type="button"
         onClick={onClose}
         aria-label={`Close ${float.title}`}
-        className="rounded p-0.5 text-muted-foreground outline-none transition-colors hover:bg-background/60 hover:text-foreground"
+        className="rounded p-1 text-muted-foreground outline-none hover:bg-background/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <X className="size-3" />
+        <X className="size-3.5" />
       </button>
     </span>
   );
@@ -241,7 +232,7 @@ function FloatView({
     >
       <Panel presentation="floating" className="h-full">
         <PanelHeader draggable onPointerDown={beginDrag}>
-          <PanelTitle icon={float.icon}>{float.title}</PanelTitle>
+          <PanelTitle>{float.title}</PanelTitle>
           <PanelHeaderActions onPointerDown={(event) => event.stopPropagation()}>
             <IconButton size="xs" variant="ghost" label="Minimize" onClick={onMinimize}>
               <Minus />

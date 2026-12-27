@@ -69,11 +69,10 @@ export function PanelHost({
       className="h-full"
     >
       <PanelHeader
-        compact={!maximized}
         draggable={draggable}
         onPointerDown={draggable ? onMovePointerDown : undefined}
       >
-        <PanelTitle icon={surface.icon}>{surface.title}</PanelTitle>
+        <PanelTitle>{surface.title}</PanelTitle>
         {/* Interactive controls must not start a header drag. */}
         <PanelHeaderActions onPointerDown={(event) => event.stopPropagation()}>
           <div ref={setHeaderSlot} className="flex min-w-0 items-center gap-1.5 empty:hidden" />

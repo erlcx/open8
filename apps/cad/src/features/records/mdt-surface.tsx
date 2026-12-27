@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Car, Contact, Fingerprint, Gavel, Radio, ReceiptText, Search, Siren } from "lucide-react";
-import { Badge, EmptyState, PersonAvatar, ErrorState, Input, Kbd, LoadingState } from "@open8/ui";
+import { Search } from "lucide-react";
+import { cn, EmptyState, PersonAvatar, ErrorState, Input, Kbd, LoadingState } from "@open8/ui";
 import type { LivePlayer, LiveVehicle } from "@open8/types";
 
 import { api, type SearchResults } from "../../lib/api";
@@ -14,25 +14,27 @@ import { openCivilian } from "./civilians-surface";
 import { openVehicle } from "./vehicles-surface";
 import { openBolo } from "./bolos-surface";
 import { openRecordDetail } from "./records-surface";
-import { recordStatusLabel } from "./shared";
+import { formatDate } from "../../lib/dates";
+import { PanelRow } from "../workspace/section";
+import { DangerBadge, recordStatusLabel } from "./shared";
 
 /** One row in the flat result list — every group is built from these. */
 interface ResultItem {
   key: string;
   primary: string | null;
-  primaryMono?: boolean;
+  /** A plate, set in the callsign style. */
+  isPlate?: boolean;
   secondary?: string | null;
-  badge?: { label: string; variant: "neutral" | "success" | "warning" | "destructive" | "info" } | null;
+  /** Needs a second look before anyone walks up to it. */
+  danger?: string | null;
+  /** The record's status, when it's nothing to worry about. */
+  status?: string | null;
   imageUrl?: string | null;
   onOpen?: () => void;
 }
 
-const BOLO_BADGE = { label: "BOLO", variant: "destructive" } as const;
-
 interface ResultGroup {
   title: string;
-  icon: ReactNode;
-  muted?: boolean;
   items: ResultItem[];
 }
 
@@ -52,7 +54,7 @@ function boloExpiry(expiresAt: string | null): string | null {
   const hours = (at.getTime() - Date.now()) / 3_600_000;
   if (hours < 1) return "expires within the hour";
   if (hours < 24) return `expires in ${Math.round(hours)}h`;
-  return `expires ${at.toLocaleDateString()}`;
+  return `expires ${formatDate(expiresAt)}`;
 }
 
 export function MdtSurface({ access }: SurfaceProps) {
@@ -122,14 +124,14 @@ export function MdtSurface({ access }: SurfaceProps) {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="border-b border-border p-3">
+      <div className="px-4 pb-2">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             onKeyDown={onKeyDown}
-            placeholder="John Doe, ABC-123, 1955 Maple…"
+            placeholder="Maria Alvarez or XFL809"
             className="h-9 pl-8 pr-16"
             aria-label="MDT search"
             autoFocus
@@ -145,9 +147,8 @@ export function MdtSurface({ access }: SurfaceProps) {
       <div ref={listRef} className="min-h-0 flex-1 overflow-auto">
         {debounced.length === 0 ? (
           <EmptyState
-            title="Search the database"
-            description="Find civilians, vehicles, warrants, citations, arrests, and BOLOs. Arrow keys move through results; Enter opens one."
-            className="border-0"
+            title="Look someone up"
+            description="Search by name, plate or BOLO."
           />
         ) : results.isPending ? (
           <LoadingState label="Searching…" />
@@ -160,13 +161,12 @@ export function MdtSurface({ access }: SurfaceProps) {
         ) : total === 0 ? (
           <EmptyState
             title="No matches"
-            description="Nothing in the records or live game matches that search."
-            className="border-0"
+            description="Try part of the name or plate."
           />
         ) : (
-          <div className="divide-y divide-border">
+          <div className="pb-2">
             {groups.map((group) => (
-              <Group key={group.title} title={group.title} icon={group.icon} muted={group.muted}>
+              <Group key={group.title} title={group.title}>
                 {group.items.map((item) => (
                   <ResultRow key={item.key} item={item} active={item.key === activeKey} />
                 ))}
@@ -206,7 +206,6 @@ function buildGroups(
   const groups: ResultGroup[] = [
     {
       title: "BOLOs",
-      icon: <Siren aria-hidden className="size-4" />,
       items: data.bolos.map((row) => ({
         key: `bolo:${row.id}`,
         primary: row.title,
@@ -214,19 +213,18 @@ function buildGroups(
         // plus how long this one has left before it lapses on its own.
         secondary: [row.type === "person" ? row.characterName : row.vehiclePlate, boloExpiry(row.expiresAt)]
           .filter(Boolean)
-          .join(" · "),
-        badge: BOLO_BADGE,
+          .join(", "),
+        danger: "BOLO",
         onOpen: () => open.openBolo(row.id, row.title)
       }))
     },
     {
       title: "Civilians",
-      icon: <Contact aria-hidden className="size-4" />,
       items: data.characters.map((row) => ({
         key: `civ:${row.id}`,
         primary: row.displayName,
         secondary: row.ownerName,
-        badge: row.hasBolo ? BOLO_BADGE : null,
+        danger: row.hasBolo ? "BOLO" : null,
         // The civilians panel shows this person's ID photo; the MDT dropped it.
         imageUrl: row.idPhotoUrl,
         onOpen: () => open.openCivilian(row.id, row.displayName)
@@ -234,54 +232,49 @@ function buildGroups(
     },
     {
       title: "Vehicles",
-      icon: <Car aria-hidden className="size-4" />,
       items: data.vehicles.map((row) => ({
         key: `veh:${row.id}`,
         primary: row.plate,
-        primaryMono: true,
+        isPlate: true,
         secondary: row.characterName,
-        badge: row.hasBolo ? BOLO_BADGE : null,
+        danger: row.hasBolo ? "BOLO" : null,
         onOpen: () => open.openVehicle(row.id, row.plate)
       }))
     },
     {
       title: "Warrants",
-      icon: <Gavel aria-hidden className="size-4" />,
       items: data.warrants.map((row) => ({
         key: `war:${row.id}`,
         primary: row.characterName,
-        secondary: new Date(row.occurredAt).toLocaleDateString(),
-        badge: row.status ? { label: recordStatusLabel(row.status), variant: "neutral" as const } : null,
+        secondary: formatDate(row.occurredAt),
+        danger: row.status === "active" ? "Active" : null,
+        status: row.status && row.status !== "active" ? recordStatusLabel(row.status) : null,
         onOpen: () => open.openRecord("warrant", row.id, row.characterName)
       }))
     },
     {
       title: "Citations",
-      icon: <ReceiptText aria-hidden className="size-4" />,
       items: data.citations.map((row) => ({
         key: `cit:${row.id}`,
         primary: row.characterName,
-        secondary: new Date(row.occurredAt).toLocaleDateString(),
-        badge: row.status ? { label: recordStatusLabel(row.status), variant: "neutral" as const } : null,
+        secondary: formatDate(row.occurredAt),
+        status: row.status ? recordStatusLabel(row.status) : null,
         onOpen: () => open.openRecord("citation", row.id, row.characterName)
       }))
     },
     {
       title: "Arrest records",
-      icon: <Fingerprint aria-hidden className="size-4" />,
       items: data.arrests.map((row) => ({
         key: `arr:${row.id}`,
         primary: row.characterName,
-        secondary: new Date(row.occurredAt).toLocaleDateString(),
+        secondary: formatDate(row.occurredAt),
         onOpen: () => open.openRecord("arrest", row.id, row.characterName)
       }))
     },
     {
       // Complementary live-game matches — informational, clearly distinct, but no
       // longer dead: a live row that maps onto a record opens that record.
-      title: "In-game now",
-      icon: <Radio aria-hidden className="size-4" />,
-      muted: true,
+      title: "In the game now",
       items: [
         ...live.players.map((player) => {
           const character = characterByRoblox.get(player.robloxId);
@@ -292,12 +285,11 @@ function buildGroups(
             secondary: [
               player.team,
               player.location?.street,
-              player.location?.postal ? `Postal ${player.location.postal}` : null,
-              character ? `Registered as ${character.displayName}` : null
+              player.location?.postal ? `postal ${player.location.postal}` : null,
+              character ? `plays ${character.displayName}` : null
             ]
               .filter(Boolean)
-              .join(" · "),
-            badge: { label: "Live", variant: "success" as const },
+              .join(", "),
             onOpen: character
               ? () => open.openCivilian(character.id, character.displayName)
               : undefined
@@ -308,12 +300,11 @@ function buildGroups(
           return {
             key: `live-vehicle:${vehicle.plate}`,
             primary: vehicle.plate,
-            primaryMono: true,
+            isPlate: true,
             secondary: [
-              `${vehicle.name} · driver ${vehicle.owner}`,
-              registered ? `Registered to ${registered.characterName}` : "Not registered"
-            ].join(" · "),
-            badge: { label: "Live", variant: "success" as const },
+              `${vehicle.name}, driven by ${vehicle.owner}`,
+              registered ? `registered to ${registered.characterName}` : "not registered"
+            ].join(", "),
             onOpen: registered ? () => open.openVehicle(registered.id, registered.plate) : undefined
           };
         })
@@ -342,24 +333,11 @@ function useLiveMatches(query: string): { players: LivePlayer[]; vehicles: LiveV
   }, [state, status, query]);
 }
 
-function Group({
-  title,
-  icon,
-  muted,
-  children
-}: {
-  title: string;
-  icon: ReactNode;
-  muted?: boolean;
-  children: ReactNode[];
-}) {
-  if (children.length === 0) return null;
+function Group({ title, children }: { title: string; children: ReactNode[] }) {
   return (
     <section>
-      <h3 className="flex items-center gap-1.5 px-3 pb-1 pt-3 text-label">
-        {icon}
-        {title}
-        <Badge variant={muted ? "neutral" : "outline"}>{children.length}</Badge>
+      <h3 className="px-4 pb-1 pt-3 font-sans text-label">
+        {title} {children.length}
       </h3>
       <ul>{children}</ul>
     </section>
@@ -367,42 +345,27 @@ function Group({
 }
 
 function ResultRow({ item, active }: { item: ResultItem; active: boolean }) {
-  const content = (
-    <>
-      {item.imageUrl !== undefined ? (
-        <PersonAvatar name={item.primary ?? ""} src={item.imageUrl} />
-      ) : null}
-      <span className="min-w-0 flex-1">
-        <span className={`block truncate text-sm font-medium ${item.primaryMono ? "font-mono" : ""}`}>
-          {item.primary ?? "—"}
-        </span>
-        {item.secondary ? (
-          <span className="block truncate text-xs text-muted-foreground">{item.secondary}</span>
-        ) : null}
-      </span>
-      {item.badge ? <Badge variant={item.badge.variant}>{item.badge.label}</Badge> : null}
-    </>
-  );
-
-  if (!item.onOpen) {
-    return (
-      <li data-result-key={item.key} className="flex items-center gap-3 px-3 py-2">
-        {content}
-      </li>
-    );
-  }
-
   return (
     <li data-result-key={item.key}>
-      <button
-        type="button"
+      <PanelRow
         onClick={item.onOpen}
-        className={`flex w-full items-center gap-3 px-3 py-2 text-left outline-none transition-colors hover:bg-accent focus-visible:bg-accent ${
-          active ? "bg-accent" : ""
-        }`}
+        disabled={!item.onOpen}
+        className={cn(active && "bg-accent", !item.onOpen && "hover:bg-transparent")}
       >
-        {content}
-      </button>
+        {item.imageUrl !== undefined ? (
+          <PersonAvatar name={item.primary ?? ""} src={item.imageUrl} />
+        ) : null}
+        <span className="min-w-0 flex-1">
+          <span className={cn("block truncate font-semibold", item.isPlate && "text-callsign")}>
+            {item.primary ?? "Unknown"}
+          </span>
+          {item.secondary ? (
+            <span className="block truncate text-muted-foreground">{item.secondary}</span>
+          ) : null}
+        </span>
+        {item.status ? <span className="text-muted-foreground">{item.status}</span> : null}
+        {item.danger ? <DangerBadge>{item.danger}</DangerBadge> : null}
+      </PanelRow>
     </li>
   );
 }

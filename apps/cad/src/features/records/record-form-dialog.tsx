@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Contact } from "lucide-react";
 import {
   Alert,
   AlertDescription,
@@ -99,7 +98,7 @@ export function RecordForm({
         if (canSubmit) mutation.mutate();
       }}
     >
-      <div className="min-h-0 flex-1 space-y-4 overflow-auto p-4">
+      <div className="min-h-0 flex-1 space-y-4 overflow-auto px-4 pb-4 pt-1">
         {mutation.isError ? (
           <Alert variant="destructive">
             <AlertTitle>Couldn't save {noun.toLowerCase()}</AlertTitle>
@@ -118,10 +117,7 @@ export function RecordForm({
         {isEdit && record?.character ? (
           <Field>
             <FieldLabel>Subject</FieldLabel>
-            <p className="flex items-center gap-1.5 text-sm">
-              <Contact aria-hidden className="size-4 text-muted-foreground" />
-              <span className="font-medium">{record.character.displayName}</span>
-            </p>
+            <p className="font-semibold">{record.character.displayName}</p>
           </Field>
         ) : null}
         {!isEdit && lockedCharacter ? (

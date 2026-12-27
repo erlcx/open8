@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Maximize, ZoomIn, ZoomOut } from "lucide-react";
-import { Badge, EmptyState, IconButton, Tooltip, TooltipContent, TooltipTrigger } from "@open8/ui";
+import { DepartmentPlate, EmptyState, IconButton, Tooltip, TooltipContent, TooltipTrigger } from "@open8/ui";
 import type { CadMapCalibration, LivePlayer } from "@open8/types";
 
 import { type Call, type UnitSummary } from "../../lib/api";
@@ -13,7 +13,7 @@ import { PanelHeaderSlot } from "../workspace/panel-header-slot";
 import { useSurfaceTarget, useWorkspace } from "../workspace/workspace-context";
 import { optionFill, useUnitStatuses } from "../../lib/cad-options";
 import { openCallDetail } from "./calls-surface";
-import { CallPriorityBadge } from "./shared";
+import { placeLabel, PrioritySquare } from "./shared";
 
 interface Size {
   width: number;
@@ -191,11 +191,11 @@ export function LiveMapSurface({ access, surfaceKey }: SurfaceProps) {
     return (
       <div className="flex h-full items-center justify-center p-4">
         <EmptyState
-          title="Set up your map"
+          title="No map yet"
           description={
             source === "erlc_default"
-              ? "The ER:LC maintained map is unavailable from the platform asset registry."
-              : "Upload a base map image and set its coordinate calibration in the CMS (CAD settings) to plot live player positions here."
+              ? "The ER:LC map couldn't be loaded."
+              : "Add a map image under CAD settings in the CMS."
           }
         />
       </div>
@@ -209,15 +209,10 @@ export function LiveMapSurface({ access, surfaceKey }: SurfaceProps) {
     <div className="flex h-full flex-col">
       <PanelHeaderSlot>
         {status === "live" ? (
-          <Badge variant="success" title="Live game data · complementary">
-            {plotted.length} on map
-            {plottedCalls.length > 0 ? ` · ${plottedCalls.length} call${plottedCalls.length === 1 ? "" : "s"}` : ""}
-          </Badge>
-        ) : (
-          <Badge variant="neutral" title="Live game data · complementary">
-            {statusBadgeLabel(status)}
-          </Badge>
-        )}
+          <span className="pr-1 text-sm text-muted-foreground">
+            {plotted.length} {plotted.length === 1 ? "player" : "players"}
+          </span>
+        ) : null}
       </PanelHeaderSlot>
 
       <div
@@ -354,59 +349,35 @@ export function LiveMapSurface({ access, surfaceKey }: SurfaceProps) {
         </div>
 
         {status !== "live" ? (
-          <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 border-t border-warning/40 bg-warning/10 px-3 py-2 text-center text-xs text-foreground">
-            <span>{statusOverlayMessage(status)}</span>
+          <MapNotice>
+            {STATUS_NOTICE[status]}{" "}
             {status === "no-data" ? (
-              <a
-                href={`${env.cmsUrl}/integrations`}
-                className="shrink-0 font-medium text-warning underline underline-offset-2"
-              >
-                Connect a server
+              <a href={`${env.cmsUrl}/integrations`} className="font-semibold underline underline-offset-4">
+                Connect your game server
               </a>
             ) : null}
-          </div>
+          </MapNotice>
         ) : plotted.length === 0 ? (
-          <div className="absolute inset-x-0 bottom-0 bg-background/80 px-3 py-1.5 text-center text-xs text-muted-foreground">
-            No players with a known position are in-game right now.
-          </div>
+          <MapNotice>Nobody is on the map right now.</MapNotice>
         ) : null}
       </div>
     </div>
   );
 }
 
-/** Compact header-badge label for a non-live feed state. */
-function statusBadgeLabel(status: LiveStatus): string {
-  switch (status) {
-    case "offline":
-      return "Server offline";
-    case "no-data":
-      return "No game data";
-    case "stale":
-      return "Stale";
-    case "disconnected":
-      return "Reconnecting…";
-    default:
-      return "Connecting…";
-  }
-}
+const STATUS_NOTICE: Record<Exclude<LiveStatus, "live">, string> = {
+  offline: "The game server is offline.",
+  "no-data": "No game data.",
+  stale: "Player positions stopped updating.",
+  disconnected: "Reconnecting to the game…",
+  connecting: "Connecting to the game…"
+};
 
-/** Honest bottom-overlay message for a non-live feed state. */
-function statusOverlayMessage(status: LiveStatus): string {
-  switch (status) {
-    case "offline":
-      return "Game server offline — showing the base map only.";
-    case "no-data":
-      // The overlay renders a link to the CMS page beside this, so the sentence
-      // no longer has to describe how to get there in words.
-      return "No live game data. This community has no game server connected.";
-    case "stale":
-      return "Live data stopped updating — showing the base map only.";
-    case "disconnected":
-      return "Reconnecting to the live game feed…";
-    default:
-      return "Connecting to the live game feed…";
-  }
+/** Why the map is empty, along its bottom edge. */
+function MapNotice({ children }: { children: ReactNode }) {
+  return (
+    <p className="absolute inset-x-0 bottom-0 bg-popover px-4 py-2 text-center text-sm">{children}</p>
+  );
 }
 
 /**
@@ -475,7 +446,7 @@ function UnitDot({
         */}
         <button
           type="button"
-          aria-label={[unit.callsign, unit.memberName].filter(Boolean).join(" · ")}
+          aria-label={[unit.callsign, unit.memberName].filter(Boolean).join(" ")}
           onClick={() => {
             if (unit.assignedCallId && onOpenCall) onOpenCall(unit.assignedCallId);
           }}
@@ -490,7 +461,7 @@ function UnitDot({
             height, so every unit would plot slightly north of where it is.
           */}
           {unit.callsign ? (
-            <span className="pointer-events-none absolute left-1/2 top-full mt-0.5 -translate-x-1/2 rounded bg-background/80 px-1 font-mono text-[10px] font-semibold leading-tight text-foreground">
+            <span className="pointer-events-none absolute left-1/2 top-full mt-0.5 -translate-x-1/2 rounded bg-background/80 px-1 text-[11px] leading-tight text-foreground text-callsign">
               {unit.callsign}
             </span>
           ) : null}
@@ -498,13 +469,13 @@ function UnitDot({
       </TooltipTrigger>
       <TooltipContent>
         <div className="space-y-0.5 text-xs">
-          <div className="font-medium">
-            {[unit.callsign, unit.memberName].filter(Boolean).join(" · ")}
+          <div className="flex items-center gap-2 font-semibold">
+            {[unit.callsign, unit.memberName].filter(Boolean).join(" ")}
+            {unit.department ? <DepartmentPlate department={unit.department} /> : null}
           </div>
           <div className="text-muted-foreground">
             {status.label}
-            {unit.departmentName ? ` · ${unit.departmentName}` : ""}
-            {unit.assignedCallNumber !== null ? ` · call #${unit.assignedCallNumber}` : ""}
+            {unit.assignedCallNumber !== null ? `, call #${unit.assignedCallNumber}` : ""}
           </div>
           <LocationLine player={player} />
         </div>
@@ -538,37 +509,34 @@ function CallDot({
       <TooltipTrigger asChild>
         <button
           type="button"
-          aria-label={`Call #${call.callNumber} — ${call.type}`}
+          aria-label={`Call #${call.callNumber}, ${call.type}`}
           onClick={() => onOpen?.()}
-          className={`absolute flex size-4 items-center justify-center rounded-sm border-2 border-background bg-warning text-warning-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+          className={`absolute flex items-center justify-center rounded bg-background outline-none focus-visible:ring-2 focus-visible:ring-ring ${
             onOpen ? "cursor-pointer" : "cursor-default"
           }`}
           style={{ left: `${left}%`, top: `${top}%`, transform: markerTransform(scale) }}
         >
           {highlighted ? (
-            <span className="absolute inline-flex size-6 animate-ping rounded-full bg-warning opacity-70" />
+            <span className="absolute inline-flex size-8 animate-ping rounded-full bg-foreground opacity-70" />
           ) : null}
-          <span className="pointer-events-none absolute left-1/2 top-full mt-0.5 -translate-x-1/2 rounded bg-background/80 px-1 font-mono text-[10px] font-semibold leading-tight text-foreground">
+          <PrioritySquare priority={call.priority} className="relative" />
+          <span className="pointer-events-none absolute left-1/2 top-full mt-0.5 -translate-x-1/2 rounded bg-background/80 px-1 text-[11px] leading-tight text-foreground text-callsign">
             #{call.callNumber}
           </span>
         </button>
       </TooltipTrigger>
       <TooltipContent>
         <div className="space-y-1 text-xs">
-          <div className="flex items-center gap-1.5 font-medium">
-            <span className="font-mono">#{call.callNumber}</span>
-            {call.type}
-            <CallPriorityBadge priority={call.priority} code />
+          <div className="font-semibold">
+            {call.type} #{call.callNumber}
           </div>
-          {call.location || call.postal ? (
-            <div className="text-muted-foreground">
-              {[call.location, call.postal ? `Postal ${call.postal}` : null].filter(Boolean).join(" · ")}
-            </div>
+          {placeLabel(call) ? (
+            <div className="text-muted-foreground">{placeLabel(call)}</div>
           ) : null}
           <div className="text-muted-foreground">
             {call.units.length > 0
               ? call.units.map((unit) => unit.callsign ?? unit.memberName).join(", ")
-              : "Unassigned"}
+              : "No units yet"}
           </div>
         </div>
       </TooltipContent>
@@ -588,9 +556,9 @@ function LocationLine({ player }: { player: LivePlayer }) {
   return (
     <div className="text-muted-foreground">
       {location.postal ? `Postal ${location.postal}` : null}
-      {location.postal && place ? " · " : null}
+      {location.postal && place ? ", " : null}
       {place}
-      <span className="ml-1 font-mono text-[10px]">
+      <span className="ml-1 tabular-nums">
         ({Math.round(location.x)}, {Math.round(location.z)})
       </span>
     </div>
@@ -622,7 +590,7 @@ function PlayerDot({
       <TooltipTrigger asChild>
         <span
           className={`absolute size-2.5 rounded-full ring-2 ring-background ${
-            wanted ? "bg-destructive" : "bg-primary"
+            wanted ? "bg-destructive-solid" : "bg-foreground"
           }`}
           style={{ left: `${left}%`, top: `${top}%`, transform: markerTransform(scale) }}
           aria-label={player.name}
@@ -630,11 +598,11 @@ function PlayerDot({
       </TooltipTrigger>
       <TooltipContent>
         <div className="space-y-0.5 text-xs">
-          <div className="font-medium">{player.name}</div>
+          <div className="font-semibold">{player.name}</div>
           <div className="text-muted-foreground">
             {player.team}
-            {player.callsign ? ` · ${player.callsign}` : ""}
-            {wanted ? ` · wanted ${player.wantedLevel}` : ""}
+            {player.callsign ? `, ${player.callsign}` : ""}
+            {wanted ? `, wanted level ${player.wantedLevel}` : ""}
           </div>
           <LocationLine player={player} />
         </div>

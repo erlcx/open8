@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { Badge } from "@open8/ui";
-import { callStatuses, type CallStatus } from "@open8/types";
+import { cn } from "@open8/ui";
+import { callStatuses, type CadOptionColor, type CallStatus } from "@open8/types";
 
-import { useCallPriorities, useUnitStatuses } from "../../lib/cad-options";
+import { optionFill, useCallPriorities, useUnitStatuses } from "../../lib/cad-options";
 
 /** A steadily-ticking "now" (ms epoch) so elapsed timers stay live without prop churn. */
 export function useNow(intervalMs = 15_000): number {
@@ -14,69 +14,88 @@ export function useNow(intervalMs = 15_000): number {
   return now;
 }
 
-/** Compact duration label: 40s · 12m · 3h 5m. */
+const HOUR = 3_600_000;
+
+/** 0:42 · 12:05 · 3h 05m · 2d 4h */
 export function formatDuration(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000));
-  if (seconds < 60) return `${seconds}s`;
+  const pad = (value: number) => String(value).padStart(2, "0");
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 60) return `${minutes}:${pad(seconds % 60)}`;
   const hours = Math.floor(minutes / 60);
-  const rem = minutes % 60;
-  return rem ? `${hours}h ${rem}m` : `${hours}h`;
+  if (hours < 24) return `${hours}h ${pad(minutes % 60)}m`;
+  return `${Math.floor(hours / 24)}d ${hours % 24}h`;
 }
 
 /**
- * A live-ticking "time since" label (e.g. call age, time-in-status).
- *
- * The tick rate follows the value: while it is still counting seconds it samples
- * every second (a call that just came in used to read "0s" for a full 15s), and
- * once it rolls over to minutes it drops back to a 15s tick so a long board of
- * timers isn't re-rendering every second.
+ * A live "time since" (call age, time in status). It counts every second for the first
+ * hour and slows down once only minutes show. After `warnAfterMs` it turns amber.
  */
-export function Elapsed({ since, className }: { since: string; className?: string }) {
+export function Elapsed({
+  since,
+  className,
+  warnAfterMs
+}: {
+  since: string;
+  className?: string;
+  warnAfterMs?: number;
+}) {
   const start = useMemo(() => new Date(since).getTime(), [since]);
-  const [intervalMs, setIntervalMs] = useState(() => (Date.now() - start < 60_000 ? 1_000 : 15_000));
-  const now = useNow(intervalMs);
-  const elapsed = now - start;
+  const [intervalMs, setIntervalMs] = useState(() => (Date.now() - start < HOUR ? 1_000 : 15_000));
+  const elapsed = useNow(intervalMs) - start;
 
   useEffect(() => {
-    const next = elapsed < 60_000 ? 1_000 : 15_000;
-    setIntervalMs((current) => (current === next ? current : next));
+    setIntervalMs(elapsed < HOUR ? 1_000 : 15_000);
   }, [elapsed]);
 
-  return <span className={className}>{formatDuration(elapsed)}</span>;
+  return (
+    <span
+      className={cn(
+        "tabular-nums",
+        className,
+        warnAfterMs !== undefined && elapsed >= warnAfterMs && "text-warning"
+      )}
+    >
+      {formatDuration(elapsed)}
+    </span>
+  );
 }
 
-/**
- * Shared dispatch presentation helpers — human labels and badge variants for unit
- * statuses, call statuses, and call priorities, used across the dispatch surfaces.
- */
+/** Whether a unit's status is one the community marked red, such as Panic. */
+export function useIsAlarm() {
+  const statuses = useUnitStatuses();
+  return (status: string) => statuses.get(status).color === "destructive";
+}
 
-type BadgeVariant = "neutral" | "primary" | "success" | "warning" | "destructive" | "info" | "outline";
-
-export function UnitStatusBadge({ status }: { status: string }) {
+/** A unit's status: a dot and the word, or a solid red block for an alarm. */
+export function UnitStatus({ status, className }: { status: string; className?: string }) {
   const { label, color } = useUnitStatuses().get(status);
+  if (color === "destructive") {
+    return (
+      <span
+        className={cn(
+          "inline-flex whitespace-nowrap rounded bg-destructive-solid px-1.5 text-sm font-bold text-destructive-foreground",
+          className
+        )}
+      >
+        {label}
+      </span>
+    );
+  }
   return (
-    <Badge variant={color} className="whitespace-nowrap">
+    <span className={cn("inline-flex items-center gap-2 whitespace-nowrap", className)}>
+      <span className={cn("size-2 shrink-0 rounded-full", optionFill[color])} aria-hidden />
       {label}
-    </Badge>
+    </span>
   );
 }
 
 const CALL_STATUS_LABELS: Record<CallStatus, string> = {
-  pending: "Pending",
+  pending: "Waiting",
   assigned: "Assigned",
   active: "Active",
   resolved: "Resolved",
   cancelled: "Cancelled"
-};
-
-const CALL_STATUS_VARIANTS: Record<CallStatus, BadgeVariant> = {
-  pending: "warning",
-  assigned: "info",
-  active: "primary",
-  resolved: "success",
-  cancelled: "neutral"
 };
 
 /** Every call status, for the board's status filter. */
@@ -86,23 +105,38 @@ export function callStatusLabel(status: CallStatus): string {
   return CALL_STATUS_LABELS[status];
 }
 
-export function CallStatusBadge({ status }: { status: CallStatus }) {
-  return <Badge variant={CALL_STATUS_VARIANTS[status]}>{CALL_STATUS_LABELS[status]}</Badge>;
-}
+const SQUARE: Record<CadOptionColor, string> = {
+  destructive: "bg-destructive-solid text-destructive-foreground",
+  warning: "bg-warning text-warning-foreground",
+  info: "border border-info text-info",
+  success: "border border-success text-success",
+  primary: "border border-primary",
+  neutral: "text-muted-foreground"
+};
 
 /**
- * The one priority chip in the CAD. `code` renders the board's compact P1, P2…
- * form (tabular so a column of them lines up); the default renders the word.
- * The board used to paint its own raw-Tailwind chip while the detail header used
- * this badge, so the same priority had two colours.
+ * A priority as its place in the community's list, most urgent first. The two urgent
+ * colours are filled, so they are the first thing seen on a full board.
  */
-export function CallPriorityBadge({ priority, code = false }: { priority: string; code?: boolean }) {
+export function PrioritySquare({ priority, className }: { priority: string; className?: string }) {
   const priorities = useCallPriorities();
   const { label, color, removed } = priorities.get(priority);
-  if (!code) return <Badge variant={color}>{label}</Badge>;
   return (
-    <Badge variant={color} className="justify-center px-1.5 tabular-nums" title={label}>
-      {removed ? "—" : `P${priorities.position(priority) + 1}`}
-    </Badge>
+    <span
+      title={`Priority: ${label}`}
+      className={cn(
+        "inline-flex size-6 shrink-0 items-center justify-center rounded text-[13px] font-bold tabular-nums",
+        SQUARE[color],
+        className
+      )}
+    >
+      <span aria-hidden>{removed ? "?" : priorities.position(priority) + 1}</span>
+      <span className="sr-only">{label}</span>
+    </span>
   );
+}
+
+/** Where a call is, as dispatch would read it out. */
+export function placeLabel(place: { location: string | null; postal: string | null }): string {
+  return [place.location, place.postal ? `postal ${place.postal}` : null].filter(Boolean).join(", ");
 }

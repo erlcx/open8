@@ -1,16 +1,11 @@
+import type { ReactNode } from "react";
 import { Badge } from "@open8/ui";
 import type { MemberStatus } from "@open8/types";
 
-import type { LeoRecordType } from "../../lib/api";
+import type { FieldDefinition, LeoRecordType } from "../../lib/api";
+import { TextLink } from "../workspace/section";
 
-/**
- * Shared records presentation helpers. Every other CAD status goes through a
- * label map (`dispatch/shared.tsx`, `fire-ems/shared.tsx`); record, license and
- * membership statuses used to leak raw enum strings ("voided", "suspended") into
- * the UI. These are the maps for them.
- */
-
-type BadgeVariant = "neutral" | "primary" | "success" | "warning" | "destructive" | "info" | "outline";
+/** Shared records presentation: names for stored statuses, and the danger signals. */
 
 const RECORD_TYPE_LABELS: Record<LeoRecordType, string> = {
   citation: "Citation",
@@ -22,7 +17,6 @@ export function recordTypeLabel(type: LeoRecordType): string {
   return RECORD_TYPE_LABELS[type];
 }
 
-/** Warrant + citation lifecycle statuses (they share one badge). */
 const RECORD_STATUS_LABELS: Record<string, string> = {
   active: "Active",
   issued: "Issued",
@@ -32,44 +26,75 @@ const RECORD_STATUS_LABELS: Record<string, string> = {
   voided: "Voided"
 };
 
-const RECORD_STATUS_VARIANTS: Record<string, BadgeVariant> = {
-  active: "info",
-  issued: "info",
-  paid: "success",
-  served: "success",
-  expired: "warning",
-  voided: "neutral"
-};
-
 export function recordStatusLabel(status: string): string {
   return RECORD_STATUS_LABELS[status] ?? humanize(status);
 }
 
-export function RecordStatusBadge({ status }: { status: string | null }) {
+/** The word to look twice at: a BOLO, a warrant, a stolen car. Red in every community. */
+export function DangerBadge({ children }: { children: ReactNode }) {
+  return (
+    <Badge className="shrink-0 bg-destructive-solid font-bold text-destructive-foreground">
+      {children}
+    </Badge>
+  );
+}
+
+/** Something an officer must read before acting on this record. */
+export function DangerNotice({
+  title,
+  onOpen,
+  children
+}: {
+  title: string;
+  onOpen?: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <section role="alert" className="rounded-lg bg-destructive-solid/40 px-4 py-3 text-sm">
+      <h3 className="text-base font-bold leading-6">
+        {onOpen ? (
+          <TextLink onClick={onOpen} className="font-bold decoration-foreground/60">
+            {title}
+          </TextLink>
+        ) : (
+          title
+        )}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+/** Only a warrant that can still be acted on stands out; the rest is a plain word. */
+export function RecordStatus({ type, status }: { type: LeoRecordType; status: string | null }) {
   if (!status) return null;
-  return <Badge variant={RECORD_STATUS_VARIANTS[status] ?? "neutral"}>{recordStatusLabel(status)}</Badge>;
+  if (type === "warrant" && status === "active") return <DangerBadge>Active</DangerBadge>;
+  return <span className="shrink-0 text-muted-foreground">{recordStatusLabel(status)}</span>;
+}
+
+/** What a record is for, in one line: its first written-in field, usually the charge. */
+export function recordSummary(
+  fields: FieldDefinition[],
+  values: Record<string, unknown>
+): string | null {
+  for (const field of fields) {
+    const value = values[field.key];
+    if (field.type === "text" && typeof value === "string" && value) return value;
+  }
+  return null;
 }
 
 const LICENSE_STATUS_LABELS: Record<string, string> = {
-  active: "Active",
+  active: "Valid",
   suspended: "Suspended",
   revoked: "Revoked",
   expired: "Expired"
 };
 
-const LICENSE_STATUS_VARIANTS: Record<string, BadgeVariant> = {
-  active: "success",
-  suspended: "warning",
-  revoked: "destructive",
-  expired: "destructive"
-};
-
-export function licenseStatusLabel(status: string): string {
-  return LICENSE_STATUS_LABELS[status] ?? humanize(status);
-}
-
-export function LicenseStatusBadge({ status }: { status: string }) {
-  return <Badge variant={LICENSE_STATUS_VARIANTS[status] ?? "warning"}>{licenseStatusLabel(status)}</Badge>;
+export function LicenseStatus({ status }: { status: string }) {
+  const label = LICENSE_STATUS_LABELS[status] ?? humanize(status);
+  if (status === "active") return <span className="text-muted-foreground">{label}</span>;
+  return <Badge variant="warning">{label}</Badge>;
 }
 
 const MEMBER_STATUS_LABELS: Record<MemberStatus, string> = {
@@ -81,10 +106,6 @@ const MEMBER_STATUS_LABELS: Record<MemberStatus, string> = {
 
 export function memberStatusLabel(status: MemberStatus): string {
   return MEMBER_STATUS_LABELS[status];
-}
-
-export function MemberStatusBadge({ status }: { status: MemberStatus }) {
-  return <Badge variant={status === "banned" ? "destructive" : "warning"}>{memberStatusLabel(status)}</Badge>;
 }
 
 /** Fallback for a status the server adds before the map catches up. */

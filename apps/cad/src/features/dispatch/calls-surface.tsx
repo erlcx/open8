@@ -1,27 +1,14 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Plus, Search, X } from "lucide-react";
 import {
-  Activity,
-  CheckCircle2,
-  MapPin,
-  Pencil,
-  PhoneCall,
-  Plus,
-  Radio,
-  Search,
-  StickyNote,
-  UserPlus,
-  X,
-  XCircle
-} from "lucide-react";
-import {
-  Badge,
   Button,
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuTrigger,
+  DepartmentPlate,
   ErrorState,
   Field,
   FieldLabel,
@@ -34,9 +21,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Stack,
-  TableBody,
-  TableRow,
   Textarea,
   useToast
 } from "@open8/ui";
@@ -46,6 +30,7 @@ import { api, type CadAccess, type Call, type CallDetail as CallDetailData } fro
 import type { SurfaceProps } from "../../lib/surfaces";
 import { errorMessage } from "@open8/api-client";
 import { useCallPriorities } from "../../lib/cad-options";
+import { formatDateTime, formatTime } from "../../lib/dates";
 import {
   cadKeys,
   invalidateActivity,
@@ -59,24 +44,27 @@ import { useDebounced } from "../../lib/use-debounced";
 import { ActivityFeed } from "../workspace/activity-feed";
 import { useLiveState } from "../workspace/live-state";
 import { PanelHeaderSlot } from "../workspace/panel-header-slot";
-import { PanelEmpty, SectionEmpty, SectionHeading } from "../workspace/section";
+import { DetailHeader, PanelEmpty, SectionEmpty, SectionHeading } from "../workspace/section";
 import { useConfirm } from "../workspace/use-confirm";
 import { useWorkspace } from "../workspace/workspace-context";
-import { BoardCell, BoardHead, BoardHeader, BoardTable } from "./board-table";
+import { BoardCell, BoardGroup, BoardRow, BoardTable, WIDE_CELL } from "./board-table";
 import { CallForm } from "./call-form-dialog";
 import {
   CALL_STATUSES,
-  CallPriorityBadge,
-  CallStatusBadge,
   callStatusLabel,
   Elapsed,
-  UnitStatusBadge
+  placeLabel,
+  PrioritySquare,
+  UnitStatus
 } from "./shared";
 
 type Workspace = ReturnType<typeof useWorkspace>;
 
 /** The board's status scope: the live open board, or one archived status. */
 type StatusFilter = "open" | CallStatus;
+
+/** How long a call may sit without a unit before its clock turns amber. */
+const WAIT_WARNING_MS = 3 * 60_000;
 
 /** Whether the member runs the board: assigning, closing and cancelling calls. */
 export function canOperateBoard({ capabilities }: CadAccess): boolean {
@@ -93,7 +81,6 @@ export function openCallDetail(
   ws.openFloat({
     dedupeKey: `call:${callId}`,
     title: callNumber ? `Call #${callNumber}` : "Call",
-    icon: <PhoneCall />,
     w: 560,
     h: 580,
     render: (ctl) => (
@@ -113,7 +100,6 @@ export function openNewCall(ws: Workspace, canAssignUnits = false) {
   ws.openFloat({
     dedupeKey: "new-call",
     title: "New call",
-    icon: <PhoneCall />,
     w: 540,
     h: 580,
     render: (ctl) => (
@@ -198,12 +184,20 @@ function CallsList({
     );
   }, [liveState, liveStatus, calls.data]);
 
+  const waiting = sorted.filter((call) => call.units.length === 0);
+  const groups =
+    scope === "open"
+      ? [
+          { label: "Waiting", calls: waiting },
+          { label: "Active", calls: sorted.filter((call) => call.units.length > 0) }
+        ].filter((group) => group.calls.length > 0)
+      : [{ label: callStatusLabel(scope), calls: sorted }];
+
   const canShowMap = ws.canOpenSurface("dispatch-map");
 
   return (
     <div className="flex h-full flex-col">
       <PanelHeaderSlot>
-        {calls.data ? <Badge variant="neutral">{sorted.length}</Badge> : null}
         {canCreate ? (
           <Button type="button" size="xs" onClick={() => openNewCall(ws, canManage)}>
             <Plus aria-hidden />
@@ -218,17 +212,17 @@ function CallsList({
           <Input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Traffic stop, Park Street, 118…"
+            placeholder="Traffic stop, Park Street"
             className="h-8 pl-8"
             aria-label="Filter calls"
           />
         </div>
         <Select value={scope} onValueChange={(value) => value && setScope(value as StatusFilter)}>
-          <SelectTrigger className="h-8 w-[7.5rem] text-xs" aria-label="Call status">
+          <SelectTrigger className="h-8 w-32 shrink-0" aria-label="Call status">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="open">Open board</SelectItem>
+            <SelectItem value="open">All open</SelectItem>
             {CALL_STATUSES.map((value) => (
               <SelectItem key={value} value={value}>
                 {callStatusLabel(value)}
@@ -249,49 +243,37 @@ function CallsList({
           />
         ) : sorted.length === 0 ? (
           <PanelEmpty
-            icon={<PhoneCall aria-hidden />}
-            title={query ? "No matching calls" : scope === "open" ? "No open calls" : "Nothing here"}
+            title={query ? "No matching calls" : scope === "open" ? "No open calls" : "No calls"}
             description={
               query
-                ? "No call on this board matches that filter."
+                ? "Try a call number, a type or a street."
                 : scope === "open"
-                  ? "New calls land here as they're created or converted from a 911."
-                  : `No ${callStatusLabel(scope as CallStatus).toLowerCase()} calls in this community.`
-            }
-            action={
-              canCreate && !query ? (
-                <Button size="sm" onClick={() => openNewCall(ws, canManage)}>
-                  <Plus aria-hidden />
-                  New call
-                </Button>
-              ) : undefined
+                  ? "New calls show up here."
+                  : `No calls are ${callStatusLabel(scope).toLowerCase()}.`
             }
           />
         ) : (
-          <BoardTable>
-            <BoardHeader>
-              <BoardHead className="w-12">Pri</BoardHead>
-              <BoardHead className="w-12">#</BoardHead>
-              <BoardHead>Type · location</BoardHead>
-              <BoardHead className="w-12 text-right">Age</BoardHead>
-              <BoardHead className="w-32">Units</BoardHead>
-              <BoardHead className="w-20">Status</BoardHead>
-            </BoardHeader>
-            <TableBody>
-              {sorted.map((call) => (
-                <CallTableRow
-                  key={call.id}
-                  call={call}
-                  canManage={canManage}
-                  onSelect={() => openCallDetail(ws, access, call.id, call.callNumber)}
-                  onShowMap={
-                    canShowMap && plottable.has(call.id)
-                      ? () => ws.openSurface("dispatch-map", call.id)
-                      : undefined
-                  }
-                />
-              ))}
-            </TableBody>
+          <BoardTable
+            columns={["Priority and number", "Type and location", "Units", "Postal", "Time"]}
+          >
+            {groups.map((group) => (
+              <Fragment key={group.label}>
+                <BoardGroup label={group.label} count={group.calls.length} />
+                {group.calls.map((call) => (
+                  <CallTableRow
+                    key={call.id}
+                    call={call}
+                    canManage={canManage}
+                    onSelect={() => openCallDetail(ws, access, call.id, call.callNumber)}
+                    onShowMap={
+                      canShowMap && plottable.has(call.id)
+                        ? () => ws.openSurface("dispatch-map", call.id)
+                        : undefined
+                    }
+                  />
+                ))}
+              </Fragment>
+            ))}
           </BoardTable>
         )}
       </div>
@@ -299,8 +281,7 @@ function CallsList({
   );
 }
 
-/** One dense call-board row: priority code, type + location, age, assigned
- *  callsigns, status. Row click opens the detail float; right-click has actions. */
+/** One call. Clicking it opens the call; right-click has its actions. */
 function CallTableRow({
   call,
   canManage,
@@ -327,75 +308,63 @@ function CallTableRow({
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <TableRow
+        <BoardRow
           interactive
+          tabIndex={0}
           onClick={onSelect}
-          className="outline-none [[data-density=compact]_&]:text-xs"
+          onKeyDown={(event) => {
+            if (event.key === "Enter") onSelect();
+          }}
         >
           <BoardCell>
-            <CallPriorityBadge priority={call.priority} code />
-          </BoardCell>
-          <BoardCell className="whitespace-nowrap font-mono text-xs text-muted-foreground">
-            #{call.callNumber}
-          </BoardCell>
-          <BoardCell className="max-w-0">
-            <span className="block truncate font-medium">{call.type}</span>
-            <span className="block truncate text-xs text-muted-foreground">
-              {[call.location, call.postal ? `Postal ${call.postal}` : null].filter(Boolean).join(" · ")}
-              {(call.location || call.postal) && call.description ? " · " : ""}
-              {call.description}
+            <span className="flex items-center gap-2.5">
+              <PrioritySquare priority={call.priority} />
+              <span className="min-w-7 text-sm tabular-nums text-muted-foreground">
+                #{call.callNumber}
+              </span>
             </span>
           </BoardCell>
-          <BoardCell className="whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground">
-            <Elapsed since={call.createdAt} />
+          <BoardCell className="w-full max-w-0">
+            <span className="block truncate font-semibold">{call.type}</span>
+            <span className="block truncate text-[13px] text-muted-foreground">
+              {call.location ?? call.description}
+            </span>
           </BoardCell>
           <BoardCell>
-            {call.units.length > 0 ? (
-              <span className="flex flex-wrap items-center gap-1">
-                {call.units.slice(0, 3).map((unit) => (
-                  <span
-                    key={unit.id}
-                    className="rounded bg-secondary px-1 py-0.5 font-mono text-[10px] text-secondary-foreground"
-                  >
-                    {unit.callsign ?? unit.memberName}
-                  </span>
-                ))}
-                {call.units.length > 3 ? (
-                  <span className="text-[10px] text-muted-foreground">+{call.units.length - 3}</span>
-                ) : null}
-              </span>
-            ) : (
-              <span className="text-xs font-medium text-warning">Unassigned</span>
-            )}
-          </BoardCell>
-          <BoardCell>
-            <span className="flex items-center gap-1">
-              <CallStatusBadge status={call.status} />
-              {call.noteCount > 0 ? (
-                <span className="inline-flex items-center gap-0.5 text-[11px] text-muted-foreground">
-                  <StickyNote aria-hidden className="size-3" />
-                  {call.noteCount}
+            <span className="flex items-center justify-end gap-1">
+              {call.units.slice(0, 2).map((unit) => (
+                <span key={unit.id} className="rounded bg-secondary px-1.5 text-[13px] leading-6">
+                  <span className="text-callsign">{unit.callsign ?? unit.memberName}</span>
                 </span>
+              ))}
+              {call.units.length > 2 ? (
+                <span className="text-[13px] text-muted-foreground">+{call.units.length - 2}</span>
               ) : null}
             </span>
           </BoardCell>
-        </TableRow>
+          <BoardCell className={`${WIDE_CELL} text-right text-callsign`}>{call.postal}</BoardCell>
+          <BoardCell className="min-w-14 text-right">
+            {call.status === "resolved" || call.status === "cancelled" ? (
+              <span className="text-muted-foreground">{formatDateTime(call.createdAt)}</span>
+            ) : (
+              <Elapsed
+                since={call.createdAt}
+                className="font-semibold"
+                warnAfterMs={call.units.length === 0 ? WAIT_WARNING_MS : undefined}
+              />
+            )}
+          </BoardCell>
+        </BoardRow>
       </ContextMenuTrigger>
       <ContextMenuContent className="min-w-[11rem]">
         <ContextMenuItem onSelect={onSelect}>Open call</ContextMenuItem>
         {onShowMap ? (
-          <ContextMenuItem onSelect={onShowMap}>
-            <MapPin aria-hidden />
-            Show on map
-          </ContextMenuItem>
+          <ContextMenuItem onSelect={onShowMap}>Show on map</ContextMenuItem>
         ) : null}
         {canManage && call.status === "assigned" ? (
           <>
             <ContextMenuSeparator />
-            <ContextMenuItem onSelect={() => markActive.mutate()}>
-              <Activity aria-hidden />
-              Mark active
-            </ContextMenuItem>
+            <ContextMenuItem onSelect={() => markActive.mutate()}>Mark active</ContextMenuItem>
           </>
         ) : null}
       </ContextMenuContent>
@@ -474,7 +443,6 @@ function CallDetail({
     ws.openFloat({
       dedupeKey: `edit-call:${callId}`,
       title: `Edit call #${call.callNumber}`,
-      icon: <Pencil />,
       w: 520,
       h: 500,
       render: (ctl) => (
@@ -492,23 +460,6 @@ function CallDetail({
 
   return (
     <div className="flex h-full flex-col">
-      {canManage && call && isOpen && (canEdit || call.status === "assigned") ? (
-        <div className="flex items-center gap-2 border-b border-border p-2">
-          {call.status === "assigned" ? (
-            <Button variant="outline" size="xs" onClick={() => markActive.mutate()} loading={markActive.isPending}>
-              <Activity aria-hidden />
-              Mark active
-            </Button>
-          ) : null}
-          {canEdit ? (
-            <Button variant="outline" size="xs" className="ml-auto" onClick={openEdit}>
-              <Pencil aria-hidden />
-              Edit
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-
       <div className="min-h-0 flex-1 overflow-auto">
         {detail.isPending ? (
           <LoadingState label="Loading call…" />
@@ -520,28 +471,53 @@ function CallDetail({
           />
         ) : (
           <div className="space-y-5 p-4">
-            <header className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-sm text-muted-foreground">#{detail.data.call.callNumber}</span>
-                <h2 className="text-lg font-semibold">{detail.data.call.type}</h2>
-                <CallPriorityBadge priority={detail.data.call.priority} />
-                <CallStatusBadge status={detail.data.call.status} />
-              </div>
-              {detail.data.call.location || detail.data.call.postal ? (
-                <p className="text-sm text-muted-foreground">
-                  {[detail.data.call.location, detail.data.call.postal ? `Postal ${detail.data.call.postal}` : null]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
+            <div className="space-y-3">
+              <DetailHeader
+                lead={<PrioritySquare priority={detail.data.call.priority} className="mt-0.5" />}
+                title={detail.data.call.type}
+                meta={
+                  <>
+                    {callStatusLabel(detail.data.call.status)},{" "}
+                    {isOpen ? (
+                      <Elapsed since={detail.data.call.createdAt} />
+                    ) : (
+                      formatDateTime(detail.data.call.createdAt)
+                    )}
+                  </>
+                }
+                actions={
+                  canManage && isOpen ? (
+                    <>
+                      {detail.data.call.status === "assigned" ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => markActive.mutate()}
+                          loading={markActive.isPending}
+                        >
+                          Mark active
+                        </Button>
+                      ) : null}
+                      {canEdit ? (
+                        <Button variant="outline" size="sm" onClick={openEdit}>
+                          Edit
+                        </Button>
+                      ) : null}
+                    </>
+                  ) : null
+                }
+              />
+              {placeLabel(detail.data.call) ? (
+                <p className="font-semibold">{placeLabel(detail.data.call)}</p>
               ) : null}
               <p className="whitespace-pre-wrap text-sm">{detail.data.call.description}</p>
               {detail.data.call.closingSummary ? (
-                <p className="rounded-md border border-border bg-muted/40 p-2 text-sm">
-                  <span className="font-medium">Closing summary: </span>
+                <p className="text-sm">
+                  <span className="font-semibold">How it ended: </span>
                   {detail.data.call.closingSummary}
                 </p>
               ) : null}
-            </header>
+            </div>
 
             <UnitsSection
               callId={callId}
@@ -561,18 +537,17 @@ function CallDetail({
 
             {canManage && isOpen ? (
               <section className="space-y-2 border-t border-border pt-4">
-                <SectionHeading icon={<CheckCircle2 aria-hidden />}>Close this call</SectionHeading>
+                <SectionHeading>Close call</SectionHeading>
                 <Textarea
                   value={summary}
                   onChange={(event) => setSummary(event.target.value)}
-                  placeholder="Driver cited for 15 over; vehicle released at scene."
+                  placeholder="Driver cited for 15 over, vehicle released at scene."
                   rows={2}
                   maxLength={2000}
                 />
                 <div className="flex gap-2">
-                  <Button size="sm" onClick={() => close.mutate()} loading={close.isPending}>
-                    <CheckCircle2 aria-hidden />
-                    Resolve
+                  <Button size="sm" variant="secondary" onClick={() => close.mutate()} loading={close.isPending}>
+                    Close call
                   </Button>
                   <Button
                     size="sm"
@@ -582,14 +557,13 @@ function CallDetail({
                       confirm({
                         title: `Cancel call #${detail.data.call.callNumber}?`,
                         description:
-                          "Cancelling closes the call without a resolution and clears every unit attached to it. This can't be undone.",
+                          "Use this when the call wasn't real or wasn't needed. Its units are cleared. This can't be undone.",
                         confirmLabel: "Cancel call",
                         destructive: true,
                         onConfirm: () => cancel.mutateAsync().then(() => undefined)
                       })
                     }
                   >
-                    <XCircle aria-hidden />
                     Cancel call
                   </Button>
                 </div>
@@ -670,24 +644,18 @@ function UnitsSection({
 
   return (
     <section className="space-y-2">
-      <SectionHeading icon={<Radio aria-hidden />}>Assigned units</SectionHeading>
+      <SectionHeading>Units</SectionHeading>
 
       {detail.units.length === 0 ? (
-        <SectionEmpty
-          icon={<Radio aria-hidden />}
-          title="No units assigned"
-          description={canManage ? "Pick a unit below to attach one." : undefined}
-        />
+        <SectionEmpty>No units assigned.</SectionEmpty>
       ) : (
-        <ul className="space-y-1.5">
+        <ul>
           {detail.units.map((unit) => (
-            <li
-              key={unit.id}
-              className="flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm"
-            >
-              {unit.callsign ? <span className="font-mono font-medium">{unit.callsign}</span> : null}
-              <span className="min-w-0 flex-1 truncate">{unit.memberName}</span>
-              <UnitStatusBadge status={unit.status} />
+            <li key={unit.id} className="flex min-h-9 items-center gap-3 text-sm">
+              {unit.callsign ? <span className="text-callsign">{unit.callsign}</span> : null}
+              <span className="min-w-0 truncate">{unit.memberName}</span>
+              {unit.department ? <DepartmentPlate department={unit.department} /> : null}
+              <UnitStatus status={unit.status} className="ml-auto" />
               {canManage || (canSelfServe && unit.membershipId === membershipId) ? (
                 <IconButton
                   size="xs"
@@ -714,18 +682,18 @@ function UnitsSection({
         >
           <SelectTrigger className="h-9">
             <SelectValue
-              placeholder={assignable.length === 0 ? "No units available" : "Assign a unit…"}
+              placeholder={assignable.length === 0 ? "No units available" : "Add a unit"}
             />
           </SelectTrigger>
           <SelectContent>
             {assignable.map((unit) => (
               <SelectItem key={unit.id} value={unit.id}>
                 <span className="flex min-w-0 items-center gap-2">
-                  {unit.callsign ? <span className="font-mono font-medium">{unit.callsign}</span> : null}
+                  {unit.callsign ? <span className="text-callsign">{unit.callsign}</span> : null}
                   <span className="min-w-0 truncate">{unit.memberName}</span>
-                  <UnitStatusBadge status={unit.status} />
+                  <UnitStatus status={unit.status} />
                   {unit.assignedCallNumber !== null ? (
-                    <span className="text-xs text-muted-foreground">on #{unit.assignedCallNumber}</span>
+                    <span className="text-muted-foreground">on #{unit.assignedCallNumber}</span>
                   ) : null}
                 </span>
               </SelectItem>
@@ -741,7 +709,6 @@ function UnitsSection({
           loading={assign.isPending && assign.variables === myUnit.id}
           onClick={() => assign.mutate(myUnit.id)}
         >
-          <UserPlus aria-hidden />
           Attach me{myUnit.callsign ? ` (${myUnit.callsign})` : ""}
         </Button>
       ) : null}
@@ -775,22 +742,24 @@ function NotesSection({
 
   return (
     <section className="space-y-2">
-      <SectionHeading icon={<StickyNote aria-hidden />}>Dispatch notes</SectionHeading>
+      <SectionHeading>Notes</SectionHeading>
 
       {detail.notes.length === 0 ? (
-        <SectionEmpty
-          icon={<StickyNote aria-hidden />}
-          title="No notes on this call"
-          description={canManage ? "Log what dispatch passed on, as it happens." : undefined}
-        />
+        <SectionEmpty>No notes on this call.</SectionEmpty>
       ) : (
         <ul className="space-y-1.5">
           {detail.notes.map((note) => (
-            <li key={note.id} className="rounded-md border border-border px-3 py-2 text-sm">
-              <p className="whitespace-pre-wrap break-words">{note.body}</p>
-              <span className="mt-1 block text-xs text-muted-foreground">
-                {note.authorName ?? "Staff"} · {new Date(note.createdAt).toLocaleString()}
-              </span>
+            <li key={note.id} className="flex gap-3 text-sm">
+              <time
+                className="shrink-0 tabular-nums text-muted-foreground"
+                dateTime={note.createdAt}
+                title={formatDateTime(note.createdAt)}
+              >
+                {formatTime(note.createdAt)}
+              </time>
+              <p className="min-w-0 whitespace-pre-wrap break-words">
+                {note.body} <span className="text-muted-foreground">{note.authorName ?? "Staff"}</span>
+              </p>
             </li>
           ))}
         </ul>
@@ -803,23 +772,20 @@ function NotesSection({
             if (body.trim()) add.mutate();
           }}
         >
-          <Stack gap="sm">
-            <Field>
+          <div className="flex items-end gap-2">
+            <Field className="flex-1">
               <FieldLabel className="sr-only">New note</FieldLabel>
               <Input
                 value={body}
                 onChange={(event) => setBody(event.target.value)}
-                placeholder="Caller reports the driver is back in the vehicle."
+                placeholder="Driver is back in the vehicle"
                 maxLength={2000}
               />
             </Field>
-            <div>
-              <Button type="submit" size="sm" variant="outline" loading={add.isPending} disabled={!body.trim()}>
-                <Plus aria-hidden />
-                Add note
-              </Button>
-            </div>
-          </Stack>
+            <Button type="submit" variant="outline" loading={add.isPending} disabled={!body.trim()}>
+              Add note
+            </Button>
+          </div>
         </form>
       ) : null}
     </section>

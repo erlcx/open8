@@ -88,7 +88,7 @@ function NoCadAccess() {
   return (
     <EmptyState
       title="No CAD access"
-      description="Your ranks in this community don't include CAD access yet. Ask a community admin to grant the CAD permissions for your role."
+      description="None of your ranks can use the CAD yet. Ask staff to add it to one of them."
       action={<OpenCmsButton />}
     />
   );

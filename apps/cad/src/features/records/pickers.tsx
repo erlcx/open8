@@ -80,7 +80,7 @@ function AsyncPicker<T>({
       </PopoverTrigger>
       <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
         <Command shouldFilter={false}>
-          <CommandInput value={query} onValueChange={setQuery} placeholder="Search…" />
+          <CommandInput value={query} onValueChange={setQuery} placeholder="Search" />
           <CommandList>
             {items.isPending ? (
               <div className="px-3 py-4 text-sm text-muted-foreground">Searching…</div>
@@ -130,7 +130,7 @@ export function MemberPicker({
     <AsyncPicker<OwnerSummary>
       selectedValue={value?.membershipId ?? null}
       selectedLabel={value?.displayName ?? null}
-      placeholder="Choose a member…"
+      placeholder="Choose a member"
       emptyText="No matching members."
       queryKey={["cad", "member-picker"]}
       fetchItems={async (search) => {
@@ -159,7 +159,7 @@ export function CharacterPicker({
     <AsyncPicker<CivilianSummary>
       selectedValue={value?.id ?? null}
       selectedLabel={value?.displayName ?? null}
-      placeholder="Choose a character…"
+      placeholder="Choose a character"
       emptyText="No matching characters."
       queryKey={["cad", "character-picker"]}
       fetchItems={async (search) => {
@@ -187,8 +187,8 @@ export function VehiclePicker({
   return (
     <AsyncPicker<VehicleSummary>
       selectedValue={value?.id ?? null}
-      selectedLabel={value ? `${value.plate} · ${value.character.displayName}` : null}
-      placeholder="Choose a vehicle…"
+      selectedLabel={value ? `${value.plate}, ${value.character.displayName}` : null}
+      placeholder="Choose a vehicle"
       emptyText="No matching vehicles."
       queryKey={["cad", "vehicle-picker"]}
       fetchItems={async (search) => {

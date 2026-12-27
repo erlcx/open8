@@ -20,14 +20,13 @@ import {
   Textarea,
   useToast
 } from "@open8/ui";
-import { Radio } from "lucide-react";
 
 import { api, type CallRow } from "../../lib/api";
 import { errorMessage } from "@open8/api-client";
 import { useCallPriorities } from "../../lib/cad-options";
 import { invalidateDispatch, unitsQuery } from "../../lib/query";
 import { SectionEmpty } from "../workspace/section";
-import { UnitStatusBadge } from "./shared";
+import { UnitStatus } from "./shared";
 
 export interface CallFormInitial {
   type?: string;
@@ -118,8 +117,8 @@ export function CallForm({
         toast({
           title:
             assigned > 0
-              ? `Call created · ${assigned} of ${assigned + failures.length} units assigned`
-              : "Call created · no units could be assigned",
+              ? `Call created with ${assigned} of ${assigned + failures.length} units`
+              : "Call created, but no units could be assigned",
           description: errorMessage(failures[0]),
           variant: "destructive"
         });
@@ -128,7 +127,7 @@ export function CallForm({
           title: isEdit
             ? "Call updated"
             : assigned > 0
-              ? `Call created · ${assigned} unit${assigned === 1 ? "" : "s"} assigned`
+              ? `Call created with ${assigned} unit${assigned === 1 ? "" : "s"}`
               : "Call created",
           variant: "success"
         });
@@ -151,7 +150,7 @@ export function CallForm({
         if (canSubmit) mutation.mutate();
       }}
     >
-      <div className="min-h-0 flex-1 space-y-4 overflow-auto p-4">
+      <div className="min-h-0 flex-1 space-y-4 overflow-auto px-4 pb-4 pt-1">
         {mutation.isError ? (
           <Alert variant="destructive">
             <AlertTitle>Couldn't save call</AlertTitle>
@@ -234,32 +233,28 @@ export function CallForm({
             <FieldLabel>
               Assign units
               {selectedUnits.length > 0 ? (
-                <span className="ml-1 font-normal text-muted-foreground">· {selectedUnits.length} selected</span>
+                <span className="ml-1 font-normal text-muted-foreground">{selectedUnits.length} picked</span>
               ) : null}
             </FieldLabel>
             {units.isPending ? (
               <LoadingState label="Loading units…" className="py-6" />
             ) : pickableUnits.length === 0 ? (
-              <SectionEmpty
-                icon={<Radio aria-hidden />}
-                title="No units on duty"
-                description="Nobody is on duty to assign right now — you can still create the call."
-              />
+              <SectionEmpty>No units on duty.</SectionEmpty>
             ) : (
-              <div className="max-h-40 space-y-1 overflow-auto rounded-md border border-border p-1">
+              <div className="max-h-40 space-y-1 overflow-auto ">
                 {pickableUnits.map((unit) => {
                   const active = selectedUnits.includes(unit.id);
                   return (
                     <label
                       key={unit.id}
-                      className={`flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left text-sm transition-colors ${
+                      className={`-mx-2 flex cursor-pointer items-center gap-3 rounded px-2 py-1.5 text-sm ${
                         active ? "bg-accent text-accent-foreground" : "hover:bg-accent/50"
                       }`}
                     >
                       <Checkbox checked={active} onCheckedChange={() => toggleUnit(unit.id)} />
-                      {unit.callsign ? <span className="font-mono font-medium">{unit.callsign}</span> : null}
+                      {unit.callsign ? <span className="text-callsign">{unit.callsign}</span> : null}
                       <span className="min-w-0 flex-1 truncate">{unit.memberName}</span>
-                      <UnitStatusBadge status={unit.status} />
+                      <UnitStatus status={unit.status} />
                     </label>
                   );
                 })}

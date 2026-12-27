@@ -1,237 +1,133 @@
-import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Building2, PhoneCall, Radio, Wrench } from "lucide-react";
-import { EmptyState, DepartmentCrest, Grid, Skeleton, Stat, StatusDot, type StatusTone } from "@open8/ui";
+import { DepartmentCrest } from "@open8/ui";
 
 import { openCallsQuery, unitsQuery } from "../../../lib/query";
 import { canSeeSurface, surfaceRegistry, type SurfaceProps } from "../../../lib/surfaces";
 import { useLiveState, type LiveStatus } from "../live-state";
-import { SectionHeading } from "../section";
+import { SectionEmpty, SectionHeading } from "../section";
 import { useWorkspace } from "../workspace-context";
 
-/** Map the live transport status to the status hero's tone + copy. */
-function liveSummary(
-  status: LiveStatus,
-  players: number,
-  queue: number
-): { tone: StatusTone; title: string; detail: string } {
-  switch (status) {
-    case "live":
-      return {
-        tone: "online",
-        title: "Game server online",
-        detail:
-          `${players} ${players === 1 ? "player" : "players"} in-game` +
-          (queue > 0 ? ` · ${queue} queued` : "")
-      };
-    case "offline":
-      return {
-        tone: "offline",
-        title: "Game server offline",
-        detail: "No one is in the server right now."
-      };
-    case "no-data":
-      return {
-        tone: "neutral",
-        title: "Not connected",
-        detail: "Connect your game server in the CMS under Game integration."
-      };
-    case "stale":
-      return {
-        tone: "away",
-        title: "Live data paused",
-        detail: "Live game data stopped updating."
-      };
-    case "disconnected":
-      return {
-        tone: "busy",
-        title: "Reconnecting…",
-        detail: "Reconnecting to the live game feed…"
-      };
-    default:
-      return {
-        tone: "neutral",
-        title: "Connecting…",
-        detail: "Connecting to the live game feed…"
-      };
-  }
-}
+const GAME_STATUS: Record<Exclude<LiveStatus, "live">, string> = {
+  offline: "Server offline",
+  "no-data": "Not connected",
+  stale: "Not updating",
+  disconnected: "Reconnecting…",
+  connecting: "Connecting…"
+};
 
 /**
- * The default workspace surface: a member's CAD home. It leads with the live
- * game-server status (the most useful at-a-glance signal), then the member's
- * departments and the tools their role can open — each tool launches its panel
- * into the workspace. Live data is complementary, never authoritative.
+ * A member's CAD home: what's going on, their departments, and every panel their ranks
+ * can open.
  */
 export function OverviewSurface({ access }: SurfaceProps) {
   const { state, status } = useLiveState();
-  const { openSurface } = useWorkspace();
+  const { openSurface, canOpenSurface } = useWorkspace();
 
-  const isLive = status === "live" && state !== null;
-  const players = state?.players.length ?? 0;
-  const summary = liveSummary(status, players, state?.queue ?? 0);
+  const canSeeCalls = canOpenSurface("dispatch-calls");
+  const canSeeUnits = canOpenSurface("dispatch-units");
+  const calls = useQuery({ ...openCallsQuery(), enabled: canSeeCalls });
+  const units = useQuery({ ...unitsQuery(), enabled: canSeeUnits });
 
-  // At-a-glance board numbers, for members who can see dispatch.
-  const canBoard =
-    access.capabilities.canDispatch ||
-    access.capabilities.canManageCalls ||
-    access.capabilities.canManageUnits ||
-    access.capabilities.canManageFireEms;
-  const openCalls = useQuery({ ...openCallsQuery(), enabled: canBoard });
-  const onDutyUnits = useQuery({ ...unitsQuery(), enabled: canBoard });
-
-  // Every panel this member's role can open (their "tools"), minus this overview.
   const tools = surfaceRegistry.filter(
     (surface) => surface.key !== "overview" && canSeeSurface(access, surface)
   );
 
   return (
-    <div className="space-y-6 p-4">
-      {/* Live server status */}
-      <div className="flex items-center gap-3 rounded-lg border border-border bg-card p-4">
-        <StatusDot tone={summary.tone} pulse={isLive} size="lg" className="mt-1 self-start" />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <Radio aria-hidden className="size-4 text-muted-foreground" />
-            <span className="font-semibold text-foreground">{summary.title}</span>
-          </div>
-          <p className="text-sm text-muted-foreground">{summary.detail}</p>
-        </div>
-        {isLive ? (
-          <div className="shrink-0 text-right">
-            <div className="text-2xl font-bold leading-none tabular-nums">{players}</div>
-            <div className="text-label">in-game</div>
-          </div>
+    <div className="space-y-6 px-4 pb-4 pt-1">
+      <ul className="-mx-2">
+        {canSeeCalls ? (
+          <li>
+            <NowRow
+              label="Open calls"
+              value={calls.isError ? "Couldn't load" : calls.data?.length}
+              onOpen={() => openSurface("dispatch-calls")}
+            />
+          </li>
         ) : null}
-      </div>
+        {canSeeUnits ? (
+          <li>
+            <NowRow
+              label="Units on duty"
+              value={units.isError ? "Couldn't load" : units.data?.length}
+              onOpen={() => openSurface("dispatch-units")}
+            />
+          </li>
+        ) : null}
+        <li className="flex min-h-9 items-center justify-between gap-4 px-2 text-sm">
+          Players in the game
+          {status === "live" && state ? (
+            <span className="font-bold tabular-nums">
+              {state.players.length}
+              {state.queue ? (
+                <span className="font-normal text-muted-foreground"> and {state.queue} waiting</span>
+              ) : null}
+            </span>
+          ) : (
+            <span className="text-muted-foreground">
+              {status === "live" ? GAME_STATUS.connecting : GAME_STATUS[status]}
+            </span>
+          )}
+        </li>
+      </ul>
 
-      {/* Board glance */}
-      {canBoard ? (
-        <Grid minColumnWidth="10rem">
-          <BoardStat
-            label="Open calls"
-            icon={<PhoneCall aria-hidden />}
-            count={openCalls.data?.length}
-            pending={openCalls.isPending}
-            failed={openCalls.isError}
-            onOpen={() => openSurface("dispatch-calls")}
-          />
-          <BoardStat
-            label="Units on duty"
-            icon={<Radio aria-hidden />}
-            count={onDutyUnits.data?.length}
-            pending={onDutyUnits.isPending}
-            failed={onDutyUnits.isError}
-            onOpen={() => openSurface("dispatch-units")}
-          />
-        </Grid>
-      ) : null}
-
-      {/* Departments */}
       <section className="space-y-2">
-        <SectionHeading icon={<Building2 aria-hidden />}>Your departments</SectionHeading>
+        <SectionHeading>Your departments</SectionHeading>
         {access.departments.length === 0 ? (
-          <EmptyState
-            title="No departments"
-            description="You're not assigned to a department in this community yet."
-          />
+          <SectionEmpty>You're not in a department.</SectionEmpty>
         ) : (
-          <Grid minColumnWidth="12rem">
+          <ul className="space-y-2">
             {access.departments.map((department) => (
-              <div key={department.id} className="flex items-center gap-3 p-3">
-                <DepartmentCrest department={department} />
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-medium text-foreground">
-                    {department.name}
-                  </div>
-                  {department.callsign ? (
-                    <div className="font-mono text-xs text-muted-foreground">
-                      {department.callsign}
-                    </div>
-                  ) : null}
-                </div>
-              </div>
+              <li key={department.id} className="flex items-center gap-3 text-sm">
+                <DepartmentCrest department={department} size="sm" />
+                <span className="min-w-0 flex-1 truncate">{department.name}</span>
+                <span className="text-callsign">{department.callsign}</span>
+              </li>
             ))}
-          </Grid>
+          </ul>
         )}
       </section>
 
-      {/* Tools — each launches its panel into the workspace */}
       <section className="space-y-2">
-        <SectionHeading icon={<Wrench aria-hidden />}>Your tools</SectionHeading>
+        <SectionHeading>Open a panel</SectionHeading>
         {tools.length === 0 ? (
-          <EmptyState
-            title="No tools available"
-            description="Either no CAD modules are enabled for this community, or your ranks don't grant access to them yet."
-          />
+          <SectionEmpty>None of your ranks can use the CAD's panels yet.</SectionEmpty>
         ) : (
-          <>
-            <Grid minColumnWidth="11rem">
-              {tools.map((surface) => (
-                <button
-                  key={surface.key}
-                  type="button"
-                  onClick={() => openSurface(surface.key)}
-                  className="flex items-center gap-3 p-3 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                >
-                  <span className="flex size-9 shrink-0 items-center justify-center bg-muted text-muted-foreground [&_svg]:size-4">
-                    {surface.icon}
-                  </span>
-                  <span className="min-w-0 truncate text-sm font-medium text-foreground">
-                    {surface.title}
-                  </span>
-                </button>
-              ))}
-            </Grid>
-            <p className="mt-2 text-xs text-muted-foreground">
-              Opens as a docked panel. Rearrange, float, or focus panels from each panel's menu.
-            </p>
-          </>
+          <div className="flex flex-wrap gap-1.5">
+            {tools.map((surface) => (
+              <button
+                key={surface.key}
+                type="button"
+                onClick={() => openSurface(surface.key)}
+                className="min-h-9 rounded bg-secondary px-3 text-sm font-semibold outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {surface.title}
+              </button>
+            ))}
+          </div>
         )}
       </section>
     </div>
   );
 }
 
-/**
- * One at-a-glance board number, through the shared `Stat`. The count is only
- * rendered once it's real: mid-flight it's a skeleton rather than a confident
- * "0", and a failed fetch says so instead of reading as "nothing happening".
- */
-function BoardStat({
+/** A live number that opens the board it counts. Blank until it's real, never a false 0. */
+function NowRow({
   label,
-  icon,
-  count,
-  pending,
-  failed,
+  value,
   onOpen
 }: {
   label: string;
-  icon: ReactNode;
-  count: number | undefined;
-  pending: boolean;
-  failed: boolean;
+  value: number | string | undefined;
   onOpen: () => void;
 }) {
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      className="flex min-h-9 w-full items-center justify-between gap-4 rounded px-2 text-left text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <Stat
-        label={label}
-        icon={icon}
-        value={
-          pending ? (
-            <Skeleton className="h-7 w-10" />
-          ) : failed ? (
-            <span className="text-base font-medium text-destructive">Unavailable</span>
-          ) : (
-            count ?? 0
-          )
-        }
-      />
+      {label}
+      <span className="font-bold tabular-nums">{value}</span>
     </button>
   );
 }
