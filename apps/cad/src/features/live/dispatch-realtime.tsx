@@ -25,6 +25,18 @@ interface DispatchRealtimeProviderProps {
  */
 export type DispatchLinkStatus = "connecting" | "open" | "disconnected";
 
+type BoardListener = (before: CadDispatchSnapshot, after: CadDispatchSnapshot) => void;
+const boardListeners = new Set<BoardListener>();
+
+/**
+ * Hear what changes on the board while it is live. The first load and everything missed
+ * while the connection was down don't count as changes.
+ */
+export function onBoardChange(listener: BoardListener): () => void {
+  boardListeners.add(listener);
+  return () => boardListeners.delete(listener);
+}
+
 const DispatchLinkContext = createContext<DispatchLinkStatus>("connecting");
 
 /** Read the CAD websocket's connection state (Top Bar indicator, panel chrome). */
@@ -64,6 +76,7 @@ export function DispatchRealtimeProvider({
     setStatus("connecting");
 
     const connect = () => {
+      let board: CadDispatchSnapshot | null = null;
       socket = new WebSocket(cadRealtimeUrl());
 
       socket.onopen = () => {
@@ -94,6 +107,9 @@ export function DispatchRealtimeProvider({
         }
 
         applyDispatchSnapshot(queryClient, message.snapshot);
+        const before = board;
+        board = message.snapshot;
+        if (before) boardListeners.forEach((listener) => listener(before, message.snapshot));
         void queryClient.invalidateQueries({ queryKey: ["cad", "call"] });
       };
 

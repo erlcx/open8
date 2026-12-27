@@ -271,6 +271,7 @@ export interface CallRow {
   plate: string | null;
   externalRef: string | null;
   closingSummary: string | null;
+  createdByAccountId: string | null;
   createdAt: string;
   resolvedAt: string | null;
   cancelledAt: string | null;

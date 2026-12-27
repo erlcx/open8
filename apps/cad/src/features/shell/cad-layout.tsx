@@ -7,6 +7,7 @@ import { ApiError } from "../../lib/api";
 import { env } from "../../lib/env";
 import { errorMessage, isForbidden, isProductOff } from "@open8/api-client";
 import { homePath } from "../../lib/access";
+import { Alerts } from "../../lib/alerts";
 import type { CadAccess, CadDispatchSnapshot } from "../../lib/api";
 import { CadOptionsProvider } from "../../lib/cad-options";
 import { DispatchRealtimeProvider } from "../live/dispatch-realtime";
@@ -74,6 +75,7 @@ function Shell({ access }: { access: CadAccess }) {
     <div className="flex h-dvh flex-col bg-background text-foreground">
       {alone ? null : (
         <>
+          <Alerts />
           <CadTopBar
             navSlot={<CadNav access={access} className="hidden h-full lg:flex" />}
             centerSlot={<TopBarSearch />}
