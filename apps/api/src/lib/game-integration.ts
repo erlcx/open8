@@ -17,8 +17,12 @@ export type PrepareResult =
 
 export type TestResult = { ok: true; server: ErlcServerSummary } | { ok: false; error: string };
 
+/** Longer than the integrations service waits for the game itself. */
+const TIMEOUT_MS = 15_000;
+
 function integrationsFetch(path: string, init?: RequestInit) {
   return fetch(`${env.integrationsServiceUrl}${path}`, {
+    signal: AbortSignal.timeout(TIMEOUT_MS),
     ...init,
     headers: {
       ...(init?.body ? { "content-type": "application/json" } : {}),

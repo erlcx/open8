@@ -1,6 +1,6 @@
 import type { FastifyRequest } from "fastify";
 
-import { env } from "./env";
+import { env, REQUEST_TIMEOUT_MS } from "./env";
 import { unauthorized } from "./errors";
 
 interface AuthSessionResponse {
@@ -56,6 +56,7 @@ export async function requireRequestContext(request: FastifyRequest) {
 
 async function resolveSession(request: FastifyRequest) {
   const response = await fetch(`${env.apiServiceUrl}/v1/me`, {
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     headers: {
       cookie: request.headers.cookie ?? "",
       authorization: request.headers.authorization ?? "",

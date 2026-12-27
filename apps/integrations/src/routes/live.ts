@@ -2,10 +2,12 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { LiveServerState } from "@open8/types";
 
 import { assertCadAccess } from "../lib/cad-access";
+import { ApiError } from "../lib/errors";
 import { env } from "../lib/env";
 import { getLiveState, subscribeLive } from "../live/store";
 
 const HEARTBEAT_MS = 25_000;
+const RECHECK_MS = 60_000;
 
 /**
  * CORS for the hijacked SSE response. `@fastify/cors` only decorates normal
@@ -44,6 +46,8 @@ export async function registerLiveRoutes(app: FastifyInstance) {
 
     reply.hijack();
     const raw = reply.raw;
+    // The client may have left during the check, and then "close" won't fire again.
+    if (raw.destroyed) return;
     raw.writeHead(200, {
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache, no-transform",
@@ -55,14 +59,22 @@ export async function registerLiveRoutes(app: FastifyInstance) {
     // Initial snapshot (null until the first poll).
     raw.write(`data: ${JSON.stringify(getLiveState())}\n\n`);
 
-    const send = (state: LiveServerState) => {
+    const send = (state: LiveServerState | null) => {
       raw.write(`data: ${JSON.stringify(state)}\n\n`);
     };
     const unsubscribe = subscribeLive(send);
     const heartbeat = setInterval(() => raw.write(": ping\n\n"), HEARTBEAT_MS);
+    const recheck = setInterval(() => {
+      assertCadAccess(request).catch((error) => {
+        // Hang up on people who lost access, not because the API is restarting.
+        if (!(error instanceof ApiError) || error.code === "service_unavailable") return;
+        raw.end();
+      });
+    }, RECHECK_MS);
 
-    request.raw.on("close", () => {
+    raw.on("close", () => {
       clearInterval(heartbeat);
+      clearInterval(recheck);
       unsubscribe();
     });
   });

@@ -1,6 +1,6 @@
 import type { EncryptedSecret } from "@open8/types";
 
-import { env } from "./env";
+import { env, REQUEST_TIMEOUT_MS } from "./env";
 
 export interface GameConnectionTarget {
   id: string;
@@ -12,6 +12,7 @@ export interface GameConnectionTarget {
 
 function call(path: string, init?: RequestInit) {
   return fetch(`${env.apiServiceUrl}${path}`, {
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     ...init,
     headers: {
       ...(init?.body ? { "content-type": "application/json" } : {}),

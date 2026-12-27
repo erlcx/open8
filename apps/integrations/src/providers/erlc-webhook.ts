@@ -1,7 +1,7 @@
 import { createPublicKey, verify as cryptoVerify } from "node:crypto";
 import type { IncomingCall, LivePlayer, LiveServerState } from "@open8/types";
 
-import { asArray, asNumber, asRecord, asString, splitNameId } from "./normalize";
+import { asArray, asNumber, asRecord, asString, callExternalId, splitNameId } from "./normalize";
 
 /**
  * PRC's published Ed25519 public key (SPKI, base64) used to sign Event Webhooks.
@@ -60,19 +60,21 @@ export function verifyErlcSignature(
 
 function parseIncomingCall(event: Record<string, unknown>): IncomingCall | null {
   const callNumberRaw = event.CallNumber ?? event.callNumber ?? event.Number;
-  if (callNumberRaw === undefined || callNumberRaw === null) {
+  const startedRaw = event.StartedAt ?? event.startedAt;
+  // Without both, the call can't be matched to the same one in the next poll, which
+  // brings it a few seconds later anyway.
+  if (!callNumberRaw || !startedRaw) {
     return null;
   }
   const callNumber = asNumber(callNumberRaw);
   const caller = event.Caller ?? event.caller;
   const position = asArray(event.Position ?? event.position);
-  const startedRaw = event.StartedAt ?? event.startedAt;
   return {
-    externalId: String(callNumber),
+    externalId: callExternalId(callNumber, startedRaw),
     callNumber,
     callerRobloxId: caller === null || caller === undefined ? null : String(caller),
     description: asString(event.Description ?? event.description),
-    startedAt: startedRaw ? new Date(asNumber(startedRaw) * 1000).toISOString() : new Date().toISOString(),
+    startedAt: new Date(asNumber(startedRaw) * 1000).toISOString(),
     position: position.length >= 2 ? { x: asNumber(position[0]), z: asNumber(position[1]) } : null,
     positionDescriptor:
       asString(event.PositionDescriptor ?? event.positionDescriptor) || null,
@@ -124,7 +126,7 @@ export function applyErlcEvent(
       return null;
     }
     if (current.incomingCalls.some((existing) => existing.externalId === call.externalId)) {
-      return null; // already in the tray (dedupe by call number)
+      return null; // a poll already brought it
     }
     return { incomingCalls: [...current.incomingCalls, call] };
   }

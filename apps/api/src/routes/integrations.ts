@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, ne } from "drizzle-orm";
 import { db, schema } from "@open8/db";
 import { hasCommunityPermission } from "@open8/permissions";
 
@@ -256,7 +256,12 @@ export async function registerIntegrationRoutes(app: FastifyInstance) {
             lastSyncedAt: result.ok ? now : connection.lastSyncedAt,
             updatedAt: now
           })
-          .where(eq(schema.gameConnections.id, connection.id));
+          .where(
+            and(
+              eq(schema.gameConnections.id, connection.id),
+              ne(schema.gameConnections.status, "disconnected")
+            )
+          );
         return result;
       } catch (err) {
         request.log.error({ err }, "integrations test call failed");

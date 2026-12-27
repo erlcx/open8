@@ -1,11 +1,17 @@
 import type { FastifyReply } from "fastify";
 
-export type ApiErrorCode = "unauthorized" | "forbidden" | "validation_error" | "internal_error";
+export type ApiErrorCode =
+  | "unauthorized"
+  | "forbidden"
+  | "validation_error"
+  | "service_unavailable"
+  | "internal_error";
 
 const statusByCode: Record<ApiErrorCode, number> = {
   unauthorized: 401,
   forbidden: 403,
   validation_error: 400,
+  service_unavailable: 503,
   internal_error: 500
 };
 
@@ -34,5 +40,7 @@ export const unauthorized = (message = "Authentication is required") =>
   new ApiError("unauthorized", message);
 export const forbidden = (message = "You do not have permission to do that") =>
   new ApiError("forbidden", message);
+export const serviceUnavailable = (message = "This service is currently unavailable") =>
+  new ApiError("service_unavailable", message);
 export const validationError = (message = "Request validation failed") =>
   new ApiError("validation_error", message);

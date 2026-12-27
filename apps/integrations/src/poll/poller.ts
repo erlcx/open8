@@ -1,9 +1,9 @@
 import type { FastifyBaseLogger } from "fastify";
 
 import { decryptSecret } from "../lib/crypto";
-import { ErlcError } from "../providers/erlc";
+import { ErlcError, SERVER_OFFLINE } from "../providers/erlc";
 import { getProvider } from "../providers/registry";
-import { setLiveState } from "../live/store";
+import { clearLiveState, setLiveState, setServerOffline } from "../live/store";
 import {
   pollTargets,
   reportConnectionHealth,
@@ -56,6 +56,7 @@ export function startPoller(log: FastifyBaseLogger): PollerHandle {
 
 async function pollOnce(log: FastifyBaseLogger): Promise<void> {
   const connections = await pollTargets();
+  if (connections.length === 0) clearLiveState();
 
   const now = Date.now();
   const due = connections.filter((connection) => (backoffUntil.get(connection.id) ?? 0) <= now);
@@ -101,7 +102,18 @@ async function pollConnection(connection: GameConnectionTarget, log: FastifyBase
       log.warn({ connectionId: connection.id, waitMs }, "ER:LC rate limited; backing off");
       return; // leave status as-is; this isn't a connection error
     }
+    if (err instanceof ErlcError && err.prcCode === SERVER_OFFLINE) {
+      // The key works and the server is just empty, so keep checking at the normal pace.
+      setServerOffline(provider.id);
+      backoffUntil.delete(connection.id);
+      await reportConnectionHealth(connection.id, "connected");
+      return;
+    }
     const message = err instanceof Error ? err.message : "Unknown error";
+    // A refused key won't fix itself. Anything else may be a hiccup, so keep the last state.
+    if (err instanceof ErlcError && (err.status === 401 || err.status === 403)) {
+      setServerOffline(provider.id);
+    }
     await markError(connection.id, message);
     backoffUntil.set(connection.id, Date.now() + ERROR_BACKOFF_MS);
     log.warn({ connectionId: connection.id, err }, "ER:LC poll failed");

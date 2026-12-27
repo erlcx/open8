@@ -1,8 +1,8 @@
 import type { IncomingCall, LivePlayer, LiveServerState, LiveVehicle } from "@open8/types";
 
-import { env } from "../lib/env";
+import { env, REQUEST_TIMEOUT_MS } from "../lib/env";
 import { applyErlcEvent } from "./erlc-webhook";
-import { asArray, asNumber, asRecord, asString, splitNameId } from "./normalize";
+import { asArray, asNumber, asRecord, asString, callExternalId, splitNameId } from "./normalize";
 import type { GameProvider, ProviderContext } from "./types";
 
 /** A short, non-secret summary of an ER:LC server (returned by verify/test). */
@@ -36,6 +36,9 @@ export class ErlcError extends Error {
     this.authorizationUrl = authorizationUrl;
   }
 }
+
+/** PRC's code for a private server that isn't running, i.e. nobody is in it. */
+export const SERVER_OFFLINE = 3002;
 
 interface PrcErrorPayload {
   code: number | null;
@@ -89,7 +92,7 @@ function prcErrorMessage(payload: PrcErrorPayload, status: number, commandAuthor
       return "This ER:LC server key is banned from accessing the API.";
     case 3001:
       return "ER:LC rejected the command body.";
-    case 3002:
+    case SERVER_OFFLINE:
       return "The private server is currently offline.";
     case 4000:
       return commandAuthorizationUrl
@@ -125,7 +128,11 @@ async function erlcRequest(serverKey: string, path: string, init?: RequestInit):
 
   let response: Response;
   try {
-    response = await fetch(`${env.erlcApiBase}${path}`, { ...init, headers });
+    response = await fetch(`${env.erlcApiBase}${path}`, {
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      ...init,
+      headers
+    });
   } catch (err) {
     throw new ErlcError(`Could not reach the ER:LC API: ${(err as Error).message}`);
   }
@@ -201,7 +208,7 @@ function normalizeCalls(raw: unknown): IncomingCall[] {
       ? new Date(asNumber(call.StartedAt) * 1000).toISOString()
       : new Date().toISOString();
     return {
-      externalId: String(callNumber),
+      externalId: callExternalId(callNumber, call.StartedAt),
       callNumber,
       callerRobloxId: caller === null || caller === undefined ? null : String(caller),
       description: asString(call.Description),

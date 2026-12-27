@@ -16,7 +16,7 @@ const CLEARED_CALL_RETENTION_MS = 15 * 60 * 1000;
  */
 let live: LiveServerState | null = null;
 
-export type LiveListener = (state: LiveServerState) => void;
+export type LiveListener = (state: LiveServerState | null) => void;
 
 /** One listener per connected CAD client, for the SSE transport. */
 const listeners = new Set<LiveListener>();
@@ -27,7 +27,7 @@ export function subscribeLive(listener: LiveListener): () => void {
   return () => void listeners.delete(listener);
 }
 
-function publish(next: LiveServerState) {
+function publish(next: LiveServerState | null) {
   live = next;
   for (const listener of listeners) listener(next);
 }
@@ -96,8 +96,22 @@ export function getLiveState(): LiveServerState | null {
   return live;
 }
 
+/** The game server is known but not running: nobody is in it and its calls are gone. */
+export function setServerOffline(provider: LiveServerState["provider"]): void {
+  publish({
+    provider,
+    online: false,
+    players: [],
+    vehicles: [],
+    incomingCalls: [],
+    queue: 0,
+    fetchedAt: new Date().toISOString()
+  });
+}
+
+/** No game server is connected any more. */
 export function clearLiveState(): void {
-  live = null;
+  if (live) publish(null);
 }
 
 /**

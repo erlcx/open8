@@ -67,7 +67,13 @@ export async function registerInternalIntegrationRoutes(app: FastifyInstance) {
           lastSyncedAt: status === "connected" ? now : undefined,
           updatedAt: now
         })
-        .where(eq(schema.gameConnections.id, id));
+        .where(
+          and(
+            eq(schema.gameConnections.id, id),
+            // A poll that was under way during a disconnect reports afterwards.
+            ne(schema.gameConnections.status, "disconnected")
+          )
+        );
       return { ok: true };
     });
   });

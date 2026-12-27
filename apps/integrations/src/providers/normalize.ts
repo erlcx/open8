@@ -33,3 +33,8 @@ export function splitNameId(value: unknown): { name: string; id: string } {
   }
   return { name: str.slice(0, idx), id: str.slice(idx + 1) };
 }
+
+/** The game numbers its 911 calls from 1 again each session, so the start time is part of the id. */
+export function callExternalId(callNumber: number, startedAt: unknown): string {
+  return startedAt ? `${callNumber}-${asNumber(startedAt)}` : String(callNumber);
+}

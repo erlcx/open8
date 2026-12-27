@@ -1,5 +1,8 @@
 import { internalSecret, serviceUrl, siteOrigins } from "@open8/service-config";
 
+/** How long to wait for the game or another service before giving up. */
+export const REQUEST_TIMEOUT_MS = 10_000;
+
 export const env = {
   port: Number(process.env.PORT ?? 4004),
   corsOrigins: siteOrigins,
