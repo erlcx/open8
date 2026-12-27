@@ -68,7 +68,7 @@ export function CommunityNav({ community, viewer }: CommunityNavProps) {
   }
 
   return (
-    <SideNav className="w-full overflow-y-auto md:w-56">
+    <SideNav className="min-h-0 w-full flex-1 overflow-y-auto md:w-56">
       <SideNavSection>{entries.filter(({ show = true }) => show).map(item)}</SideNavSection>
       {visibleSections(viewer, community).length > 0 ? (
         <SideNavSection className="mt-3">{item(settings)}</SideNavSection>

@@ -34,8 +34,7 @@ export function CommunityLayout() {
   const { pathname } = useLocation();
   const [navOpen, setNavOpen] = useState(false);
 
-  // Below `md` the sidebar is hidden, so the drawer is the only way through the
-  // workspace — close it once a link inside it has taken you somewhere.
+  // Below `md` the menu is in a drawer. Close it once a link inside has taken you somewhere.
   useEffect(() => setNavOpen(false), [pathname]);
 
   const preview = query.data?.preview;
@@ -71,7 +70,15 @@ export function CommunityLayout() {
       >
         Skip to content
       </a>
-      <AppHeader />
+      <AppHeader
+        menu={
+          query.data ? (
+            <IconButton label="Open menu" variant="ghost" onClick={() => setNavOpen(true)}>
+              <Menu />
+            </IconButton>
+          ) : undefined
+        }
+      />
 
       {active ? (
         <div className="flex shrink-0 flex-wrap items-center justify-center gap-3 border-b border-warning/30 bg-warning/10 px-4 py-2 text-sm">
@@ -91,23 +98,7 @@ export function CommunityLayout() {
           {query.data ? <CommunityNav {...query.data} /> : null}
         </aside>
         <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden outline-none">
-          {/*
-            The sidebar is the only navigation this app has, and it disappears
-            below `md` — leaving a phone on whatever page it landed on with no way
-            to reach any other. Same nav, in the drawer.
-          */}
-          {query.data ? (
-            <Container className="pt-4 md:hidden">
-              <IconButton
-                label="Open navigation"
-                variant="outline"
-                onClick={() => setNavOpen(true)}
-              >
-                <Menu />
-              </IconButton>
-            </Container>
-          ) : null}
-          <Container className="py-8">
+          <Container className="py-6 md:py-8">
             {query.isPending ? (
               <LoadingState label="Loading community…" />
             ) : query.isError ? (
@@ -122,9 +113,9 @@ export function CommunityLayout() {
       </div>
 
       <Drawer open={navOpen} onOpenChange={setNavOpen}>
-        <DrawerContent side="left" className="p-0">
-          <DrawerHeader className="p-6 pb-0">
-            <DrawerTitle>{query.data?.community.name ?? "Navigation"}</DrawerTitle>
+        <DrawerContent side="left" className="w-72 gap-0 p-0" aria-describedby={undefined}>
+          <DrawerHeader className="px-6 pb-1 pr-10 pt-4">
+            <DrawerTitle className="break-words">{query.data?.community.name ?? "Menu"}</DrawerTitle>
           </DrawerHeader>
           {query.data ? <CommunityNav {...query.data} /> : null}
         </DrawerContent>
