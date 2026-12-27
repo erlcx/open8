@@ -4,6 +4,8 @@ import type {
   ApplicationResponseStatus
 } from "@open8/types";
 
+import type { ApplicationResponseListItem } from "../../lib/api";
+
 type BadgeVariant = "success" | "warning" | "info" | "neutral" | "destructive";
 
 export const formKindLabel: Record<ApplicationFormKind, string> = {
@@ -50,6 +52,13 @@ export const inFlightResponseStatuses: ApplicationResponseStatus[] = [
 
 export function isResponseInFlight(status: ApplicationResponseStatus) {
   return inFlightResponseStatuses.includes(status);
+}
+
+/** The responses nobody has decided yet, longest waiting first. */
+export function undecidedResponses(responses: ApplicationResponseListItem[]) {
+  return responses
+    .filter((response) => isResponseInFlight(response.status))
+    .sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
 }
 
 /** Label for a response-event type in the review timeline. */

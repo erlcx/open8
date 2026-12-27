@@ -48,12 +48,20 @@ import {
 } from "../../lib/applications";
 import { errorMessage, isForbidden } from "@open8/api-client";
 import { formatDate, formatDateTime } from "../../lib/format";
+import { usePageTitle } from "../../lib/use-page-title";
+import { useUnsavedChanges } from "../../lib/use-unsaved-changes";
 import { useCommunityContext } from "../communities/community-layout";
 import { MemberAvatar } from "../members/member-avatar";
 import { FieldValueDisplay } from "../records/field-value-display";
 import { AcceptDialog } from "./accept-dialog";
 import { ApplicantIdentity } from "./applicant-identity";
-import { eventTypeLabel, isResponseInFlight, responseStatusBadge, responseStatusLabel } from "./application-meta";
+import {
+  eventTypeLabel,
+  isResponseInFlight,
+  responseStatusBadge,
+  responseStatusLabel,
+  undecidedResponses
+} from "./application-meta";
 
 export function ApplicationResponsePage() {
   const { viewer } = useCommunityContext();
@@ -65,12 +73,13 @@ export function ApplicationResponsePage() {
     next application still waiting — the queue is the thing you're working, not
     this one row.
   */
-  const queue = useApplicationResponses({
-    formId: query.data?.form.id,
-    status: "submitted"
-  });
+  const queue = useApplicationResponses({ formId: query.data?.form.id });
   const nextResponseId =
-    queue.data?.find((candidate) => candidate.id !== responseId)?.id ?? null;
+    undecidedResponses(queue.data ?? []).find(
+      (candidate) => candidate.id !== responseId && candidate.applicant.id !== viewer.accountId
+    )?.id ?? null;
+  const isOwn = query.data?.response.applicant.id === viewer.accountId;
+  usePageTitle(query.data && `${query.data.response.applicant.displayName}, ${query.data.form.title}`);
 
   if (!viewer.canReadApplications) {
     return (
@@ -143,12 +152,18 @@ export function ApplicationResponsePage() {
         <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
           <Stack gap="lg">
             <AnswersCard data={query.data} />
-            <ReviewTimeline responseId={responseId} data={query.data} />
+            <ReviewTimeline
+              key={responseId}
+              responseId={responseId}
+              data={query.data}
+              canAddNote={query.data.canReview && !isOwn}
+            />
           </Stack>
           <DecisionPanel
             responseId={responseId}
             formRef={formRef}
             data={query.data}
+            isOwn={isOwn}
             nextResponseId={nextResponseId}
           />
         </div>
@@ -191,11 +206,13 @@ function DecisionPanel({
   responseId,
   formRef,
   data,
+  isOwn,
   nextResponseId
 }: {
   responseId: string;
   formRef: string;
   data: ApplicationResponseDetail;
+  isOwn: boolean;
   nextResponseId: string | null;
 }) {
   const { toast } = useToast();
@@ -208,6 +225,16 @@ function DecisionPanel({
   /** After a decision: on to the next application waiting, or back to the queue. */
   function goToNext() {
     navigate(nextResponseId ? `${formPath}/responses/${nextResponseId}` : formPath);
+  }
+
+  if (isOwn && inFlight) {
+    return (
+      <Card className="h-fit p-5">
+        <p className="text-sm text-muted-foreground">
+          This is your own application, so another reviewer has to decide it.
+        </p>
+      </Card>
+    );
   }
 
   if (!data.canReview) {
@@ -366,14 +393,17 @@ function DenyDialog({
 
 function ReviewTimeline({
   responseId,
-  data
+  data,
+  canAddNote
 }: {
   responseId: string;
   data: ApplicationResponseDetail;
+  canAddNote: boolean;
 }) {
   const { toast } = useToast();
   const addNote = useAddApplicationNote(responseId);
   const [note, setNote] = useState("");
+  useUnsavedChanges(note.trim() !== "");
 
   function handleAddNote(event: React.FormEvent) {
     event.preventDefault();
@@ -390,7 +420,7 @@ function ReviewTimeline({
       <Stack gap="md">
         <h2 className="text-label">Review activity</h2>
 
-        {data.canReview ? (
+        {canAddNote ? (
           <form onSubmit={handleAddNote}>
             <Stack gap="sm">
               <Textarea
@@ -399,6 +429,7 @@ function ReviewTimeline({
                 rows={2}
                 maxLength={5000}
                 placeholder="Solid application — vouched for by an FTO."
+                aria-label="Note"
               />
               <div className="flex justify-end">
                 <Button type="submit" size="sm" loading={addNote.isPending} disabled={!note.trim()}>

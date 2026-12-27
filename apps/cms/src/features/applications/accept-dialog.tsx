@@ -55,16 +55,19 @@ export function AcceptDialog({
   const { toast } = useToast();
   const accept = useAcceptApplication(responseId);
   const isDepartment = form.kind === "department";
-  const ranks = useRanks(form.targetDepartmentId ?? undefined);
+  const ranks = useRanks(form.targetDepartmentId ?? undefined, { enabled: isDepartment });
+  // Highest rank first, so the last one is where new people start.
+  const entryRankId = ranks.data?.at(-1)?.id;
 
   const [open, setOpen] = useState(false);
-  const [rankId, setRankId] = useState<string>(NO_RANK);
+  const [chosenRankId, setChosenRankId] = useState<string | null>(null);
+  const rankId = chosenRankId ?? entryRankId ?? NO_RANK;
   const [reason, setReason] = useState("");
 
   function handleOpenChange(next: boolean) {
     setOpen(next);
     if (!next) {
-      setRankId(NO_RANK);
+      setChosenRankId(null);
       setReason("");
       accept.reset();
     }
@@ -115,9 +118,9 @@ export function AcceptDialog({
           {isDepartment ? (
             <Field>
               <FieldLabel>Starting rank</FieldLabel>
-              <Select value={rankId} onValueChange={setRankId}>
+              <Select value={rankId} onValueChange={setChosenRankId} disabled={!ranks.isSuccess}>
                 <SelectTrigger>
-                  <SelectValue placeholder={ranks.isPending ? "Loading…" : "No rank"} />
+                  <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NO_RANK}>No rank</SelectItem>
@@ -128,7 +131,11 @@ export function AcceptDialog({
                   ))}
                 </SelectContent>
               </Select>
-              <FieldDescription>You can change their rank later from the department.</FieldDescription>
+              <FieldDescription>
+                {ranks.isError
+                  ? `Couldn't load the ranks, so they'd join without one. ${errorMessage(ranks.error)}`
+                  : "You can change their rank later from the department."}
+              </FieldDescription>
             </Field>
           ) : null}
 
@@ -149,7 +156,12 @@ export function AcceptDialog({
             <Button type="button" variant="outline" onClick={() => handleOpenChange(false)} disabled={accept.isPending}>
               Cancel
             </Button>
-            <Button type="button" onClick={handleAccept} loading={accept.isPending}>
+            <Button
+              type="button"
+              onClick={handleAccept}
+              loading={accept.isPending}
+              disabled={isDepartment && ranks.isPending}
+            >
               Accept application
             </Button>
           </DialogFooter>

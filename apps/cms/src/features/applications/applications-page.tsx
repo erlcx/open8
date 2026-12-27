@@ -34,7 +34,8 @@ import {
   formStatusBadge,
   formStatusLabel,
   responseStatusBadge,
-  responseStatusLabel
+  responseStatusLabel,
+  undecidedResponses
 } from "./application-meta";
 
 export function ApplicationsPage() {
@@ -66,7 +67,7 @@ export function ApplicationsPage() {
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
-          <TabsTrigger value="pending">Pending</TabsTrigger>
+          <TabsTrigger value="pending">Needs a decision</TabsTrigger>
           <TabsTrigger value="forms">Forms</TabsTrigger>
         </TabsList>
 
@@ -120,13 +121,11 @@ export function ApplicationsPage() {
 /**
  * Everything waiting on a decision, across every form.
  *
- * The response list endpoint already takes a status and returns each row's own
- * form, so "what do I have to review today" was one request away — it just had
- * no screen. Without it, finding new submissions meant opening each form in turn
- * and reading its responses tab.
+ * Includes applications under review or at interview: they're still somebody's to
+ * finish, and a queue of only new submissions loses them.
  */
 function PendingTab() {
-  const query = useApplicationResponses({ status: "submitted" });
+  const query = useApplicationResponses();
 
   if (query.isPending) {
     return <LoadingState label="Loading applications…" />;
@@ -134,7 +133,8 @@ function PendingTab() {
   if (query.isError) {
     return <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />;
   }
-  if (query.data.length === 0) {
+  const undecided = undecidedResponses(query.data);
+  if (undecided.length === 0) {
     return (
       <EmptyState
         icon={<Inbox aria-hidden />}
@@ -156,7 +156,7 @@ function PendingTab() {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {query.data.map((response) => (
+          {undecided.map((response) => (
             <PendingRow key={response.id} response={response} />
           ))}
         </TableBody>
