@@ -80,6 +80,20 @@ export function playBusyTone() {
   beep(300, 0.12, 90, 0.05);
 }
 
+/** Two falling notes, twice: seconds left before a long transmission is cut. */
+export function playCutoffTone() {
+  beep(880, 0, 80, 0.05);
+  beep(700, 0.1, 80, 0.05);
+  beep(880, 0.3, 80, 0.05);
+  beep(700, 0.4, 80, 0.05);
+}
+
+/** The microphone was turned off (down) or on (up) from outside this page. */
+export function playMuteTone(muted: boolean) {
+  beep(muted ? 620 : 440, 0, 70, 0.05);
+  beep(muted ? 440 : 620, 0.08, 90, 0.05);
+}
+
 /**
  * Someone needs help: three hard, high double beeps. Nothing else on the radio is this
  * loud or uses this shape. `volume` is the listener's own, 0 to 1.

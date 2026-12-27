@@ -17,6 +17,7 @@ import { formatElapsed, useNow } from "../../lib/time";
 import { AudioSettingsDialog } from "./audio-settings-dialog";
 import { useCompactWindow } from "./desktop-bridge";
 import { PanicButton, TalkButton } from "./hold";
+import { ListeningList } from "./listening";
 import { useTalk } from "./talk-context";
 import { useVoice } from "./voice-context";
 
@@ -52,9 +53,9 @@ export function TalkPanel({ onShowChannels }: { onShowChannels: () => void }) {
           ) : null}
         </div>
         <SoundMenu />
-        {connected ? (
+        {connected || voice.listening.length > 0 ? (
           <Button variant="secondary" size="sm" onClick={leave}>
-            Leave
+            {connected ? "Leave" : "Stop listening"}
           </Button>
         ) : null}
       </header>
@@ -71,6 +72,7 @@ export function TalkPanel({ onShowChannels }: { onShowChannels: () => void }) {
         </Button>
       ) : null}
 
+      <ListeningList />
       <TabNotice />
       {connected ? (
         <div className="flex shrink-0 gap-3">
@@ -83,7 +85,7 @@ export function TalkPanel({ onShowChannels }: { onShowChannels: () => void }) {
 }
 
 function TalkArea() {
-  const { view, before, people } = useTalk();
+  const { view, before, people, listeners } = useTalk();
   const { voice, soundBlocked } = useVoice();
   const now = useNow(view.since !== null || before.length > 0);
   const quiet = view.state === "clear" || view.state === "off";
@@ -95,7 +97,7 @@ function TalkArea() {
         <p
           className={cn(
             "break-words font-display font-bold",
-            view.state === "talking" || view.state === "on-air"
+            (view.state === "talking" && !view.elsewhere) || view.state === "on-air"
               ? "text-[64px] leading-[66px]"
               : "text-4xl leading-tight",
             quiet && "text-muted-foreground"
@@ -147,6 +149,16 @@ function TalkArea() {
             ))}
           </div>
         ) : null}
+        {listeners.length > 0 ? (
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            <dt>Only listening</dt>
+            {listeners.map((person) => (
+              <dd key={person.membershipId}>
+                <span className="text-callsign">{person.callsign ?? person.name}</span>
+              </dd>
+            ))}
+          </div>
+        ) : null}
       </dl>
     </div>
   );
@@ -181,7 +193,7 @@ function SoundMenu() {
               <Switch checked={!voice.muted} onCheckedChange={(on) => engine.setMuted(!on)} />
             </label>
           ) : null}
-          {connected ? (
+          {connected || voice.listening.length > 0 ? (
             <label className="flex items-center justify-between gap-4">
               Hear the radio
               <Switch checked={!voice.deafened} onCheckedChange={(on) => engine.setDeafened(!on)} />

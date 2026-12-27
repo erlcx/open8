@@ -8,7 +8,9 @@ import { useSyncExternalStore } from "react";
 export interface RadioDesktopState {
   /** The 9-state RadioConnectionState string, or "disconnected". */
   connectionState: string;
+  /** On a channel, or listening to one. */
   connected: boolean;
+  /** The channel they talk on. */
   channelId: string | null;
   channelName: string | null;
   canSpeak: boolean;
@@ -17,11 +19,15 @@ export interface RadioDesktopState {
   deafened: boolean;
   /** How many people are on the channel. */
   people: number;
+  /** What to say about the other channels they hear, if any. */
+  elsewhere: { text: string; talking: boolean } | null;
   /** What the talk area says right now, for the small window that stays over the game. */
   talk: {
     state: "off" | "clear" | "talking" | "on-air" | "blocked";
     title: string;
     detail: string;
+    /** The channel the talker is on, when it isn't the one this member talks on. */
+    elsewhere: string | null;
     /** When the current talker, or this member, started (ms). */
     since: number | null;
     /** What the talk button says. */
@@ -67,13 +73,13 @@ export interface Open8Bridge {
   /** Host platform (`process.platform`). */
   readonly platform?: string;
   /**
-   * Subscribe to global push-to-talk key events delivered by the native keyboard
+   * Subscribe to global push-to-talk key events delivered by the native input
    * hook (works even when the app isn't focused, e.g. while Roblox is focused).
    * Returns an unsubscribe function.
    */
   onPushToTalk?(handler: (event: { pressed: boolean }) => void): () => void;
   /**
-   * Hear which key that hook is listening for, or null while it isn't: when it's turned
+   * Hear which key or mouse button that hook is listening for, or null while it isn't: when it's turned
    * off, can't load, or lacks macOS Accessibility access. Returns an unsubscribe function.
    */
   onGlobalPttChange?(handler: (key: string | null) => void): () => void;

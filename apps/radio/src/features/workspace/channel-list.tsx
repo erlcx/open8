@@ -15,15 +15,20 @@ import {
   TooltipContent,
   TooltipTrigger,
   cn,
+  useToast,
   type ConfirmDialogState
 } from "@open8/ui";
+import { errorMessage } from "@open8/api-client";
 
+import { useRadioActions } from "../../lib/actions";
 import { radioKeys, useRadioTree } from "../../lib/radio";
 import { toggleCategoryCollapsed, useRadioSettings } from "../../lib/settings";
 import { api, type RadioCategory, type RadioChannelNode } from "../../lib/api";
 import { queryClient } from "../../lib/query-client";
+import type { ListenedChannel } from "../../lib/voice/voice-engine";
 import { useTalking, useVoice } from "./voice-context";
 import { usePresence } from "./presence-context";
+import { useTalk } from "./talk-context";
 import { ParticipantRow } from "./participant";
 import { ChannelFormDialog } from "./manage/channel-form-dialog";
 import { CategoryFormDialog } from "./manage/category-form-dialog";
@@ -33,14 +38,24 @@ import { MoveMemberDialog } from "./moderation/move-member-dialog";
 /** Below this many channels, looking is faster than typing. */
 const SEARCH_FROM = 10;
 
+/** The channels of a category, or those without one, in their order. */
+function channelsOf(channels: RadioChannelNode[], categoryId: string | null): RadioChannelNode[] {
+  return channels
+    .filter((channel) => channel.categoryId === categoryId)
+    .sort((a, b) => a.position - b.position || a.name.localeCompare(b.name));
+}
+
 /**
- * Every channel the member can see. Clicking one joins it, or switches to it. Staff find
+ * Every channel the member can see. Clicking one joins it, or switches to it, and Listen hears
+ * it beside the one they're on. Staff find
  * everything they can do to a channel in its menu.
  */
 export function ChannelList({ onPicked }: { onPicked: () => void }) {
   const tree = useRadioTree().data;
   const settings = useRadioSettings();
-  const { byChannel, connected } = usePresence();
+  const { byChannel, listenersByChannel, connected } = usePresence();
+  const actions = useRadioActions();
+  const { toast } = useToast();
 
   const [search, setSearch] = useState("");
   /** Channels whose people staff asked to see without being on them. */
@@ -63,9 +78,7 @@ export function ChannelList({ onPicked }: { onPicked: () => void }) {
         `${person.callsign ?? ""} ${person.name}`.toLowerCase().includes(term)
       );
     const channelsIn = (categoryId: string | null) =>
-      tree.channels
-        .filter((channel) => channel.categoryId === categoryId && (!term || matches(channel)))
-        .sort((a, b) => a.position - b.position || a.name.localeCompare(b.name));
+      channelsOf(tree.channels, categoryId).filter((channel) => !term || matches(channel));
     return [
       ...[...tree.categories]
         .sort((a, b) => a.position - b.position)
@@ -79,8 +92,20 @@ export function ChannelList({ onPicked }: { onPicked: () => void }) {
   const { canManage, canModerate } = tree.viewer;
   const collapsed = new Set(settings.collapsedCategoryIds);
 
+  const moveTo = (channel: RadioChannelNode, position: number) =>
+    void actions.moveChannel(channel.id, { position }).catch((err: unknown) => {
+      toast({
+        title: `Couldn't move ${channel.name}`,
+        description: errorMessage(err),
+        variant: "destructive"
+      });
+    });
+
   const channelMenu = (channel: RadioChannelNode) => {
-    const people = byChannel.get(channel.id)?.length ?? 0;
+    const people =
+      (byChannel.get(channel.id)?.length ?? 0) + (listenersByChannel.get(channel.id)?.length ?? 0);
+    const siblings = channelsOf(tree.channels, channel.categoryId);
+    const place = siblings.indexOf(channel);
     const canPeek = canModerate && people > 0;
     if (!canManage && !canPeek) return null;
     return (
@@ -103,6 +128,22 @@ export function ChannelList({ onPicked }: { onPicked: () => void }) {
             {canPeek ? <DropdownMenuSeparator /> : null}
             <DropdownMenuItem onSelect={() => setChannelDialog({ channel })}>Edit channel</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setAccessDialog(channel)}>Access rules</DropdownMenuItem>
+            {siblings.length > 1 ? (
+              <>
+                <DropdownMenuItem
+                  disabled={place === 0}
+                  onSelect={() => moveTo(channel, place - 1)}
+                >
+                  Move up
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={place === siblings.length - 1}
+                  onSelect={() => moveTo(channel, place + 1)}
+                >
+                  Move down
+                </DropdownMenuItem>
+              </>
+            ) : null}
             <DropdownMenuItem onSelect={() => setConfirm(buildLockConfirm(channel, !channel.locked))}>
               {channel.locked ? "Unlock channel" : "Lock channel"}
             </DropdownMenuItem>
@@ -188,6 +229,7 @@ export function ChannelList({ onPicked }: { onPicked: () => void }) {
                     key={channel.id}
                     channel={channel}
                     peeked={peeked.has(channel.id) || Boolean(term)}
+                    viewerId={tree.viewer.membershipId}
                     canModerate={canModerate}
                     isStaff={canManage || canModerate}
                     menu={channelMenu(channel)}
@@ -271,6 +313,7 @@ function Menu({ label, children }: { label: string; children: React.ReactNode })
 function ChannelRow({
   channel,
   peeked,
+  viewerId,
   canModerate,
   isStaff,
   menu,
@@ -279,6 +322,7 @@ function ChannelRow({
 }: {
   channel: RadioChannelNode;
   peeked: boolean;
+  viewerId: string;
   canModerate: boolean;
   isStaff: boolean;
   menu: React.ReactNode;
@@ -286,10 +330,17 @@ function ChannelRow({
   onMoveMember: ((participant: RadioParticipant) => void) | null;
 }) {
   const { voice, join } = useVoice();
-  const people = usePresence().byChannel.get(channel.id) ?? [];
-  const talking = useTalking();
+  const { byChannel, listenersByChannel } = usePresence();
+  const people = byChannel.get(channel.id) ?? [];
+  const listeners = listenersByChannel.get(channel.id) ?? [];
+  const talkingHere = useTalking();
+  const listened = voice.listening.find((entry) => entry.channelId === channel.id);
 
   const isOn = voice.activeChannelId === channel.id;
+  const talking = isOn
+    ? talkingHere
+    : new Set(listened?.transmitters.map((person) => person.membershipId));
+  const label = (person: RadioParticipant) => person.callsign ?? person.name;
   const isFull =
     !isOn && !isStaff && channel.userLimit !== null && people.length >= channel.userLimit;
   const canJoin = channel.capability.canJoin && !isFull;
@@ -320,6 +371,9 @@ function ChannelRow({
         >
           {channel.name}
         </button>
+        {isOn || !channel.capability.canJoin ? null : (
+          <ListenButton channel={channel} listened={listened} />
+        )}
         <Tooltip>
           <TooltipTrigger asChild>
             <span className={cn("shrink-0 px-2 text-sm tabular-nums", !isOn && "text-muted-foreground")}>
@@ -332,9 +386,12 @@ function ChannelRow({
               )}
             </span>
           </TooltipTrigger>
-          {people.length > 0 && !isOn ? (
+          {people.length + listeners.length > 0 && !isOn ? (
             <TooltipContent side="right">
-              {people.map((person) => person.callsign ?? person.name).join(", ")}
+              {people.map(label).join(", ")}
+              {listeners.length > 0 ? (
+                <span className="block">Only listening: {listeners.map(label).join(", ")}</span>
+              ) : null}
             </TooltipContent>
           ) : null}
         </Tooltip>
@@ -348,7 +405,7 @@ function ChannelRow({
               key={participant.membershipId}
               participant={participant}
               isTalking={isOn && talking.has(participant.membershipId)}
-              isSelf={participant.membershipId === voice.selfMembershipId}
+              isSelf={participant.membershipId === viewerId}
               canModerate={canModerate}
               quality={isOn ? voice.quality[participant.membershipId] : undefined}
               onMove={onMoveMember && (() => onMoveMember(participant))}
@@ -356,7 +413,65 @@ function ChannelRow({
           ))}
         </ul>
       ) : null}
+      {(isOn || peeked) && listeners.length > 0 ? (
+        <div className="pb-1">
+          <p className="pl-6 text-[13px] leading-7 text-muted-foreground">Only listening</p>
+          <ul aria-label={`Only listening to ${channel.name}`}>
+            {listeners.map((participant) => (
+              <ParticipantRow
+                key={participant.membershipId}
+                participant={participant}
+                isTalking={false}
+                isSelf={participant.membershipId === viewerId}
+                canModerate={canModerate}
+                onMove={null}
+              />
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </div>
+  );
+}
+
+/**
+ * Hears a channel without leaving the one they're on. While it's on, the word gives way to
+ * whoever is talking there.
+ */
+function ListenButton({
+  channel,
+  listened
+}: {
+  channel: RadioChannelNode;
+  listened: ListenedChannel | undefined;
+}) {
+  const { voice, setListening } = useVoice();
+  const { heard } = useTalk();
+  const talker = voice.deafened
+    ? undefined
+    : heard.find((entry) => entry.channelId === channel.id)?.short;
+  const label = !listened
+    ? `Listen to ${channel.name}`
+    : talker
+      ? `${talker} is talking on ${channel.name}. Stop listening`
+      : `Stop listening to ${channel.name}`;
+
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={listened ? "Stop listening" : "Hear it beside the channel you're on"}
+      onClick={() => setListening(channel, !listened)}
+      className={cn(
+        "h-7 max-w-24 shrink-0 truncate rounded px-1.5 text-[13px] outline-none hover:bg-foreground/10 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring",
+        !listened &&
+          "text-muted-foreground opacity-0 group-hover/row:opacity-100 [@media(hover:none)]:opacity-100",
+        listened?.state === "reconnecting" && "text-warning",
+        talker && "text-callsign text-success"
+      )}
+    >
+      {!listened ? "Listen" : listened.state === "reconnecting" ? "Reconnecting" : (talker ?? "Listening")}
+    </button>
   );
 }
 

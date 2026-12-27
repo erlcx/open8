@@ -21,14 +21,29 @@ export interface TalkView {
   /** What holding the button does right now, or why it does nothing. */
   hint: string;
   shortHint: string;
+  /** The channel whoever is named is talking on, when it isn't the one this member talks on. */
+  elsewhere: string | null;
   /** Whether holding the button could get them on air. */
   canTalk: boolean;
+}
+
+/** Someone talking on a channel this member only listens to. */
+export interface HeardTalker {
+  channelId: string;
+  channelName: string;
+  /** Callsign, or their name without one. */
+  short: string;
+  callsign: string | null;
+  name: string;
+  at: number;
 }
 
 interface TalkInput {
   voice: VoiceSnapshot;
   /** Who is on the same channel. */
   people: RadioParticipant[];
+  /** Who is talking on the other channels they hear. */
+  heard: HeardTalker[];
   /** The key to hold, or null where there's no keyboard. */
   keyLabel: string | null;
   /** The channel they were on last is locked to them now. */
@@ -40,26 +55,66 @@ export function sortTalkers(talkers: readonly FloorHolder[]): FloorHolder[] {
   return [...talkers].sort((a, b) => Number(b.priority) - Number(a.priority) || a.at - b.at);
 }
 
-export function talkView({ voice, people, keyLabel, lockedOutOf }: TalkInput): TalkView {
-  const press = keyLabel ? `Hold ${keyLabel} to talk` : "Hold to talk";
+/** Everyone talking on the channels this member listens to, whoever started first on top. */
+export function heardTalkers(
+  listening: VoiceSnapshot["listening"],
+  peopleOn: (channelId: string) => RadioParticipant[]
+): HeardTalker[] {
+  return listening
+    .flatMap(({ channelId, channelName, transmitters }) =>
+      transmitters.map((holder) => ({
+        channelId,
+        channelName,
+        ...nameOf(holder, peopleOn(channelId))
+      }))
+    )
+    .sort((a, b) => a.at - b.at);
+}
+
+export function talkView({ voice, people, heard, keyLabel, lockedOutOf }: TalkInput): TalkView {
+  const shortPress = keyLabel ? `Hold ${keyLabel} to talk` : "Hold to talk";
+  // With several channels in their ears, which one answers has to be said every time.
+  const press =
+    voice.listening.length > 0 && voice.activeChannelName
+      ? `${shortPress} on ${voice.activeChannelName}`
+      : shortPress;
   const say = (view: Partial<TalkView> & Pick<TalkView, "state" | "title" | "sentence">) => ({
     shortSentence: view.sentence,
     since: null,
     also: [],
     hint: press,
-    shortHint: view.hint ?? press,
+    shortHint: view.hint ?? shortPress,
+    elsewhere: null,
     canTalk: true,
     ...view
   });
 
+  const [other] = voice.deafened ? [] : heard;
+  const sayOther = (talker: HeardTalker) => ({
+    state: "talking" as const,
+    title: talker.short,
+    sentence: talker.callsign
+      ? `${talker.name} is talking on ${talker.channelName}`
+      : `Talking on ${talker.channelName}`,
+    shortSentence: `On ${talker.channelName}`,
+    since: talker.at,
+    elsewhere: talker.channelName
+  });
+
   if (voice.connectionState === "disconnected") {
+    if (other && !voice.error) {
+      return say({ ...sayOther(other), hint: "Pick a channel to talk", canTalk: false });
+    }
     const locked = voice.error && lockedOutOf;
     return say({
       state: "off",
       title: locked ? "Locked" : "Not on a channel",
       sentence: locked
         ? `Only staff can use ${lockedOutOf} right now.`
-        : (voice.error ?? "Pick a channel to join it."),
+        : (voice.error ??
+          (voice.listening.length > 0
+            ? "You're only listening. Pick a channel to talk."
+            : "Pick a channel to join it.")),
       hint: "Pick a channel to talk",
       canTalk: false
     });
@@ -77,7 +132,7 @@ export function talkView({ voice, people, keyLabel, lockedOutOf }: TalkInput): T
     return say({
       state: "blocked",
       title: "Reconnecting",
-      sentence: "You can't hear anyone or talk until it's back.",
+      sentence: "You can't talk or hear this channel until it's back.",
       hint: "Reconnecting",
       canTalk: false
     });
@@ -94,7 +149,8 @@ export function talkView({ voice, people, keyLabel, lockedOutOf }: TalkInput): T
       shortSentence: me,
       since: voice.transmittingSince,
       also: talkers.map((talker) => talker.short),
-      hint: "Release to stop"
+      hint: voice.cutoffSoon ? "Finish up, you're about to be cut off" : "Release to stop",
+      shortHint: voice.cutoffSoon ? "About to be cut off" : "Release to stop"
     });
   }
 
@@ -117,10 +173,19 @@ export function talkView({ voice, people, keyLabel, lockedOutOf }: TalkInput): T
           ? { hint: `${first.short} has priority and cut in` }
           : wait
             ? {
-                hint: refused ? `Wait for ${first.short} to finish` : `${press} when it's clear`,
+                hint: refused ? `Wait for ${first.short} to finish` : `${shortPress} when it's clear`,
                 shortHint: `Wait, ${first.short} is talking`
               }
             : {})
+    });
+  }
+
+  if (other) {
+    return say({
+      ...sayOther(other),
+      ...(reason
+        ? { hint: reason.hint, canTalk: reason.canRetry }
+        : { shortHint: `Talk on ${voice.activeChannelName}` })
     });
   }
 

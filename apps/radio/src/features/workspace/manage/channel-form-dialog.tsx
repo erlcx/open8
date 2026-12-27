@@ -219,7 +219,7 @@ export function ChannelFormDialog({
                   maxLength={4}
                 />
               </FieldControl>
-              <FieldDescription>Leave empty for no limit. Staff can always join.</FieldDescription>
+              <FieldDescription>Leave empty for no limit. Staff can always join, and people who only listen don't count.</FieldDescription>
             </Field>
 
             <label className="flex items-center justify-between gap-4">

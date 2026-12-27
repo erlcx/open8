@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DisconnectReason, RoomEvent } from "livekit-client";
 
-import { api, type JoinResponse } from "../api";
+import { api, ApiError, type JoinResponse } from "../api";
 import { VoiceEngine } from "./voice-engine";
 
 type Listener = (...args: unknown[]) => void;
@@ -11,6 +11,7 @@ const fake = vi.hoisted(() => {
     volume = 1;
     isMicrophoneEnabled = false;
     permissions = { canPublish: true };
+    isLocal = false;
     constructor(
       public identity: string,
       public name: string,
@@ -29,8 +30,11 @@ const fake = vi.hoisted(() => {
     listeners = new Map<string, Listener[]>();
     remoteParticipants = new Map(Room.people.map((person) => [person.identity, person]));
     closed = false;
+    token = "";
+    canPlaybackAudio = true;
     sent: string[] = [];
     localParticipant = Object.assign(new Participant("me", "Me", "{}"), {
+      isLocal: true,
       getTrackPublication: () => ({ track: microphone }),
       setMicrophoneEnabled: async (enabled: boolean) => {
         this.localParticipant.isMicrophoneEnabled = enabled;
@@ -49,7 +53,10 @@ const fake = vi.hoisted(() => {
     removeAllListeners() {
       this.listeners.clear();
     }
-    async connect() {}
+    async connect(_url: string, token: string) {
+      this.token = token;
+    }
+    async switchActiveDevice() {}
     async disconnect() {
       this.closed = true;
     }
@@ -57,7 +64,17 @@ const fake = vi.hoisted(() => {
   return { RemoteParticipant, Room };
 });
 
-vi.mock("../api", () => ({ api: { join: vi.fn() }, ApiError: class extends Error {} }));
+vi.mock("../api", () => ({
+  api: { join: vi.fn(), listen: vi.fn() },
+  ApiError: class extends Error {
+    constructor(
+      public status: number,
+      message: string
+    ) {
+      super(message);
+    }
+  }
+}));
 vi.mock("livekit-client", async (original) => ({
   ...(await original<object>()),
   Room: fake.Room,
@@ -66,9 +83,9 @@ vi.mock("livekit-client", async (original) => ({
 
 const access = { canSpeak: true, priority: false, mutedByStaff: false };
 
-function mint(channelId: string): JoinResponse {
+function mint(channelId: string, token = `talk:${channelId}`): JoinResponse {
   return {
-    token: "token",
+    token,
     url: "ws://voice",
     room: `radio:${channelId}`,
     identity: {
@@ -94,7 +111,8 @@ async function connected(people: InstanceType<typeof fake.RemoteParticipant>[] =
     outputDeviceId: "",
     tonesEnabled: false,
     masterVolume: 1,
-    perUserVolume: {}
+    perUserVolume: {},
+    channelVolume: { quiet: 0.5 }
   });
   fake.Room.people = people;
   await engine.connect("main", "Main");
@@ -111,6 +129,9 @@ beforeEach(() => {
   fake.Room.opened = [];
   fake.Room.people = [];
   vi.spyOn(api, "join").mockImplementation(async (channelId) => mint(channelId));
+  vi.spyOn(api, "listen").mockImplementation(async (channelId) =>
+    mint(channelId, `listen:${channelId}`)
+  );
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -215,4 +236,155 @@ describe("the connection", () => {
     expect(voice(engine).transmitting).toBe(true);
     expect(fake.Room.opened).toHaveLength(1);
   });
+});
+
+describe("listening to other channels", () => {
+  const ref = (id: string) => ({ id, name: id, transmitMode: "open" as const });
+  const settle = () => new Promise((resolve) => setTimeout(resolve));
+  /** The open connection to a channel, whichever way it was made. */
+  const open = (token: string) =>
+    fake.Room.opened.find((room) => room.token === token && !room.closed);
+  const heardChannels = (engine: VoiceEngine) =>
+    voice(engine).listening.map((channel) => channel.channelId);
+
+  /** On "main" with ann, listening to `channels` with one person each. */
+  async function listening(...channels: string[]) {
+    const ann = person("ann");
+    const { engine, room } = await connected([ann]);
+    const people: Record<string, InstanceType<typeof fake.RemoteParticipant>> = {};
+    for (const id of channels) {
+      people[id] = person(`${id}-person`);
+      fake.Room.people = [people[id]];
+      engine.listen(ref(id));
+      await settle();
+    }
+    return { engine, room, ann, people };
+  }
+
+  it("only ever talks on their own channel", async () => {
+    const { engine, room } = await listening("side");
+    engine.setPttActive(true);
+    expect(room.sent).toEqual(["start"]);
+    expect(open("listen:side")?.sent).toEqual([]);
+    expect(open("listen:side")?.localParticipant.isMicrophoneEnabled).toBe(false);
+  });
+
+  it("says who talks where, and doesn't take their floor for this channel's", async () => {
+    const { engine, people } = await listening("side");
+    say(open("listen:side")!, people.side, "start");
+    expect(voice(engine).transmitters).toEqual([]);
+    expect(voice(engine).listening).toMatchObject([
+      { channelId: "side", state: "connected", transmitters: [{ membershipId: "side-person" }] }
+    ]);
+    engine.setPttActive(true);
+    expect(voice(engine).transmitting).toBe(true);
+  });
+
+  it("is quieter while their own channel is in use, unless someone there needs help", async () => {
+    const { engine, room, ann, people } = await listening("side", "quiet");
+    expect(people.side!.volume).toBe(1);
+    expect(people.quiet!.volume).toBe(0.5);
+    say(room, ann, "start");
+    expect(people.side!.volume).toBe(0.25);
+    expect(people.quiet!.volume).toBe(0.125);
+    engine.setNeedHelp(new Set(["side-person"]));
+    expect(people.side!.volume).toBe(1);
+    engine.setNeedHelp(new Set());
+    say(room, ann, "stop");
+    expect(people.side!.volume).toBe(1);
+    engine.setPttActive(true);
+    expect(people.side!.volume).toBe(0.25);
+    engine.setPttActive(false);
+    engine.setDeafened(true);
+    expect(people.side!.volume).toBe(0);
+  });
+
+  it("swaps with the channel they talk on, and leaves that one for any other", async () => {
+    const { engine } = await listening("side");
+    await engine.talkOn(ref("side"));
+    await settle();
+    expect(voice(engine).activeChannelId).toBe("side");
+    expect(heardChannels(engine)).toEqual(["main"]);
+    expect(open("listen:side")).toBeUndefined();
+    expect(open("talk:main")).toBeUndefined();
+    expect(open("talk:side")).toBeDefined();
+    expect(open("listen:main")).toBeDefined();
+
+    await engine.talkOn(ref("third"));
+    expect(voice(engine).activeChannelId).toBe("third");
+    expect(heardChannels(engine)).toEqual(["main"]);
+  });
+
+  it("goes on when staff move them, but not twice on the same channel", async () => {
+    const { engine } = await listening("side", "other");
+    engine.followMove({ membershipId: "me", fromChannelId: "main", toChannelId: "side" });
+    await settle();
+    expect(voice(engine).activeChannelId).toBe("side");
+    expect(heardChannels(engine)).toEqual(["other"]);
+  });
+
+  it("says why it ended, and leaves everything else alone", async () => {
+    const { engine } = await listening("side", "other");
+    const ended = vi.fn();
+    engine.onListeningEnded(ended);
+    open("listen:side")!.emit(RoomEvent.Disconnected, DisconnectReason.PARTICIPANT_REMOVED);
+    expect(ended).toHaveBeenCalledWith(expect.objectContaining({ channelId: "side", elsewhere: false }));
+    open("listen:other")!.emit(RoomEvent.Disconnected, DisconnectReason.DUPLICATE_IDENTITY);
+    expect(ended).toHaveBeenCalledWith(expect.objectContaining({ channelId: "other", elsewhere: true }));
+    expect(heardChannels(engine)).toEqual([]);
+    expect(voice(engine).connectionState).toBe("connected");
+  });
+
+  it("goes on when only their own channel ends, and stops when another window takes over", async () => {
+    const first = await listening("side");
+    first.room.emit(RoomEvent.Disconnected, DisconnectReason.PARTICIPANT_REMOVED);
+    expect(voice(first.engine).activeChannelId).toBeNull();
+    expect(heardChannels(first.engine)).toEqual(["side"]);
+
+    await first.engine.connect("main", "Main");
+    open("talk:main")!.emit(RoomEvent.Disconnected, DisconnectReason.DUPLICATE_IDENTITY);
+    expect(heardChannels(first.engine)).toEqual([]);
+  });
+
+  it("reconnects with a new token until it's refused", async () => {
+    const { engine } = await listening("side");
+    vi.useFakeTimers();
+    open("listen:side")!.emit(RoomEvent.Disconnected, undefined);
+    expect(voice(engine).listening[0]!.state).toBe("reconnecting");
+    vi.mocked(api.listen).mockRejectedValueOnce(new Error("offline"));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(voice(engine).listening[0]!.state).toBe("reconnecting");
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(voice(engine).listening[0]!.state).toBe("connected");
+
+    open("listen:side")!.emit(RoomEvent.Disconnected, undefined);
+    const refusal = Reflect.construct(ApiError, [423, "This channel is locked."]) as ApiError;
+    vi.mocked(api.listen).mockRejectedValueOnce(refusal);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(voice(engine).listening).toEqual([]);
+  });
+
+  it("is over once they leave, also for one that was still connecting", async () => {
+    const { engine } = await listening("side");
+    let answer = (_mint: JoinResponse) => {};
+    vi.mocked(api.listen).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    engine.listen(ref("late"));
+    await engine.leave();
+    answer(mint("late", "listen:late"));
+    await settle();
+    expect(heardChannels(engine)).toEqual([]);
+    expect(fake.Room.opened.filter((room) => !room.closed)).toEqual([]);
+  });
+});
+
+it("warns four seconds before cutting off a long transmission", async () => {
+  const { engine } = await connected();
+  vi.useFakeTimers();
+  engine.setPttActive(true);
+  await vi.advanceTimersByTimeAsync(25_900);
+  expect(voice(engine).cutoffSoon).toBe(false);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(voice(engine)).toMatchObject({ cutoffSoon: true, transmitting: true });
+  await vi.advanceTimersByTimeAsync(4_000);
+  expect(voice(engine)).toMatchObject({ cutoffSoon: false, transmitting: false, stuckPttWarning: true });
 });

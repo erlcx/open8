@@ -29,18 +29,21 @@ export function channelToOpen({
 
 const LEFT_KEY = "open8.radio.left";
 
+/** What they left: only the channel they talked on, or the ones they listen to as well. */
+export type Left = "channel" | "everything";
+
 /** Kept per tab, so reloading doesn't undo a Leave but opening Radio tomorrow does. */
-export function hasLeft(): boolean {
+export function whatTheyLeft(): Left | null {
   try {
-    return window.sessionStorage.getItem(LEFT_KEY) !== null;
+    return window.sessionStorage.getItem(LEFT_KEY) as Left | null;
   } catch {
-    return false;
+    return null;
   }
 }
 
-export function setLeft(left: boolean) {
+export function setLeft(left: Left | null) {
   try {
-    if (left) window.sessionStorage.setItem(LEFT_KEY, "1");
+    if (left) window.sessionStorage.setItem(LEFT_KEY, left);
     else window.sessionStorage.removeItem(LEFT_KEY);
   } catch {
     // No storage in this browser: a reload joins again.

@@ -4,7 +4,6 @@ import {
   Room,
   RoomEvent,
   Track,
-  RemoteParticipant,
   type LocalAudioTrack,
   type Participant
 } from "livekit-client";
@@ -16,10 +15,14 @@ import { clamp01 } from "../settings";
 import {
   floorBlocker,
   floorGain,
+  listenGain,
   type FloorHolder,
   type LocalFloorState
 } from "./floor";
-import { playBusyTone, playEndTone, playStartTone } from "./tones";
+import { ChannelListener, type ListenedChannel, type ListeningEnded } from "./listener";
+import { accessOf, FLOOR_TOPIC, Receiver } from "./receiver";
+import { isRefusal, Retry } from "./reconnect";
+import { playBusyTone, playCutoffTone, playEndTone, playMuteTone, playStartTone } from "./tones";
 
 /**
  * The immutable view of the voice engine that React renders. `connectionState` is
@@ -53,6 +56,10 @@ export interface VoiceSnapshot {
   deviceMissing: boolean;
   poorConnection: boolean;
   stuckPttWarning: boolean;
+  /** They're about to be cut off for talking too long. */
+  cutoffSoon: boolean;
+  /** The channels they hear beside this one, in the order they were added. */
+  listening: readonly ListenedChannel[];
   /** Membership ids currently speaking in the active channel (includes self). */
   speaking: readonly string[];
   /** Everyone else who is transmitting right now. */
@@ -80,6 +87,7 @@ export interface VoiceIdentity {
 }
 
 export type { FloorHolder } from "./floor";
+export type { ListenedChannel, ListeningEnded } from "./listener";
 
 export type VoiceQuality = "excellent" | "good" | "poor" | "lost" | "unknown";
 
@@ -90,18 +98,18 @@ export interface VoiceAudioConfig {
   tonesEnabled: boolean;
   masterVolume: number;
   perUserVolume: Record<string, number>;
+  /** How loud each channel they listen to is, 0–1, by channel id. */
+  channelVolume: Record<string, number>;
 }
 
 type InternalStatus = "idle" | "connecting" | "connected" | "reconnecting";
 
 /** Auto-cut transmission after this long to guard against a stuck PTT key. */
 const MAX_TRANSMIT_MS = 30_000;
-/** Reconnect backoff schedule (ms) when the media connection drops unexpectedly. */
-const RECONNECT_BACKOFF = [1_000, 2_000, 4_000, 8_000];
+/** How long before that they hear it coming, to finish their sentence. */
+const CUTOFF_WARNING_MS = 4_000;
 /** The microphone to use when the chosen one is gone. */
 const SYSTEM_DEFAULT = { deviceId: "default" };
-/** LiveKit data-channel topic announcing key-ups: the text "start" or "stop". */
-const FLOOR_TOPIC = "open8.floor";
 
 const IDLE_SNAPSHOT: VoiceSnapshot = {
   connectionState: "disconnected",
@@ -121,6 +129,8 @@ const IDLE_SNAPSHOT: VoiceSnapshot = {
   deviceMissing: false,
   poorConnection: false,
   stuckPttWarning: false,
+  cutoffSoon: false,
+  listening: [],
   speaking: [],
   transmitters: [],
   floorBlockedBy: null,
@@ -129,25 +139,22 @@ const IDLE_SNAPSHOT: VoiceSnapshot = {
   error: null
 };
 
-/** The parts of the API-signed token metadata that decide who gets the floor. */
-interface ParticipantAccess {
-  canSpeak: boolean;
-  priority: boolean;
-  mutedByStaff: boolean;
-}
-
-function accessOf(participant: Participant): ParticipantAccess {
-  return JSON.parse(participant.metadata || "{}") as ParticipantAccess;
-}
-
 /**
- * Owns the single LiveKit connection and every derived voice state. Framework-
+ * Owns the connection to the channel they're on, the ones that only listen to others beside
+ * it, and every derived voice state. They only ever talk on the first. Framework-
  * agnostic: React subscribes via `subscribe`/`getSnapshot` (useSyncExternalStore).
  * The API is the only source of media authority: it mints a fresh token for every join
  * and reconnect, and changes or ends the live connection itself when access changes.
  */
 export class VoiceEngine {
   private room: Room | null = null;
+  /** Who is talking in that room, and their sound. */
+  private receiver: Receiver | null = null;
+  /** The other channels they hear, by channel id. */
+  private listeners = new Map<string, ChannelListener>();
+  private listeningEnded: ((ended: ListeningEnded) => void) | null = null;
+  /** Members calling for help, who are heard at full volume on every channel. */
+  private needHelp: ReadonlySet<string> = new Set();
   private status: InternalStatus = "idle";
   private errorMessage: string | null = null;
 
@@ -169,9 +176,9 @@ export class VoiceEngine {
   private transmitLockedOut = false;
   private stuckPttWarning = false;
   private transmitTimer: ReturnType<typeof setTimeout> | null = null;
+  private cutoffTimer: ReturnType<typeof setTimeout> | null = null;
+  private cutoffSoon = false;
 
-  /** Remote participants currently keyed up. */
-  private floor = new Map<string, FloorHolder>();
   /** Local clock reading of our own key-up, to settle ties for the floor. */
   private transmitStartedAt = 0;
   private floorBlockedBy: string | null = null;
@@ -188,27 +195,24 @@ export class VoiceEngine {
     outputDeviceId: "",
     tonesEnabled: true,
     masterVolume: 1,
-    perUserVolume: {}
+    perUserVolume: {},
+    channelVolume: {}
   };
 
   /** Counts joins and leaves, so whatever a newer one overtook knows to stop. */
   private attempt = 0;
   /** The room whose microphone is being opened, muted or unmuted right now. */
   private microphoneBusy: Room | null = null;
-  private reconnectAttempt = 0;
-  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private retry = new Retry();
 
-  /** Audio elements created by attaching remote tracks; removed on unsubscribe/teardown. */
-  private audioElements = new Set<HTMLMediaElement>();
-
-  private listeners = new Set<() => void>();
+  private subscribers = new Set<() => void>();
   private snapshot: VoiceSnapshot = IDLE_SNAPSHOT;
 
   // --- subscription -------------------------------------------------------
 
   subscribe = (listener: () => void) => {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    this.subscribers.add(listener);
+    return () => this.subscribers.delete(listener);
   };
 
   getSnapshot = (): VoiceSnapshot => this.snapshot;
@@ -226,12 +230,15 @@ export class VoiceEngine {
       transmitMode: this.transmitMode,
       transmitting: this.transmitting,
       transmittingSince: this.transmitting ? this.transmitStartedAt : null,
-      audioBlocked: this.audioBlocked,
+      audioBlocked:
+        this.audioBlocked || [...this.listeners.values()].some((channel) => channel.audioBlocked),
       muted: this.muted,
       deafened: this.deafened,
       deviceMissing: this.deviceMissing,
       poorConnection: this.poorConnection,
       stuckPttWarning: this.stuckPttWarning,
+      cutoffSoon: this.cutoffSoon,
+      listening: Array.from(this.listeners.values(), (channel) => channel.view),
       speaking: this.speaking,
       transmitters: Array.from(this.floor.values()),
       floorBlockedBy: this.floorBlockedBy,
@@ -239,7 +246,11 @@ export class VoiceEngine {
       quality: this.quality,
       error: this.errorMessage
     };
-    for (const listener of this.listeners) listener();
+    for (const listener of this.subscribers) listener();
+  }
+
+  private get floor(): ReadonlyMap<string, FloorHolder> {
+    return this.receiver?.floor ?? NOBODY;
   }
 
   private deriveState(): RadioConnectionState {
@@ -258,13 +269,13 @@ export class VoiceEngine {
   /** Join a channel: mint a fresh token, then connect LiveKit to the returned room. */
   async connect(channelId: string, channelName: string | null) {
     const attempt = ++this.attempt;
-    this.clearReconnect();
-    this.reconnectAttempt = 0;
+    this.retry.reset();
     this.errorMessage = null;
     this.activeChannelId = channelId;
     this.activeChannelName = channelName;
     this.status = "connecting";
-    const closed = this.closeRoom();
+    // The channel they talk on is heard anyway.
+    const closed = Promise.all([this.closeRoom(), this.closeListener(channelId)]);
     this.rebuild();
     await closed;
     if (attempt === this.attempt) await this.open(channelId);
@@ -279,9 +290,7 @@ export class VoiceEngine {
       mint = await api.join(channelId);
     } catch (err) {
       if (attempt !== this.attempt) return;
-      // A refusal is final. Anything else may just be the server restarting, or busy.
-      const refused = err instanceof ApiError && err.status < 500 && err.status !== 429;
-      if (reconnecting && !refused) this.scheduleReconnect();
+      if (reconnecting && !isRefusal(err)) this.scheduleReconnect();
       else await this.stop(err instanceof ApiError ? errorMessage(err) : "Couldn't join the channel.");
       return;
     }
@@ -305,8 +314,9 @@ export class VoiceEngine {
         autoGainControl: true
       }
     });
-    this.bindRoomEvents(room);
     this.room = room;
+    this.receiver = new Receiver(room, () => this.onFloorChanged());
+    this.bindRoomEvents(room, this.receiver);
 
     try {
       await room.connect(mint.url, mint.token);
@@ -323,23 +333,92 @@ export class VoiceEngine {
 
     room.on(RoomEvent.Disconnected, (reason) => this.onDisconnected(reason));
     this.status = "connected";
-    this.reconnectAttempt = 0;
+    this.retry.reset();
     if (this.audio.outputDeviceId) {
       void room.switchActiveDevice("audiooutput", this.audio.outputDeviceId).catch(() => {});
     }
     void this.syncMicrophone();
-    this.syncFloor(room);
+    this.receiver?.sync();
   }
 
-  /** Leave the current channel and fully tear down the media connection. */
+  /** Get off the radio: the channel they're on and the ones they listen to. */
   async leave() {
-    await this.stop(null);
+    await Promise.all([this.stopListening(), this.stop(null)]);
+  }
+
+  // --- listening to other channels ----------------------------------------
+
+  /**
+   * Talk on this channel instead. From a channel they were listening to, the two swap: they
+   * keep hearing the one they talked on. From any other, it's left behind.
+   */
+  async talkOn(channel: ChannelRef) {
+    if (channel.id === this.activeChannelId) return;
+    const before = this.activeChannelId;
+    const { activeChannelName, transmitMode } = this;
+    const swap = this.listeners.has(channel.id);
+    const connecting = this.connect(channel.id, channel.name);
+    if (swap && before) {
+      this.listen({ id: before, name: activeChannelName ?? "", transmitMode });
+    }
+    await connecting;
+  }
+
+  /** Hear a channel beside the one they're on. */
+  listen({ id, name, transmitMode }: ChannelRef) {
+    if (id === this.activeChannelId || this.listeners.has(id)) return;
+    const listener: ChannelListener = new ChannelListener(
+      id,
+      name,
+      transmitMode,
+      this.audio.outputDeviceId,
+      {
+        changed: () => {
+          if (this.listeners.get(id) !== listener) return;
+          this.applyListenVolumes();
+          this.rebuild();
+        },
+        ended: (ended) => {
+          if (this.listeners.get(id) !== listener) return;
+          this.listeners.delete(id);
+          this.rebuild();
+          this.listeningEnded?.(ended);
+        }
+      }
+    );
+    this.listeners.set(id, listener);
+    this.rebuild();
+  }
+
+  /** Stop hearing one channel, or all of them. */
+  async stopListening(channelId?: string) {
+    const ids = channelId === undefined ? [...this.listeners.keys()] : [channelId];
+    const closed = Promise.all(ids.map((id) => this.closeListener(id)));
+    this.rebuild();
+    await closed;
+  }
+
+  private async closeListener(channelId: string) {
+    const listener = this.listeners.get(channelId);
+    this.listeners.delete(channelId);
+    await listener?.close();
+  }
+
+  /** Hear about listening that ended for a reason other than the member stopping it. */
+  onListeningEnded(handler: (ended: ListeningEnded) => void) {
+    this.listeningEnded = handler;
+  }
+
+  /** Who is calling for help right now, on any channel. */
+  setNeedHelp(membershipIds: ReadonlySet<string>) {
+    this.needHelp = membershipIds;
+    this.applyListenVolumes();
   }
 
   /** Back to not being on any channel, with the reason to show if it wasn't asked for. */
   private async stop(error: string | null) {
     this.attempt += 1;
-    this.clearReconnect();
+    this.retry.cancel();
     this.pttActive = false;
     const closed = this.closeRoom();
     this.status = "idle";
@@ -369,25 +448,19 @@ export class VoiceEngine {
     this.poorConnection = false;
     this.speaking = [];
     this.quality = {};
-    this.floor.clear();
     this.floorBlockedBy = null;
     this.preemptedBy = null;
 
-    const room = this.room;
+    const receiver = this.receiver;
     this.room = null;
-    // Listeners are gone by the time disconnect unsubscribes tracks, so the
-    // per-track detach handler never fires here — sweep the elements ourselves.
-    room?.removeAllListeners();
-    for (const element of this.audioElements) {
-      element.remove();
-    }
-    this.audioElements.clear();
-    await room?.disconnect().catch(() => {});
+    this.receiver = null;
+    this.applyListenVolumes();
+    await receiver?.close();
   }
 
   // --- LiveKit events -----------------------------------------------------
 
-  private bindRoomEvents(room: Room) {
+  private bindRoomEvents(room: Room, receiver: Receiver) {
     room.on(RoomEvent.Reconnecting, () => {
       this.status = "reconnecting";
       this.evaluateTransmit();
@@ -395,7 +468,7 @@ export class VoiceEngine {
     });
     room.on(RoomEvent.Reconnected, () => {
       this.status = "connected";
-      this.syncFloor(room);
+      receiver.sync();
       this.evaluateTransmit();
       this.rebuild();
     });
@@ -414,59 +487,27 @@ export class VoiceEngine {
       }
       this.rebuild();
     });
-    room.on(RoomEvent.TrackSubscribed, (track) => {
-      // LiveKit never plays subscribed audio on its own — every remote track must
-      // be attached to a media element, or the room is silent.
-      if (track.kind === Track.Kind.Audio) {
-        const element = track.attach();
-        this.audioElements.add(element);
-        document.body.appendChild(element);
-      }
-      // Re-apply every gain, not just this participant's: on a floor-controlled
-      // channel a new arrival changes what the others should be playing at.
-      this.applyRemoteVolumes();
-    });
-    room.on(RoomEvent.TrackUnsubscribed, (track) => {
-      for (const element of track.detach()) {
-        element.remove();
-        this.audioElements.delete(element);
-      }
-    });
-    room.on(RoomEvent.ParticipantConnected, (participant) => {
-      this.applyVolumeFor(participant);
-    });
     room.on(RoomEvent.ParticipantDisconnected, (participant) => {
       delete this.quality[participant.identity];
-      this.setKeyed(participant, false);
     });
 
-    // Key-ups are announced over the data channel, and the state of the microphone
-    // track backs that up: it reaches people who join halfway through, and it can't be
-    // left out by a client that ignores the protocol.
-    room.on(RoomEvent.DataReceived, (payload, participant, _kind, topic) => {
-      if (topic !== FLOOR_TOPIC || !participant) return;
-      this.setKeyed(participant, new TextDecoder().decode(payload) === "start");
-    });
+    // LiveKit mutes the track by itself when the device is gone.
     const onMicrophoneChanged = (_publication: unknown, participant: Participant) => {
-      if (participant instanceof RemoteParticipant) {
-        this.setKeyed(participant, participant.isMicrophoneEnabled);
-      } else if (this.transmitting && this.microphoneBusy !== room && !participant.isMicrophoneEnabled) {
-        // LiveKit mutes the track by itself when the device is gone.
+      if (
+        participant.isLocal &&
+        this.transmitting &&
+        this.microphoneBusy !== room &&
+        !participant.isMicrophoneEnabled
+      ) {
         this.microphoneLost();
       }
     };
-    room.on(RoomEvent.TrackPublished, onMicrophoneChanged);
     room.on(RoomEvent.TrackUnpublished, onMicrophoneChanged);
     room.on(RoomEvent.TrackMuted, onMicrophoneChanged);
-    room.on(RoomEvent.TrackUnmuted, onMicrophoneChanged);
 
     // The API changes metadata and permissions in place when someone's access changes.
     const onAccessChanged = (_previous: unknown, participant: Participant) => {
-      if (participant instanceof RemoteParticipant) {
-        this.setKeyed(participant, this.floor.has(participant.identity));
-      } else {
-        this.applyOwnAccess(participant);
-      }
+      if (participant.isLocal) this.applyOwnAccess(participant);
     };
     room.on(RoomEvent.ParticipantMetadataChanged, onAccessChanged);
     room.on(RoomEvent.ParticipantPermissionsChanged, onAccessChanged);
@@ -512,8 +553,6 @@ export class VoiceEngine {
   //    feedback ("Channel busy — 2L-14 Dan"); and
   //  - the *receiver* independently silences everyone but the floor holder, so even a
   //    client that ignores the protocol can't make two voices come out of the speaker.
-  // Who is talking comes from LiveKit and their priority from the metadata the API signed
-  // into their token, so nobody can claim either for themselves.
 
   /** Announce a local transmit start/stop to the rest of the room. */
   private publishFloor(message: "start" | "stop") {
@@ -522,30 +561,6 @@ export class VoiceEngine {
       .catch(() => {
         // The microphone track tells them too, a moment later.
       });
-  }
-
-  private setKeyed(participant: RemoteParticipant, keyed: boolean) {
-    const { canSpeak, priority } = accessOf(participant);
-    const id = participant.identity;
-    if (keyed && canSpeak) {
-      this.floor.set(id, {
-        membershipId: id,
-        displayName: participant.name || "Member",
-        priority,
-        at: this.floor.get(id)?.at ?? Date.now()
-      });
-    } else {
-      this.floor.delete(id);
-    }
-    this.onFloorChanged();
-  }
-
-  /** Read who is keyed up from scratch, for whatever happened before we could listen. */
-  private syncFloor(room: Room) {
-    for (const participant of room.remoteParticipants.values()) {
-      this.setKeyed(participant, participant.isMicrophoneEnabled);
-    }
-    this.onFloorChanged();
   }
 
   /**
@@ -592,6 +607,8 @@ export class VoiceEngine {
     // A server-side removal (staff disconnect / access revoked mid-session) must not
     // silently reconnect.
     if (reason === DisconnectReason.DUPLICATE_IDENTITY) {
+      // The other window has the radio now, and would be heard twice next to this one.
+      void this.stopListening();
       void this.stop("You joined Radio from another window or device.");
     } else if (
       reason === DisconnectReason.PARTICIPANT_REMOVED ||
@@ -609,25 +626,21 @@ export class VoiceEngine {
     this.status = "reconnecting";
     void this.closeRoom();
     this.rebuild();
-    const delay = RECONNECT_BACKOFF[Math.min(this.reconnectAttempt, RECONNECT_BACKOFF.length - 1)];
-    this.reconnectAttempt += 1;
-    this.clearReconnect();
-    this.reconnectTimer = setTimeout(() => void this.open(channelId), delay);
+    this.retry.schedule(() => void this.open(channelId));
   }
 
-  private clearReconnect() {
-    if (this.reconnectTimer) {
-      clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
+  /** Pick up channels that were renamed or switched mode. */
+  updateChannels(channels: readonly ChannelRef[]) {
+    for (const channel of channels) {
+      this.listeners.get(channel.id)?.update(channel);
+      if (channel.id !== this.activeChannelId) continue;
+      if (channel.name === this.activeChannelName && channel.transmitMode === this.transmitMode) {
+        continue;
+      }
+      this.activeChannelName = channel.name;
+      this.transmitMode = channel.transmitMode;
+      this.onFloorChanged();
     }
-  }
-
-  /** The channel we're on was renamed or switched mode. */
-  updateChannel(channel: { name: string; transmitMode: RadioTransmitMode }) {
-    if (channel.name === this.activeChannelName && channel.transmitMode === this.transmitMode) return;
-    this.activeChannelName = channel.name;
-    this.transmitMode = channel.transmitMode;
-    this.onFloorChanged();
   }
 
   /** Staff moved someone. Only the connection that was moved follows. */
@@ -666,8 +679,11 @@ export class VoiceEngine {
     this.rebuild();
   }
 
+  /** From a key or the tray, with the game in front: they have to hear which way it went. */
   toggleMute() {
+    if (!this.canSpeak) return;
     this.setMuted(!this.muted);
+    if (this.audio.tonesEnabled) playMuteTone(this.muted);
   }
 
   setDeafened(deafened: boolean) {
@@ -783,6 +799,11 @@ export class VoiceEngine {
 
   private startTransmitTimer() {
     this.clearTransmitTimer();
+    this.cutoffTimer = setTimeout(() => {
+      this.cutoffSoon = true;
+      if (this.audio.tonesEnabled) playCutoffTone();
+      this.rebuild();
+    }, MAX_TRANSMIT_MS - CUTOFF_WARNING_MS);
     this.transmitTimer = setTimeout(() => {
       // Held past the safeguard: cut the mic, warn, and require a fresh press.
       this.transmitLockedOut = true;
@@ -793,15 +814,19 @@ export class VoiceEngine {
   }
 
   private clearTransmitTimer() {
-    if (this.transmitTimer) {
-      clearTimeout(this.transmitTimer);
-      this.transmitTimer = null;
-    }
+    if (this.cutoffTimer) clearTimeout(this.cutoffTimer);
+    if (this.transmitTimer) clearTimeout(this.transmitTimer);
+    this.cutoffTimer = null;
+    this.transmitTimer = null;
+    this.cutoffSoon = false;
   }
 
   /** Start the sound a browser held back. Has to be called from a click or a key press. */
   async startAudio() {
-    await this.room?.startAudio().catch(() => {});
+    await Promise.all([
+      this.room?.startAudio().catch(() => {}),
+      ...Array.from(this.listeners.values(), (channel) => channel.startAudio())
+    ]);
   }
 
   // --- audio settings -----------------------------------------------------
@@ -811,6 +836,12 @@ export class VoiceEngine {
     const inputChanged = config.inputDeviceId !== this.audio.inputDeviceId;
     const outputChanged = config.outputDeviceId !== this.audio.outputDeviceId;
     this.audio = config;
+    this.applyListenVolumes();
+    if (outputChanged) {
+      for (const channel of this.listeners.values()) {
+        void channel.setOutputDevice(config.outputDeviceId);
+      }
+    }
 
     const room = this.room;
     if (room && this.status === "connected") {
@@ -830,21 +861,36 @@ export class VoiceEngine {
   }
 
   private applyRemoteVolumes() {
-    const room = this.room;
-    if (!room) return;
-    for (const participant of room.remoteParticipants.values()) {
-      this.applyVolumeFor(participant);
+    this.receiver?.setVolumes(
+      (id) =>
+        this.volumeOf(id) * floorGain(id, this.floor, this.localFloorState(), this.transmitMode)
+    );
+    this.applyListenVolumes();
+  }
+
+  /** Channels they listen to are quieter while the one they talk on is in use. */
+  private applyListenVolumes() {
+    const ownChannelInUse = this.transmitting || this.floor.size > 0;
+    for (const channel of this.listeners.values()) {
+      const base = clamp01(this.audio.channelVolume[channel.channelId] ?? 1);
+      channel.setVolumes(
+        (id) => this.volumeOf(id) * base * listenGain(ownChannelInUse, this.needHelp.has(id))
+      );
     }
   }
 
-  private applyVolumeFor(participant: RemoteParticipant) {
-    const perUser = this.audio.perUserVolume[participant.identity];
-    const base = clamp01(this.audio.masterVolume) * clamp01(perUser ?? 1);
-    const volume = this.deafened ? 0 : base * this.floorGainFor(participant.identity);
-    participant.setVolume(volume, Track.Source.Microphone);
+  /** How loud this member set someone, on whatever channel. */
+  private volumeOf(membershipId: string): number {
+    if (this.deafened) return 0;
+    return clamp01(this.audio.masterVolume) * clamp01(this.audio.perUserVolume[membershipId] ?? 1);
   }
+}
 
-  private floorGainFor(membershipId: string): number {
-    return floorGain(membershipId, this.floor, this.localFloorState(), this.transmitMode);
-  }
+const NOBODY: ReadonlyMap<string, FloorHolder> = new Map();
+
+/** What the engine needs to know about a channel to connect to it. */
+interface ChannelRef {
+  id: string;
+  name: string;
+  transmitMode: RadioTransmitMode;
 }

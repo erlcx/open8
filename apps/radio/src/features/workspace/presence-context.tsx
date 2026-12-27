@@ -7,8 +7,10 @@ import { radioKeys } from "../../lib/radio";
 import { useVoice } from "./voice-context";
 
 interface PresenceContextValue {
-  /** Connected participants keyed by channel id (each in exactly one channel). */
+  /** Who is on each channel, by channel id. */
   byChannel: Map<string, RadioParticipant[]>;
+  /** Who only listens to each channel, without the people who are on it too. */
+  listenersByChannel: Map<string, RadioParticipant[]>;
   /** Everyone calling for help, whoever has waited longest first. */
   panics: PanicAlert[];
   /** False while the list of people may be out of date. */
@@ -51,22 +53,19 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
             setPanics(message.panics);
             break;
           case "presence.snapshot":
-            setParticipants(new Map(message.participants.map((p) => [p.membershipId, p])));
+            setParticipants(new Map(message.participants.map((p) => [keyOf(p), p])));
             break;
           case "presence.participant_joined":
             setParticipants((prev) => {
               const next = new Map(prev);
-              next.set(message.participant.membershipId, message.participant);
+              next.set(keyOf(message.participant), message.participant);
               return next;
             });
             break;
           case "presence.participant_left":
             setParticipants((prev) => {
-              const current = prev.get(message.membershipId);
-              // Ignore a stale leave for a channel the member already moved on from.
-              if (!current || current.channelId !== message.channelId) return prev;
               const next = new Map(prev);
-              next.delete(message.membershipId);
+              next.delete(keyOf(message));
               return next;
             });
             break;
@@ -104,18 +103,16 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
     };
   }, [queryClient, engine]);
 
-  const byChannel = new Map<string, RadioParticipant[]>();
-  for (const participant of participants.values()) {
-    const list = byChannel.get(participant.channelId) ?? [];
-    list.push(participant);
-    byChannel.set(participant.channelId, list);
-  }
-  for (const list of byChannel.values()) {
-    list.sort((a, b) => a.displayName.localeCompare(b.displayName, undefined, { numeric: true }));
-  }
+  const everyone = [...participants.values()];
+  const byChannel = groupByChannel(everyone.filter((person) => !person.listening));
+  const listenersByChannel = groupByChannel(
+    everyone.filter(
+      (person) => person.listening && !participants.has(keyOf({ ...person, listening: false }))
+    )
+  );
 
   return (
-    <PresenceContext.Provider value={{ byChannel, panics, connected }}>
+    <PresenceContext.Provider value={{ byChannel, listenersByChannel, panics, connected }}>
       {children}
     </PresenceContext.Provider>
   );
@@ -127,6 +124,24 @@ export function usePresence(): PresenceContextValue {
     throw new Error("usePresence must be used within a PresenceProvider");
   }
   return value;
+}
+
+/** Someone can be on one channel and listen to others, so each of those is an entry. */
+function keyOf(entry: Pick<RadioParticipant, "membershipId" | "channelId" | "listening">): string {
+  return `${entry.channelId}/${entry.membershipId}/${entry.listening}`;
+}
+
+function groupByChannel(people: RadioParticipant[]): Map<string, RadioParticipant[]> {
+  const groups = new Map<string, RadioParticipant[]>();
+  for (const person of people) {
+    const list = groups.get(person.channelId) ?? [];
+    list.push(person);
+    groups.set(person.channelId, list);
+  }
+  for (const list of groups.values()) {
+    list.sort((a, b) => a.displayName.localeCompare(b.displayName, undefined, { numeric: true }));
+  }
+  return groups;
 }
 
 function parseEvent(value: unknown): RadioPresenceEvent | null {

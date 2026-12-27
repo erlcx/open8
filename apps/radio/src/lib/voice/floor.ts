@@ -96,3 +96,14 @@ export function floorGain(
   if (!priorityActive) return 1;
   return floor.get(membershipId)?.priority ? 1 : DUCK_VOLUME;
 }
+
+/** How loud the channels someone only listens to are while their own channel is in use. */
+export const LISTEN_VOLUME = 0.25;
+
+/**
+ * The receive gain for a channel someone listens to beside their own. Their own channel comes
+ * first, except over someone calling for help.
+ */
+export function listenGain(ownChannelInUse: boolean, needsHelp: boolean): number {
+  return ownChannelInUse && !needsHelp ? LISTEN_VOLUME : 1;
+}

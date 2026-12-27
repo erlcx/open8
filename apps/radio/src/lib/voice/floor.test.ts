@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { DUCK_VOLUME, floorBlocker, floorGain, floorHolder, type FloorHolder } from "./floor";
+import {
+  DUCK_VOLUME,
+  floorBlocker,
+  floorGain,
+  floorHolder,
+  LISTEN_VOLUME,
+  listenGain,
+  type FloorHolder
+} from "./floor";
 
 function holder(
   membershipId: string,
@@ -120,5 +128,13 @@ describe("floorGain on an open channel", () => {
   it("does not duck anyone when our own priority transmission has ended", () => {
     const floor = floorOf(holder("other", 100));
     expect(floorGain("other", floor, IDLE_PRIORITY, mode)).toBe(1);
+  });
+});
+
+describe("listenGain", () => {
+  it("lowers the other channels while their own is in use, except someone calling for help", () => {
+    expect(listenGain(false, false)).toBe(1);
+    expect(listenGain(true, false)).toBe(LISTEN_VOLUME);
+    expect(listenGain(true, true)).toBe(1);
   });
 });

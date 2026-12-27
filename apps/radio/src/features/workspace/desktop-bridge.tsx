@@ -17,7 +17,8 @@ const IDLE: RadioDesktopState = {
   muted: false,
   deafened: false,
   people: 0,
-  talk: { state: "off", title: "", detail: "", since: null, hint: "", canTalk: false },
+  elsewhere: null,
+  talk: { state: "off", title: "", detail: "", elsewhere: null, since: null, hint: "", canTalk: false },
   panics: []
 };
 
@@ -28,7 +29,7 @@ const IDLE: RadioDesktopState = {
  */
 export function DesktopIntegration() {
   const { voice, engine, leave } = useVoice();
-  const { view, people } = useTalk();
+  const { view, people, elsewhere } = useTalk();
   const { panics } = usePresence();
   const rightsOver = usePanicRights();
   const { raise, answer, clear } = usePanicActions();
@@ -38,9 +39,11 @@ export function DesktopIntegration() {
   useEffect(() => {
     const report = bridge?.reportRadioState;
     if (!report) return;
+    const onChannel = voice.connectionState !== "disconnected";
+    const onlyListening = !onChannel && voice.listening.length > 0;
     const state: RadioDesktopState = {
-      connectionState: voice.connectionState,
-      connected: voice.connectionState !== "disconnected",
+      connectionState: onlyListening ? "connected" : voice.connectionState,
+      connected: onChannel || onlyListening,
       channelId: voice.activeChannelId,
       channelName: voice.activeChannelName,
       canSpeak: voice.canSpeak,
@@ -48,10 +51,12 @@ export function DesktopIntegration() {
       muted: voice.muted,
       deafened: voice.deafened,
       people: people.length,
+      elsewhere,
       talk: {
         state: view.state,
         title: view.title,
         detail: view.shortSentence,
+        elsewhere: view.elsewhere,
         since: view.since,
         hint: view.shortHint,
         canTalk: view.canTalk

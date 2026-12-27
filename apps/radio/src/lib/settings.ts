@@ -12,18 +12,24 @@ export interface RadioSettings {
   inputDeviceId: string;
   /** Preferred output/speaker `deviceId` (empty = system default). */
   outputDeviceId: string;
-  /** The push-to-talk key (KeyboardEvent.code, e.g. "Space", "KeyV"). */
+  /** What to hold to talk: a KeyboardEvent.code like "KeyV", or a button like "Mouse 4". */
   pttKey: string;
+  /** What turns the microphone off and on, if they want one. */
+  muteKey: string | null;
   /** Play subtle start/end tones when transmitting. */
   tonesEnabled: boolean;
   /** Master output volume, 0–1 (applied to every remote participant). */
   masterVolume: number;
   /** Per-participant volume multipliers, 0–1, keyed by membership id. */
   perUserVolume: Record<string, number>;
+  /** How loud each channel they listen to is, 0–1, keyed by channel id. */
+  channelVolume: Record<string, number>;
   /** Category ids the member has collapsed in the channel sidebar. */
   collapsedCategoryIds: string[];
   /** The channel to go back to the next time Radio opens. */
   lastChannelId: string | null;
+  /** The channels to listen to beside it. */
+  listenChannelIds: string[];
   /** They've read that push-to-talk needs the browser tab in front. */
   dismissedTabNotice: boolean;
 }
@@ -34,11 +40,14 @@ const DEFAULTS: RadioSettings = {
   inputDeviceId: "",
   outputDeviceId: "",
   pttKey: "Space",
+  muteKey: null,
   tonesEnabled: true,
   masterVolume: 1,
   perUserVolume: {},
+  channelVolume: {},
   collapsedCategoryIds: [],
   lastChannelId: null,
+  listenChannelIds: [],
   dismissedTabNotice: false
 };
 
@@ -48,12 +57,7 @@ function read(): RadioSettings {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULTS;
     const parsed = JSON.parse(raw) as Partial<RadioSettings>;
-    return {
-      ...DEFAULTS,
-      ...parsed,
-      perUserVolume: parsed.perUserVolume ?? {},
-      collapsedCategoryIds: parsed.collapsedCategoryIds ?? []
-    };
+    return { ...DEFAULTS, ...parsed };
   } catch {
     return DEFAULTS;
   }
@@ -88,6 +92,10 @@ export function setPerUserVolume(membershipId: string, volume: number) {
   updateSettings({
     perUserVolume: { ...current.perUserVolume, [membershipId]: clamp01(volume) }
   });
+}
+
+export function setChannelVolume(channelId: string, volume: number) {
+  updateSettings({ channelVolume: { ...current.channelVolume, [channelId]: clamp01(volume) } });
 }
 
 /** Collapse or expand a sidebar category, remembered per device. */

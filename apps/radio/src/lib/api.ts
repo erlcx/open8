@@ -180,6 +180,9 @@ export const api = {
 
   // --- voice connection ------------------------------------------------------
 
+  /** Like joining, with a token that can only hear the channel. */
+  listen: (channelId: string) =>
+    request<JoinResponse>(`/v1/radio/channels/${channelId}/listen`, { method: "POST" }),
   join: (channelId: string) =>
     request<JoinResponse>(`/v1/radio/channels/${channelId}/join`, { method: "POST" }),
 

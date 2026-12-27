@@ -15,13 +15,17 @@ const alert = (given: Partial<PanicAlert> = {}): PanicAlert => ({
   acknowledgedByName: null,
   ...given
 });
-const me = { membershipId: "me", channelId: "main", deafened: false };
+const me = { membershipId: "me", channelIds: ["main"], deafened: false };
 
 describe("the panic alarm", () => {
   it("sounds on the channel the call came from, and nowhere else", () => {
     expect(panicRings([alert()], me)).toBe(true);
-    expect(panicRings([alert()], { ...me, channelId: "tac" })).toBe(false);
-    expect(panicRings([alert({ channelId: null })], { ...me, channelId: null })).toBe(false);
+    expect(panicRings([alert()], { ...me, channelIds: ["tac"] })).toBe(false);
+    expect(panicRings([alert({ channelId: null })], { ...me, channelIds: [] })).toBe(false);
+  });
+
+  it("sounds for a channel they only listen to", () => {
+    expect(panicRings([alert()], { ...me, channelIds: ["tac", "main"] })).toBe(true);
   });
 
   it("stops when it's answered, but not for another one that isn't", () => {

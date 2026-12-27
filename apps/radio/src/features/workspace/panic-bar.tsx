@@ -25,19 +25,26 @@ export function usePanicRights() {
   };
 }
 
-/** Repeats the alarm while someone on this channel needs help and nobody has answered. */
+/** Repeats the alarm while someone on a channel they hear needs help and nobody has answered. */
 export function PanicAlarm() {
   const { panics } = usePresence();
-  const { voice } = useVoice();
+  const { voice, engine } = useVoice();
   const { masterVolume } = useRadioSettings();
   const membershipId = useRadioTree().data?.viewer.membershipId;
   const rings =
     membershipId !== undefined &&
     panicRings(panics, {
       membershipId,
-      channelId: voice.activeChannelId,
+      channelIds: [
+        ...(voice.activeChannelId ? [voice.activeChannelId] : []),
+        ...voice.listening.map((channel) => channel.channelId)
+      ],
       deafened: voice.deafened
     });
+
+  useEffect(() => {
+    engine.setNeedHelp(new Set(panics.map((panic) => panic.membershipId)));
+  }, [engine, panics]);
 
   useEffect(() => {
     if (!rings) return;

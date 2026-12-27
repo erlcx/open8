@@ -29,18 +29,18 @@ interface ParticipantProps {
   onMove: (() => void) | null;
 }
 
-/** One person under their channel, with a word only when something is unusual. */
+/** One person under their channel, there or only listening, with a word only when something is unusual. */
 export function ParticipantRow(props: ParticipantProps) {
   const { participant, isTalking, isSelf, canModerate, quality } = props;
-  const note = isTalking
-    ? "Talking"
-    : participant.mutedByStaff
-      ? "Muted"
-      : !participant.canSpeak
-        ? "Listen only"
-        : quality === "poor" || quality === "lost"
-          ? "Bad connection"
-          : null;
+  const { listening } = participant;
+  const hasMenu = listening ? canModerate && !isSelf : canModerate || !isSelf;
+  let note: string | null = null;
+  if (!listening) {
+    if (isTalking) note = "Talking";
+    else if (participant.mutedByStaff) note = "Muted";
+    else if (!participant.canSpeak) note = "Listen only";
+    else if (quality === "poor" || quality === "lost") note = "Bad connection";
+  }
 
   return (
     <li className="group/row flex min-h-8 items-center gap-2 pl-6 pr-1 text-[13px]">
@@ -55,7 +55,7 @@ export function ParticipantRow(props: ParticipantProps) {
           {note}
         </span>
       ) : null}
-      {!isSelf || canModerate ? <ParticipantMenu {...props} /> : <span className="w-7" />}
+      {hasMenu ? <ParticipantMenu {...props} /> : <span className="w-7" />}
     </li>
   );
 }
@@ -89,7 +89,7 @@ function ParticipantMenu({ participant, isSelf, canModerate, onMove }: Participa
       </PopoverTrigger>
       <PopoverContent align="end" className="w-60 p-3">
         <p className="mb-2 truncate text-sm font-semibold">{displayName}</p>
-        {isSelf ? null : (
+        {isSelf || participant.listening ? null : (
           <Slider
             label="Volume for you"
             valueLabel={`${Math.round(volume * 100)}%`}
@@ -99,27 +99,29 @@ function ParticipantMenu({ participant, isSelf, canModerate, onMove }: Participa
         )}
         {canModerate ? (
           <div className="-mx-2 mt-2">
-            {onMove && !isSelf ? (
+            {onMove && !isSelf && !participant.listening ? (
               <PopoverClose asChild>
                 <Button variant="ghost" size="sm" className={item} onClick={onMove}>
                   Move to another channel
                 </Button>
               </PopoverClose>
             ) : null}
-            <PopoverClose asChild>
-              <Button
-                variant="ghost"
-                size="sm"
-                className={item}
-                onClick={() =>
-                  void run(mutedByStaff ? "Couldn't unmute them" : "Couldn't mute them", () =>
-                    actions.muteMember(membershipId, channelId, !mutedByStaff)
-                  )
-                }
-              >
-                {mutedByStaff ? "Unmute on the radio" : "Mute on the radio"}
-              </Button>
-            </PopoverClose>
+            {participant.listening ? null : (
+              <PopoverClose asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className={item}
+                  onClick={() =>
+                    void run(mutedByStaff ? "Couldn't unmute them" : "Couldn't mute them", () =>
+                      actions.muteMember(membershipId, channelId, !mutedByStaff)
+                    )
+                  }
+                >
+                  {mutedByStaff ? "Unmute on the radio" : "Mute on the radio"}
+                </Button>
+              </PopoverClose>
+            )}
             {isSelf ? null : (
               <PopoverClose asChild>
                 <Button

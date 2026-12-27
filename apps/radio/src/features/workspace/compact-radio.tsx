@@ -9,7 +9,7 @@ import { useVoice } from "./voice-context";
 /** The radio as a small window in the corner of the screen. */
 export function CompactRadio({ onShowChannels }: { onShowChannels: () => void }) {
   const { voice, soundBlocked } = useVoice();
-  const { channel, people, view } = useTalk();
+  const { channel, people, elsewhere, view } = useTalk();
   const now = useNow(view.since !== null);
   const onAir = view.state === "on-air";
   const connected = voice.connectionState !== "disconnected";
@@ -30,6 +30,16 @@ export function CompactRadio({ onShowChannels }: { onShowChannels: () => void })
         <span className="min-w-0 flex-1 truncate font-semibold">
           {channel?.name ?? voice.activeChannelName ?? "Channels"}
         </span>
+        {elsewhere ? (
+          <span
+            className={cn(
+              "min-w-0 truncate text-[13px]",
+              !onAir && (elsewhere.talking ? "font-semibold text-success" : "text-muted-foreground")
+            )}
+          >
+            {elsewhere.text}
+          </span>
+        ) : null}
         {connected ? (
           <span className={cn("tabular-nums", !onAir && "text-muted-foreground")}>
             {people.length}

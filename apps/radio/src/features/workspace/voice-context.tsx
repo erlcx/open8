@@ -1,28 +1,46 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
   useRef,
-  useState,
   useSyncExternalStore,
   type ReactNode
 } from "react";
+import { MAX_LISTENED_CHANNELS } from "@open8/types";
+import { useToast } from "@open8/ui";
 
+import type { RadioChannelNode } from "../../lib/api";
 import { VoiceEngine, type VoiceSnapshot } from "../../lib/voice/voice-engine";
-import { updateSettings, useRadioSettings } from "../../lib/settings";
+import { getSettings, updateSettings, useRadioSettings } from "../../lib/settings";
 import { formatKeyCode } from "../../lib/keys";
-import { setLeft } from "../../lib/opening";
+import { setLeft, whatTheyLeft } from "../../lib/opening";
 import { isSoundBlocked, subscribeToSound, unlockSound } from "../../lib/voice/tones";
-import { useDesktopBridge, type Open8Bridge } from "../../lib/desktop";
+import { useDesktopBridge } from "../../lib/desktop";
+import { useRadioTree } from "../../lib/radio";
+import {
+  useDesktopPushToTalk,
+  useMuteKey,
+  usePushToTalk,
+  useReservedMouseButtons
+} from "./push-to-talk";
 
 interface VoiceContextValue {
   engine: VoiceEngine;
   voice: VoiceSnapshot;
-  /** Join a channel, leaving the one they're on. */
-  join: (channel: { id: string; name: string }) => void;
+  /**
+   * Talk on a channel. From one they were listening to, the two swap; from any other, the
+   * channel they were on is left behind.
+   */
+  join: (channel: RadioChannelNode) => void;
+  /** Get off the radio altogether. */
   leave: () => void;
-  /** The key that talks, as printed on the keyboard. Null on a touch screen. */
+  /** Hear a channel beside the one they're on, or stop. */
+  setListening: (channel: RadioChannelNode, listening: boolean) => void;
+  /** Listen again to the channels from last time. */
+  resumeListening: () => void;
+  /** What to hold to talk, as printed on the keyboard. Null on a touch screen. */
   keyLabel: string | null;
   /** The browser wants a click before it plays anything. */
   soundBlocked: boolean;
@@ -52,7 +70,8 @@ export function VoiceProvider({
       outputDeviceId: settings.outputDeviceId,
       tonesEnabled: settings.tonesEnabled,
       masterVolume: settings.masterVolume,
-      perUserVolume: settings.perUserVolume
+      perUserVolume: settings.perUserVolume,
+      channelVolume: settings.channelVolume
     });
   }, [engine, settings]);
 
@@ -68,27 +87,38 @@ export function VoiceProvider({
   const globalKey = useDesktopPushToTalk(engine, bridge);
   const onAir = voice.canSpeak && voice.connectionState !== "disconnected";
   usePushToTalk(engine, settings.pttKey, onAir && !globalKey);
-  const keyLabel = globalKey || !HAS_KEYBOARD ? globalKey : formatKeyCode(settings.pttKey);
+  // The desktop app has a mute key of its own, and one press mustn't count twice.
+  useMuteKey(engine, settings.muteKey, onAir && !bridge);
+  useReservedMouseButtons([globalKey, settings.pttKey, settings.muteKey]);
+  const key = globalKey ?? (HAS_KEYBOARD ? settings.pttKey : null);
+  const keyLabel = key && formatKeyCode(key);
 
   const soundBlocked = useSoundBlocked(engine, voice);
   useRememberedChannel(voice);
+
+  const { setListening, resumeListening } = useListening(engine);
 
   const value = useMemo<VoiceContextValue>(
     () => ({
       engine,
       voice,
       join: (channel) => {
-        setLeft(false);
-        void engine.connect(channel.id, channel.name);
+        const { activeChannelId, listening } = engine.getSnapshot();
+        setLeft(null);
+        void engine.talkOn(channel);
+        if (activeChannelId === null && listening.length === 0) resumeListening();
+        else rememberListening(engine);
       },
       leave: () => {
-        setLeft(true);
+        setLeft("everything");
         void engine.leave();
       },
+      setListening,
+      resumeListening,
       keyLabel,
       soundBlocked
     }),
-    [engine, voice, keyLabel, soundBlocked]
+    [engine, voice, setListening, resumeListening, keyLabel, soundBlocked]
   );
 
   return <VoiceContext.Provider value={value}>{children}</VoiceContext.Provider>;
@@ -113,6 +143,66 @@ export function useTalking(): ReadonlySet<string> {
   }, [transmitters, transmitting, selfMembershipId]);
 }
 
+function rememberListening(engine: VoiceEngine) {
+  updateSettings({
+    listenChannelIds: engine.getSnapshot().listening.map((channel) => channel.channelId)
+  });
+}
+
+/** How far apart the connections of one person can end when they all do. */
+const ALL_ENDED_MS = 1000;
+
+/** Listening to other channels, remembered on this device until they stop it. */
+function useListening(engine: VoiceEngine) {
+  const { toast } = useToast();
+  const channels = useRef<RadioChannelNode[]>([]);
+  channels.current = useRadioTree().data?.channels ?? [];
+
+  useEffect(() => {
+    const timers = new Set<number>();
+    engine.onListeningEnded(({ channelName, message, elsewhere }) => {
+      // Still wanted, just not in this window.
+      if (!elsewhere) rememberListening(engine);
+      const timer = window.setTimeout(() => {
+        timers.delete(timer);
+        // When all of the radio ended at once, the page says why.
+        if (engine.getSnapshot().error) return;
+        toast({ title: `Not listening to ${channelName} anymore`, description: message });
+      }, ALL_ENDED_MS);
+      timers.add(timer);
+    });
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [engine, toast]);
+
+  const setListening = useCallback(
+    (channel: RadioChannelNode, listening: boolean) => {
+      if (!listening) {
+        void engine.stopListening(channel.id);
+      } else if (engine.getSnapshot().listening.length >= MAX_LISTENED_CHANNELS) {
+        toast({
+          title: `You're listening to ${MAX_LISTENED_CHANNELS} channels already`,
+          description: `Stop one of them to listen to ${channel.name}.`
+        });
+        return;
+      } else {
+        if (whatTheyLeft()) setLeft("channel");
+        engine.listen(channel);
+      }
+      rememberListening(engine);
+    },
+    [engine, toast]
+  );
+
+  const resumeListening = useCallback(() => {
+    for (const id of getSettings().listenChannelIds) {
+      const channel = channels.current.find((entry) => entry.id === id);
+      if (channel?.capability.canJoin) engine.listen(channel);
+    }
+  }, [engine]);
+
+  return { setListening, resumeListening };
+}
+
 const HAS_KEYBOARD =
   typeof window !== "undefined" && !window.matchMedia("(hover: none) and (pointer: coarse)").matches;
 
@@ -122,16 +212,17 @@ const HAS_KEYBOARD =
  */
 function useRememberedChannel(voice: VoiceSnapshot) {
   const { activeChannelId, connectionState } = voice;
+  const stillListening = voice.listening.length > 0;
   const wasOn = useRef(false);
   useEffect(() => {
     if (activeChannelId === null) {
-      if (wasOn.current) setLeft(true);
+      if (wasOn.current) setLeft(stillListening ? "channel" : "everything");
       wasOn.current = false;
     } else if (connectionState !== "connecting" && connectionState !== "reconnecting") {
       wasOn.current = true;
       updateSettings({ lastChannelId: activeChannelId });
     }
-  }, [activeChannelId, connectionState]);
+  }, [activeChannelId, connectionState, stillListening]);
 }
 
 /**
@@ -139,7 +230,7 @@ function useRememberedChannel(voice: VoiceSnapshot) {
  * then this is true, and the first click or key press anywhere turns the sound on.
  */
 function useSoundBlocked(engine: VoiceEngine, voice: VoiceSnapshot): boolean {
-  const connected = voice.connectionState !== "disconnected";
+  const connected = voice.connectionState !== "disconnected" || voice.listening.length > 0;
   const tonesBlocked = useSyncExternalStore(subscribeToSound, isSoundBlocked, () => false);
   const blocked = connected && (voice.audioBlocked || tonesBlocked);
 
@@ -164,65 +255,3 @@ function useSoundBlocked(engine: VoiceEngine, voice: VoiceSnapshot): boolean {
   return blocked;
 }
 
-/**
- * Whether this keydown belongs to whatever has focus. Typing always does. Space also works
- * the focused button for keyboard users, but not one that only has focus from being clicked.
- */
-function isTakenByFocus(event: KeyboardEvent): boolean {
-  const { target } = event;
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable || target.matches("input, textarea, select")) return true;
-  return (
-    (event.code === "Space" || event.code === "Enter") &&
-    target.matches(":focus-visible") &&
-    target.closest("button, a, summary, [role]") !== null
-  );
-}
-
-/** Hold-to-talk on the configured key while this page has focus. */
-function usePushToTalk(engine: VoiceEngine, pttKey: string, enabled: boolean) {
-  useEffect(() => {
-    if (!enabled) return;
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code !== pttKey || isTakenByFocus(event)) return;
-      // Space would otherwise scroll the page, or press the button that was clicked last.
-      event.preventDefault();
-      if (!event.repeat) engine.setPttActive(true);
-    };
-    const release = () => engine.setPttActive(false);
-    const onKeyUp = (event: KeyboardEvent) => {
-      if (event.code !== pttKey) return;
-      // Firefox presses the focused button on keyup.
-      if (!isTakenByFocus(event)) event.preventDefault();
-      release();
-    };
-
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("keyup", onKeyUp);
-    // The keyup goes elsewhere once the page isn't in front, so the key would "stick".
-    window.addEventListener("blur", release);
-    document.addEventListener("visibilitychange", release);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("keyup", onKeyUp);
-      window.removeEventListener("blur", release);
-      document.removeEventListener("visibilitychange", release);
-      release();
-    };
-  }, [engine, pttKey, enabled]);
-}
-
-/**
- * Push-to-talk from the desktop shell's native keyboard hook. Returns the key it's
- * listening for; while it isn't, the page's own key does the job.
- */
-function useDesktopPushToTalk(engine: VoiceEngine, bridge: Open8Bridge | null) {
-  const [key, setKey] = useState<string | null>(null);
-  useEffect(
-    () => bridge?.onPushToTalk?.(({ pressed }) => engine.setPttActive(pressed)),
-    [engine, bridge]
-  );
-  useEffect(() => bridge?.onGlobalPttChange?.(setKey), [bridge]);
-  return key && formatKeyCode(key);
-}

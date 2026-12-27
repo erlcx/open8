@@ -25,7 +25,8 @@ import {
 
 import { Slider } from "../../components/slider";
 import { updateSettings, useRadioSettings } from "../../lib/settings";
-import { formatKeyCode } from "../../lib/keys";
+import { getDesktopBridge } from "../../lib/desktop";
+import { formatKeyCode, mouseInput } from "../../lib/keys";
 import { playStartTone } from "../../lib/voice/tones";
 
 const SYSTEM_DEFAULT = "__default__";
@@ -142,12 +143,30 @@ export function AudioSettingsDialog({ open, onOpenChange }: AudioSettingsDialogP
             onChange={(value) => updateSettings({ masterVolume: value })}
           />
 
-          <PttKeyField pttKey={settings.pttKey} />
+          <InputField
+            label="Push to talk"
+            input={settings.pttKey}
+            taken={settings.muteKey}
+            onChange={(pttKey) => updateSettings({ pttKey })}
+            description="Hold it to talk. In a browser it only works while the Radio tab is in front. With the desktop app it works while you're in the game."
+          />
+
+          {/* The desktop app has its own, which works in the game too. */}
+          {getDesktopBridge() ? null : (
+            <InputField
+              label="Turn your microphone off and on"
+              input={settings.muteKey}
+              taken={settings.pttKey}
+              onChange={(muteKey) => updateSettings({ muteKey })}
+              onClear={() => updateSettings({ muteKey: null })}
+              description="Press it once. You hear a tone going down for off and up for on."
+            />
+          )}
 
           <label className="flex items-center justify-between gap-4">
             <span className="text-sm">
               <span className="font-medium">Transmit tones</span>
-              <span className="block text-muted-foreground">A short beep when you start and stop talking.</span>
+              <span className="block text-muted-foreground">A short beep when you start and stop talking, and shortly before you're cut off.</span>
             </span>
             <Switch checked={settings.tonesEnabled} onCheckedChange={(checked) => updateSettings({ tonesEnabled: checked })} />
           </label>
@@ -231,39 +250,95 @@ function MicTest({ deviceId, active }: { deviceId: string; active: boolean }) {
   );
 }
 
-/** Rebind the push-to-talk key by capturing the next keypress. */
-function PttKeyField({ pttKey }: { pttKey: string }) {
+/** Pick a key or mouse button by pressing it. */
+function InputField({
+  label,
+  description,
+  input,
+  taken,
+  onChange,
+  onClear
+}: {
+  label: string;
+  description: string;
+  input: string | null;
+  /** In use for something else. */
+  taken: string | null;
+  onChange: (input: string) => void;
+  onClear?: () => void;
+}) {
   const [listening, setListening] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+
+  // Through a ref, because the press being picked can also start talking and render this again,
+  // and listeners replaced in the middle of an event miss it.
+  const latest = useRef({ taken, onChange });
+  latest.current = { taken, onChange };
 
   useEffect(() => {
     if (!listening) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      event.preventDefault();
-      // Escape cancels the rebind without changing the key.
-      if (event.code !== "Escape") {
-        updateSettings({ pttKey: event.code });
+    const pick = (picked: string) => {
+      const { taken, onChange } = latest.current;
+      if (picked === taken) {
+        setRefused(`${formatKeyCode(picked)} is in use already. Press another one.`);
+        return;
       }
+      onChange(picked);
       setListening(false);
     };
+    const onKeyDown = (event: KeyboardEvent) => {
+      event.preventDefault();
+      // Escape cancels without changing anything.
+      if (event.code === "Escape") setListening(false);
+      else pick(event.code);
+    };
+    const onMouseDown = (event: MouseEvent) => {
+      // The left button still has to work this dialog.
+      if (event.button === 0) return;
+      event.preventDefault();
+      const picked = mouseInput(event.button);
+      if (picked) pick(picked);
+      else setRefused("The right button has a job in the game and here. Press another one.");
+    };
+    const cancel = (event: MouseEvent) => event.preventDefault();
     window.addEventListener("keydown", onKeyDown, { capture: true });
-    return () => window.removeEventListener("keydown", onKeyDown, { capture: true });
+    window.addEventListener("mousedown", onMouseDown, { capture: true });
+    window.addEventListener("contextmenu", cancel, { capture: true });
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, { capture: true });
+      window.removeEventListener("mousedown", onMouseDown, { capture: true });
+      window.removeEventListener("contextmenu", cancel, { capture: true });
+    };
   }, [listening]);
 
   return (
     <Field>
-      <FieldLabel>Push-to-talk key</FieldLabel>
+      <FieldLabel>{label}</FieldLabel>
       <div className="flex items-center gap-3">
-        <Button type="button" variant="outline" size="sm" onClick={() => setListening((value) => !value)}>
-          {listening ? "Press any key…" : "Change key"}
+        {input ? <Kbd>{formatKeyCode(input)}</Kbd> : <span className="text-sm">None</span>}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            setRefused(null);
+            setListening((value) => !value);
+          }}
+        >
+          {listening ? "Press a key or mouse button" : "Change"}
         </Button>
-        <span className="text-sm text-muted-foreground">
-          Current: <Kbd>{formatKeyCode(pttKey)}</Kbd>
-        </span>
+        {input && onClear && !listening ? (
+          <Button type="button" variant="ghost" size="sm" onClick={onClear}>
+            Remove
+          </Button>
+        ) : null}
       </div>
-      <FieldDescription>
-        Hold this key to transmit. In a browser it only works while the Radio tab is in front. With the
-        desktop app it works while you're in the game.
-      </FieldDescription>
+      {listening && refused ? (
+        <p role="alert" className="text-sm text-destructive">
+          {refused}
+        </p>
+      ) : null}
+      <FieldDescription>{description}</FieldDescription>
     </Field>
   );
 }

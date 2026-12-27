@@ -3,7 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Button, cn } from "@open8/ui";
 
 import { RadioTopBar } from "../../components/radio-top-bar";
-import { channelToOpen, hasLeft } from "../../lib/opening";
+import { channelToOpen, whatTheyLeft } from "../../lib/opening";
 import { useRadioTree } from "../../lib/radio";
 import { getSettings } from "../../lib/settings";
 import { ChannelList } from "./channel-list";
@@ -46,19 +46,23 @@ function Layout() {
   const { view } = useTalk();
   // On a narrow window the list and the channel take turns.
   const [asked, setAsked] = useState(false);
-  const listOpen = asked || (view.state === "off" && voice.error === null);
+  const nothingToShow = view.state === "off" && voice.error === null && voice.listening.length === 0;
+  const listOpen = asked || nothingToShow;
+  const listHeader = (
+    <div className="flex shrink-0 items-center justify-between px-3 pt-2 md:hidden">
+      <h1 className="px-3 text-sm font-semibold">Channels</h1>
+      <Button variant="ghost" size="sm" onClick={() => setAsked(false)}>
+        Back
+      </Button>
+    </div>
+  );
 
   if (compact) {
     return (
       <div className="flex h-dvh flex-col overflow-hidden bg-background text-foreground">
         {asked ? (
           <>
-            <div className="flex shrink-0 items-center justify-between px-3 pt-2">
-              <h1 className="px-3 text-sm font-semibold">Channels</h1>
-              <Button variant="ghost" size="sm" onClick={() => setAsked(false)}>
-                Back
-              </Button>
-            </div>
+            {listHeader}
             <ChannelList onPicked={() => setAsked(false)} />
           </>
         ) : (
@@ -73,7 +77,10 @@ function Layout() {
       <RadioTopBar />
       <PanicBars />
       <div className="min-h-0 flex-1 md:grid md:grid-cols-[17.5rem_minmax(0,1fr)]">
-        <aside className={cn("h-full min-h-0 bg-card md:block", !listOpen && "hidden")}>
+        <aside
+          className={cn("h-full min-h-0 flex-col bg-card md:flex", listOpen ? "flex" : "hidden")}
+        >
+          {asked && !nothingToShow ? listHeader : null}
           <ChannelList onPicked={() => setAsked(false)} />
         </aside>
         <main className={cn("h-full min-h-0 min-w-0 md:block", listOpen && "hidden")}>
@@ -88,7 +95,7 @@ function Layout() {
 function useOpening() {
   const { channelSlug } = useParams<{ channelSlug?: string }>();
   const navigate = useNavigate();
-  const { voice, join, engine } = useVoice();
+  const { voice, join, resumeListening, engine } = useVoice();
   const tree = useRadioTree().data;
   const linked = useRef(channelSlug);
   const opened = useRef(false);
@@ -102,18 +109,19 @@ function useOpening() {
         channels: tree.channels,
         slug: linked.current,
         lastChannelId: getSettings().lastChannelId,
-        left: hasLeft()
+        left: whatTheyLeft() !== null
       });
       if (channel && engine.getSnapshot().activeChannelId === null) join(channel);
+      else if (whatTheyLeft() !== "everything") resumeListening();
     });
     return () => clearTimeout(timer);
-  }, [tree, join, engine]);
+  }, [tree, join, resumeListening, engine]);
+
+  useEffect(() => {
+    if (tree) engine.updateChannels(tree.channels);
+  }, [tree, voice.activeChannelId, engine]);
 
   const active = tree?.channels.find((channel) => channel.id === voice.activeChannelId);
-  useEffect(() => {
-    if (active) engine.updateChannel(active);
-  }, [active, engine]);
-
   // Replaced, never pushed: Back should leave Radio, not hop between channels.
   const path = active ? `/channels/${active.slug}` : "/";
   useEffect(() => {
