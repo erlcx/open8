@@ -428,6 +428,29 @@ describe("a new call", () => {
   });
 });
 
+describe("closing a call as an officer", () => {
+  it("works for the stop you started, while you're alone on it", async () => {
+    await goOnDuty("adam");
+    const second = await goOnDuty("boy");
+    const call = await newCall("adam");
+    const close = (user: string) => api.call(user, "POST", `/v1/cad/calls/${call.id}/close`, {});
+
+    expect((await close("boy")).status).toBe(403);
+    await assign(call.id, second.id);
+    expect((await close("adam")).status).toBe(403);
+    await api.must("dispatcher", "POST", `/v1/cad/calls/${call.id}/clear-unit`, { unitId: second.id });
+    expect((await close("adam")).status).toBe(200);
+    expect(await callStatus(call.id)).toBe("resolved");
+  });
+
+  it("doesn't work for a call dispatch gave you", async () => {
+    const unit = await goOnDuty("adam");
+    const call = await newCall();
+    await assign(call.id, unit.id);
+    expect((await api.call("adam", "POST", `/v1/cad/calls/${call.id}/close`, {})).status).toBe(403);
+  });
+});
+
 describe("panic", () => {
   const panics = async () => (await api.must("dispatcher", "GET", "/v1/cad/bootstrap")).dispatch.panics;
 

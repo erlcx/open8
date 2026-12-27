@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, isNull } from "drizzle-orm";
+import { and, asc, eq, gt, isNull, lte } from "drizzle-orm";
 import { db, schema, type DbExecutor } from "@open8/db";
 import type { PanicAlert } from "@open8/types";
 
@@ -37,6 +37,21 @@ export async function loadOpenPanics(exec: DbExecutor = db): Promise<PanicAlert[
     acknowledgedAt: alert.acknowledgedAt?.toISOString() ?? null,
     acknowledgedByName: answeredAs ?? answeredBy
   }));
+}
+
+/** Clear the ones that ran out. Returns whether there were any. */
+export async function clearExpiredPanics(): Promise<boolean> {
+  const cleared = await db
+    .update(panicAlerts)
+    .set({ clearedAt: new Date() })
+    .where(
+      and(
+        isNull(panicAlerts.clearedAt),
+        lte(panicAlerts.raisedAt, new Date(Date.now() - EXPIRES_MS))
+      )
+    )
+    .returning({ id: panicAlerts.id });
+  return cleared.length > 0;
 }
 
 export async function hasOpenPanic(membershipId: string): Promise<boolean> {

@@ -548,16 +548,27 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
     }
   );
 
-  /** Close (resolve) a call with an optional closing summary; clears its units. */
+  /**
+   * Close (resolve) a call with an optional closing summary; clears its units. For whoever
+   * runs the board, and for a unit alone on a call it started.
+   */
   app.post(
     "/v1/cad/calls/:callId/close",
     async (request: FastifyRequest<{ Params: CallParams }>) => {
       const { access, context } = await requireCadAccess(request);
-      requireBoardOperate(access);
+      const operator = isBoardOperator(caps(access));
       const summary = optionalNullableString(parseObject(request.body).closingSummary, "closingSummary", 2000) ?? null;
 
       const call = await changeBoard(async (tx) => {
-        const { id } = await ensureOpenCall(request.params.callId, tx);
+        const { id, createdByAccountId } = await ensureOpenCall(request.params.callId, tx);
+        if (!operator) {
+          // An officer ends the stop they started themselves, once nobody else is on it.
+          const units = await tx.query.cadUnits.findMany({
+            where: and(eq(schema.cadUnits.assignedCallId, id), isNull(schema.cadUnits.offDutyAt))
+          });
+          const alone = units.length === 1 && units[0].membershipId === access.membership.id;
+          if (!alone || createdByAccountId !== context.account.id) throw forbidden();
+        }
         await clearCallUnits(tx, id, context.account.id);
         const now = new Date();
         const [next] = await tx

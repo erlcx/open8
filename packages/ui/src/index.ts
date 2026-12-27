@@ -57,7 +57,6 @@ export * from "./components/pagination";
 export * from "./components/timeline";
 
 // CAD workspace shell primitives
-export * from "./components/panel";
 export * from "./components/panel-state";
 export * from "./components/toolbar";
 

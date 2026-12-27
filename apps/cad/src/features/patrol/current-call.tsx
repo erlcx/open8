@@ -1,3 +1,4 @@
+import { useSession } from "@open8/app-shell";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Input, useToast } from "@open8/ui";
@@ -55,6 +56,8 @@ function CallDetails({
   onLookUp
 }: CurrentCallProps & { callId: string }) {
   const access = useCad();
+  const { data: session } = useSession();
+  const accountId = session?.account?.id;
   const { leaveCall, closeCall } = useDutyActions();
   const board = useQuery(openCallsQuery());
   const detail = useQuery({ queryKey: cadKeys.call(callId), queryFn: () => api.getCall(callId) });
@@ -123,7 +126,7 @@ function CallDetails({
             Clear call
           </Button>
           {/* Leaving a call alone puts it back in the queue, so whoever may can end it here. */}
-          {canRunBoard(access) && others.length === 0 ? (
+          {others.length === 0 && (canRunBoard(access) || call.createdByAccountId === accountId) ? (
             <Button
               size="sm"
               variant="ghost"

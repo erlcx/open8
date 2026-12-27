@@ -94,53 +94,6 @@
   color-scheme: dark;
 }
 
-/*
- * Density scale. Consumed by the CAD workspace (snap-grid row unit, dense list
- * rows, inline controls) so compactness is a token, not per-component hacks.
- * Comfortable is the default; a surface opts into compact with
- * `data-density="compact"` on its root (the CAD workspace toggles this).
- */
-:root {
-  --density-row-h: 2.25rem;
-  --density-row-px: 0.75rem;
-  --density-control-h: 2rem;
-  --density-gap: 0.5rem;
-  --density-grid-row: 3rem;
-  --density-font: 0.875rem;
-}
-
-[data-density="compact"] {
-  --density-row-h: 1.75rem;
-  --density-row-px: 0.5rem;
-  --density-control-h: 1.75rem;
-  --density-gap: 0.375rem;
-  --density-grid-row: 2.5rem;
-  --density-font: 0.8125rem;
-}
-
-/*
- * Compact density is a real information-density mode, not just tighter padding:
- * inside a compact surface, dense boards (tables), badges, and small controls
- * shrink so noticeably more rows fit on screen. Scoped to the surface that opts
- * in via `data-density="compact"` (the CAD workspace); portaled dialogs/menus
- * live outside it and are unaffected.
- */
-[data-density="compact"] table :is(th, td) {
-  padding-top: 0.1rem;
-  padding-bottom: 0.1rem;
-}
-
-[data-density="compact"] [data-slot="badge"] {
-  padding-top: 0;
-  padding-bottom: 0;
-  font-size: 0.6875rem;
-  line-height: 1.15;
-}
-
-[data-density="compact"] [data-slot="button"] {
-  height: 1.5rem;
-}
-
 @layer base {
   * {
     @apply border-border;

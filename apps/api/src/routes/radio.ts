@@ -131,7 +131,8 @@ export async function registerRadioRoutes(app: FastifyInstance) {
 
       const body = parseObject(request.body);
       const name = requiredString(body.name, "name", 1, 80);
-      const position = optionalPosition(body.position) ?? 0;
+      const position =
+        optionalPosition(body.position) ?? (await db.$count(schema.radioChannelCategories));
 
       const [category] = await db
         .insert(schema.radioChannelCategories)
@@ -248,7 +249,7 @@ export async function registerRadioRoutes(app: FastifyInstance) {
             name: input.name,
             slug,
             description: input.description ?? null,
-            position: input.position ?? 0,
+            position: input.position ?? (await tx.$count(schema.radioChannels)),
             locked: input.locked ?? false,
             transmitMode: input.transmitMode ?? "open",
             userLimit: input.userLimit ?? null,

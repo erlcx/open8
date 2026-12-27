@@ -79,7 +79,7 @@ export const PanelRow = forwardRef<HTMLButtonElement, ComponentPropsWithoutRef<"
       ref={ref}
       type="button"
       className={cn(
-        "flex w-full items-center gap-3 px-4 py-2 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent [[data-density=compact]_&]:py-1",
+        "flex w-full items-center gap-3 px-4 py-2 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent",
         className
       )}
       {...props}

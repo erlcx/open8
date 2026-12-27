@@ -9,7 +9,7 @@ import { lockMembership } from "../lib/authority";
 import { requireRequestContext } from "../lib/context";
 import { notifyCadEvent } from "../lib/discord-notify";
 import { blocked, forbidden, notFound } from "../lib/errors";
-import { clearMemberPanic, hasOpenPanic } from "../lib/panic";
+import { clearExpiredPanics, clearMemberPanic, hasOpenPanic } from "../lib/panic";
 import { requireUuid } from "../lib/parse";
 import { radioStaffFlags } from "../lib/radio-access";
 import { enforceEveryRoom } from "../lib/radio-enforce";
@@ -28,6 +28,15 @@ interface PanicParams {
  * dispatch, or they themselves, clear it.
  */
 export async function registerPanicRoutes(app: FastifyInstance) {
+  const expiry = setInterval(async () => {
+    try {
+      if (await clearExpiredPanics()) await publishDispatchSnapshot();
+    } catch (err) {
+      app.log.warn({ err }, "couldn't clear expired panic alerts");
+    }
+  }, 60_000);
+  app.addHook("onClose", () => clearInterval(expiry));
+
   app.post("/v1/panic", async (request: FastifyRequest) => {
     const context = await requireRequestContext(request);
     const access = await getCommunityAccess(context);
