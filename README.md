@@ -5,30 +5,37 @@
   </picture>
 </h1>
 
-A CMS, CAD and radio for one ER:LC roleplay community, hosted by the community itself.
+Open8 is free software for running an Emergency Response: Liberty County (ER:LC) roleplay community.
+You get a website for managing your members, a dispatch system for patrols and a voice radio. You host
+it yourself, and each install runs one community.
 
 > [!WARNING]
-> Open8 is in beta. Things will change between versions, so back up before you update.
+> Open8 is in beta. Updates can break things, so back up first.
 
-- **CMS.** Members, departments, ranks and what each rank may do, applications, announcements,
-  documents, licenses and an audit log. Ranks can sync to Discord roles.
-- **CAD.** Dispatch, units, calls, a live map, civilians, vehicles, and police and fire/EMS records.
-  It can connect to your ER:LC private server.
-- **Radio.** Voice channels with push-to-talk and priority traffic, in the browser or the
-  [Windows app](https://github.com/erlcx/open8/releases).
+## What's in it
 
-Your name, logo, colour, ranks, unit statuses, call priorities and record types are all set in the CMS.
-There are no paid features.
+- **CMS, the community website.** People apply to join, and staff put them in departments and choose what
+  each rank can do. It also tracks duty hours, leave and warnings, and holds your announcements and
+  documents. Ranks can sync to Discord roles.
+- **CAD, for dispatch and patrol.** Dispatchers take 911 calls and send units to them. Officers look up
+  people and plates and write records. Fire and EMS crews write fire reports and patient notes. Connect
+  your ER:LC private server to see players on the map.
+- **Radio, for talking on duty.** Push-to-talk voice channels, and you decide who can use each one. It
+  works in the browser or the [Windows app](https://github.com/erlcx/open8/releases). The panic button
+  alerts everyone on the CAD and the radio.
+
+You can change the name, logo, colour, ranks, unit statuses and call priorities in the CMS. There's no
+paid version.
 
 ## Hosting
 
-Follow [hosting/README.md](hosting/README.md). You need a server with Docker and a domain, or a
-Railway account.
+You need a Linux server with Docker and a domain, or a Railway account. The
+[hosting guide](hosting/README.md) has the steps for both.
 
 ## Contributing
 
-[CONTRIBUTING.md](CONTRIBUTING.md) covers running it on your computer and sending changes. Report
-security problems [privately](SECURITY.md).
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to run Open8 on your computer and send a change. If you
+find a security problem, [report it privately](SECURITY.md) instead of opening an issue.
 
 ## License
 
