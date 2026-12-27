@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { cn } from "@open8/ui";
 
@@ -17,7 +17,7 @@ export function MembersNav({ view }: { view: MembersView }) {
   const former = members.data?.filter(({ status }) => isFormer(status)).length;
 
   return (
-    <nav aria-label="Lists of people" className="flex gap-6 overflow-x-auto border-b border-border">
+    <nav aria-label="Lists of people" className="flex gap-3 overflow-x-auto sm:gap-6 border-b border-border">
       {viewer.canReadMembers ? (
         <>
           <Entry to="/members" active={view === "current"} count={members.data && members.data.length - (former ?? 0)}>
@@ -43,15 +43,8 @@ export function MembersNav({ view }: { view: MembersView }) {
 }
 
 function Entry({ to, active, count, children }: { to: string; active: boolean; count?: number; children: ReactNode }) {
-  const link = useRef<HTMLAnchorElement>(null);
-  // On a phone the list you're on can be past the edge.
-  useEffect(() => {
-    if (active) link.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [active]);
-
   return (
     <Link
-      ref={link}
       to={to}
       aria-current={active ? "page" : undefined}
       className={cn(
