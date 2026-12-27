@@ -48,7 +48,8 @@ export function Combobox({
   const selected = options.find((o) => o.value === value);
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    // Modal like a select, so the list still scrolls with the wheel inside a dialog.
+    <Popover modal open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         {...fieldProps}
         type="button"

@@ -46,7 +46,9 @@ export function PageHeader({
             ) : null}
           </div>
         </div>
-        {actions ? <div className="flex flex-wrap items-center gap-3">{actions}</div> : null}
+        {actions ? (
+          <div className="flex flex-wrap items-center gap-3 max-sm:has-[[type=search]]:w-full">{actions}</div>
+        ) : null}
       </div>
     </div>
   );
