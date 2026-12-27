@@ -103,7 +103,7 @@ function WarningList({
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <MemberName {...warning.member} />
                   {warning.department ? <DepartmentPlate department={warning.department} /> : null}
-                  {pointLimit !== null && warning.memberPoints >= pointLimit ? (
+                  {warning.state === "counts" && pointLimit !== null && warning.memberPoints >= pointLimit ? (
                     <PointTotal points={warning.memberPoints} limit={pointLimit} />
                   ) : null}
                 </div>

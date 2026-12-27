@@ -11,7 +11,7 @@ export const pointsText = (points: number) =>
 /** Someone's total against the community's limit, which staff should notice once it's reached. */
 export function PointTotal({ points, limit }: { points: number; limit: number | null }) {
   if (limit !== null && points >= limit) {
-    return <StatusIndicator tone="away" label={`At the limit, ${points} of ${pointsText(limit)}`} />;
+    return <StatusIndicator tone="away" label={`At the limit with ${pointsText(points)}`} />;
   }
   return (
     <span className="text-sm text-muted-foreground">
@@ -119,7 +119,7 @@ export function WarningActions({ warning }: { warning: StaffWarning }) {
   return (
     <TextDialog
       trigger={
-        <Button size="sm" variant="ghost" className="shrink-0 self-start">
+        <Button size="sm" variant="ghost" className="-ml-3 shrink-0 self-start sm:ml-0">
           Withdraw
         </Button>
       }

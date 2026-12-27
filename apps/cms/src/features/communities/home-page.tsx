@@ -46,7 +46,7 @@ export function HomePage() {
   if (home.isError) {
     return <ErrorState description={errorMessage(home.error)} onRetry={() => home.refetch()} />;
   }
-  const { me, checklist, applicationsWaiting, leaveWaiting } = home.data;
+  const { me, checklist, applicationsWaiting, leaveWaiting, appealsWaiting } = home.data;
   const waiting = [
     {
       count: applicationsWaiting,
@@ -61,6 +61,13 @@ export function HomePage() {
       rest: "waiting for an answer",
       text: "Until then their hours still count.",
       to: "/leave"
+    },
+    {
+      count: appealsWaiting,
+      noun: "appeal",
+      rest: "waiting for an answer",
+      text: "From people who don't agree with a warning.",
+      to: "/warnings"
     }
   ].filter(({ count }) => count > 0);
 
@@ -142,9 +149,9 @@ export function HomePage() {
   );
 }
 
-/** The reader's hours this week, and that they're on leave. Nothing when neither applies. */
-function OwnWeek({ home: { week, onLeaveUntil } }: { home: HomeSummary }) {
-  if (!week && !onLeaveUntil) return null;
+/** The reader's hours this week, their leave and their warnings. Nothing when none applies. */
+function OwnWeek({ home: { week, onLeaveUntil, ownWarnings } }: { home: HomeSummary }) {
+  if (!week && !onLeaveUntil && !ownWarnings) return null;
   return (
     <Link
       to="/standing"
@@ -153,6 +160,11 @@ function OwnWeek({ home: { week, onLeaveUntil } }: { home: HomeSummary }) {
       {week ? <span className="block">{weekInOneLine(week)}</span> : null}
       {onLeaveUntil ? (
         <span className="block text-muted-foreground">On leave until {formatDay(onLeaveUntil)}</span>
+      ) : null}
+      {ownWarnings > 0 ? (
+        <span className="block text-warning">
+          You have {ownWarnings === 1 ? "a warning" : `${ownWarnings} warnings`}
+        </span>
       ) : null}
     </Link>
   );
