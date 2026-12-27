@@ -383,10 +383,7 @@ const APPLICANT_NEWS: Partial<Record<ApplicationResponseStatus, string>> = {
   denied: "Your application wasn't accepted"
 };
 
-/**
- * Message an applicant about their application, if they linked Discord. Discord only lets
- * the bot write to people who share a server with it, so the site shows the same news.
- */
+/** Message an applicant about their application. The site shows the same news. */
 export function notifyApplicant(
   community: CommunityRef,
   response: typeof schema.applicationResponses.$inferSelect,
@@ -395,23 +392,48 @@ export function notifyApplicant(
 ): void {
   const title = APPLICANT_NEWS[response.status];
   if (!title) return;
+  notifyPerson(
+    community,
+    response.applicantAccountId,
+    {
+      title,
+      text: response.applicantMessage,
+      path: response.status === "accepted" ? "" : "/apply",
+      about: formTitle
+    },
+    log
+  );
+}
 
+// === One person =============================================================
+
+/**
+ * Message someone about themselves, if they linked Discord. Discord only lets the bot write
+ * to people who share a server with it, so the site has to show the same news.
+ */
+export function notifyPerson(
+  community: CommunityRef,
+  accountId: string,
+  /** `path` is the CMS page the title opens, and `about` names what it's about under the text. */
+  news: { title: string; text?: string | null; path: string; about?: string },
+  log: FastifyBaseLogger
+): void {
   dispatch(log, async () => {
-    const applicant = await db.query.platformAccounts.findFirst({
-      where: eq(schema.platformAccounts.id, response.applicantAccountId)
+    const account = await db.query.platformAccounts.findFirst({
+      where: eq(schema.platformAccounts.id, accountId)
     });
-    if (!applicant?.discordUserId) return [];
+    if (!account?.discordUserId) return [];
     return [
       {
-        userId: applicant.discordUserId,
+        userId: account.discordUserId,
         allowedMentions: { parse: [] },
         embeds: [
           {
-            title,
-            description: response.applicantMessage ?? undefined,
-            url: response.status === "accepted" ? env.cmsAppUrl : `${env.cmsAppUrl}/apply`,
+            title: news.title,
+            description: news.text ?? undefined,
+            url: `${env.cmsAppUrl}${news.path}`,
             color: EMBED_COLOR,
-            footer: { text: `${community.name} • ${formTitle}` },
+            footer: { text: `${community.name} • ${news.about ?? "Open8"}` },
             timestamp: new Date().toISOString()
           }
         ]
