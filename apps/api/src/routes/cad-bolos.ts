@@ -1,11 +1,13 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { and, desc, eq, gt, isNull, or, type SQL } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, or, type SQL } from "drizzle-orm";
 import { db, schema } from "@open8/db";
 import { cadCapabilities, type CadCapabilities } from "@open8/permissions";
 import { boloTypes, type BoloType } from "@open8/types";
 
 import { getCommunityAccess, type CommunityAccess } from "../lib/access";
 import { writeAudit } from "../lib/audit";
+import { requireCadModule } from "../lib/cad-access";
+import { loadCadModules } from "../lib/cad-settings";
 import { notifyCadEvent } from "../lib/discord-notify";
 import { requireRequestContext } from "../lib/context";
 import { forbidden, notFound, validationError } from "../lib/errors";
@@ -201,6 +203,7 @@ export async function registerCadBoloRoutes(app: FastifyInstance) {
 async function requireCadAccess(request: FastifyRequest) {
   const context = await requireRequestContext(request);
   const access = await getCommunityAccess(context);
+  await requireCadModule("bolos");
   return { context, access };
 }
 
@@ -208,10 +211,11 @@ function caps(access: CommunityAccess): CadCapabilities {
   return cadCapabilities(access.subject);
 }
 
+const canReadBolos = (c: CadCapabilities) => c.canManageBolos || c.canReadRecords;
+
 /** Anyone who can read CAD records (or manage BOLOs) may read the BOLO board. */
 function requireBoloRead(access: CommunityAccess) {
-  const c = caps(access);
-  if (!c.canManageBolos && !c.canReadRecords) throw forbidden();
+  if (!canReadBolos(caps(access))) throw forbidden();
 }
 
 function requireBoloManage(access: CommunityAccess) {
@@ -220,8 +224,26 @@ function requireBoloManage(access: CommunityAccess) {
 
 // --- queries ------------------------------------------------------------------
 
+/** Active BOLOs out on any of these people or vehicles, for a member who may see them. */
+export async function loadActiveBolos(
+  access: CommunityAccess,
+  subjects: { characterId: string; vehicleIds: string[] }
+) {
+  if (!canReadBolos(caps(access)) || !(await loadCadModules()).bolos) return [];
+  const rows = await selectBolos(
+    and(
+      activeBoloFilter(),
+      or(
+        eq(schema.cadBolos.characterId, subjects.characterId),
+        inArray(schema.cadBolos.vehicleId, subjects.vehicleIds)
+      )
+    ) as SQL
+  );
+  return rows.map(mapBolo);
+}
+
 /** A BOLO is effectively active while `active` and not past its (optional) expiry. */
-function activeBoloFilter(): SQL {
+export function activeBoloFilter(): SQL {
   return and(
     eq(schema.cadBolos.active, true),
     or(isNull(schema.cadBolos.expiresAt), gt(schema.cadBolos.expiresAt, new Date()))

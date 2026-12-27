@@ -2,10 +2,16 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { and, asc, desc, eq, ilike, inArray, isNull, ne, or } from "drizzle-orm";
 import { db, schema, type DbExecutor } from "@open8/db";
 import { cadCapabilities, type CadCapabilities } from "@open8/permissions";
-import { citationStatuses, warrantStatuses, type CivilianRecordStatus } from "@open8/types";
+import {
+  citationStatuses,
+  warrantStatuses,
+  type CadModule,
+  type CivilianRecordStatus
+} from "@open8/types";
 
 import { getCommunityAccess, type CommunityAccess } from "../lib/access";
 import { writeAudit } from "../lib/audit";
+import { requireCadModule } from "../lib/cad-access";
 import { requireRequestContext } from "../lib/context";
 import { blocked, conflict, forbidden, notFound, validationError } from "../lib/errors";
 import { listFieldDefinitions, loadFieldDefinitions, type FieldScope } from "../lib/field-definitions";
@@ -20,6 +26,7 @@ import {
 } from "../lib/parse";
 import { resolveLookups } from "../lib/record-lookups";
 import { normalizeFieldValues } from "../lib/record-schema";
+import { loadActiveBolos } from "./cad-bolos";
 
 /**
  * The CAD operational surface over the shared civilian-records model:
@@ -34,6 +41,9 @@ import { normalizeFieldValues } from "../lib/record-schema";
  * (a character's owning-member Roblox id; a vehicle's plate) so the workspace can
  * match in-game presence as complementary, non-authoritative data.
  */
+
+/** Civilians and vehicles are also looked up to file these against them. */
+const recordModules: CadModule[] = ["bolos", "warrants", "citations", "arrests"];
 
 interface CharacterParams {
   characterId: string;
@@ -76,7 +86,7 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
   app.get(
     "/v1/cad/civilians",
     async (request: FastifyRequest<{ Querystring: { search?: string } }>) => {
-      const { access } = await requireCadAccess(request);
+      const { access } = await requireCadAccess(request, "civilians", "vehicles", ...recordModules);
       requireCivilianRead(access);
 
       const search = optionalQueryString(request.query.search, "search", 120);
@@ -118,7 +128,7 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
   app.get(
     "/v1/cad/civilians/:characterId",
     async (request: FastifyRequest<{ Params: CharacterParams }>) => {
-      const { access } = await requireCadAccess(request);
+      const { access } = await requireCadAccess(request, "civilians");
       requireCivilianRead(access);
       const { character, owner } = await ensureCharacterWithOwner(request.params.characterId);
 
@@ -143,7 +153,11 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
           .orderBy(desc(schema.civilianRecords.occurredAt))
       ]);
 
-      const flagCounts = await activeFlagCounts(vehicles.map((vehicle) => vehicle.id));
+      const vehicleIds = vehicles.map((vehicle) => vehicle.id);
+      const [flagCounts, bolos] = await Promise.all([
+        activeFlagCounts(vehicleIds),
+        loadActiveBolos(access, { characterId: character.id, vehicleIds })
+      ]);
 
       return {
         character,
@@ -155,7 +169,8 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
         })),
         vehicleFields,
         licenses: licenses.map((row) => ({ ...row.license, licenseTypeName: row.licenseTypeName })),
-        records
+        records,
+        bolos
       };
     }
   );
@@ -164,7 +179,7 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
   app.post(
     "/v1/cad/civilians",
     async (request: FastifyRequest) => {
-      const { access, context } = await requireCadAccess(request);
+      const { access, context } = await requireCadAccess(request, "civilians");
       requireCivilianManage(access);
 
       const input = parseCharacterBody(request.body, { requireCore: true });
@@ -206,7 +221,7 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
   app.patch(
     "/v1/cad/civilians/:characterId",
     async (request: FastifyRequest<{ Params: CharacterParams }>) => {
-      const { access, context } = await requireCadAccess(request);
+      const { access, context } = await requireCadAccess(request, "civilians");
       requireCivilianManage(access);
       const { character: current } = await ensureCharacterWithOwner(request.params.characterId);
 
@@ -252,7 +267,7 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
   app.get(
     "/v1/cad/members",
     async (request: FastifyRequest<{ Querystring: { search?: string } }>) => {
-      const { access } = await requireCadAccess(request);
+      const { access } = await requireCadAccess(request, "civilians");
       requireCivilianManage(access);
 
       const search = optionalQueryString(request.query.search, "search", 120);
@@ -288,7 +303,7 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
   app.get(
     "/v1/cad/vehicles",
     async (request: FastifyRequest<{ Querystring: { plate?: string; owner?: string } }>) => {
-      const { access } = await requireCadAccess(request);
+      const { access } = await requireCadAccess(request, "vehicles", "bolos");
       requireVehicleRead(access);
 
       const plate = optionalQueryString(request.query.plate, "plate", 40);
@@ -334,11 +349,11 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
   app.get(
     "/v1/cad/vehicles/:vehicleId",
     async (request: FastifyRequest<{ Params: VehicleParams }>) => {
-      const { access } = await requireCadAccess(request);
+      const { access } = await requireCadAccess(request, "vehicles");
       requireVehicleRead(access);
       const { vehicle, character, owner } = await ensureVehicleWithOwner(request.params.vehicleId);
 
-      const [fields, flags, notes] = await Promise.all([
+      const [fields, flags, notes, bolos] = await Promise.all([
         listFieldDefinitions(db, vehicleScope()),
         db
           .select()
@@ -349,7 +364,8 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
           .select()
           .from(schema.vehicleNotes)
           .where(and(eq(schema.vehicleNotes.vehicleId, vehicle.id), isNull(schema.vehicleNotes.archivedAt)))
-          .orderBy(desc(schema.vehicleNotes.createdAt))
+          .orderBy(desc(schema.vehicleNotes.createdAt)),
+        loadActiveBolos(access, { characterId: character.id, vehicleIds: [vehicle.id] })
       ]);
 
       const names = await resolveAccountNames([
@@ -366,6 +382,7 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
           raisedByName: flag.raisedByAccountId ? names.get(flag.raisedByAccountId) ?? null : null,
           clearedByName: flag.clearedByAccountId ? names.get(flag.clearedByAccountId) ?? null : null
         })),
+        bolos,
         notes: notes.map((note) => ({
           ...note,
           authorName: note.authorAccountId ? names.get(note.authorAccountId) ?? null : null
@@ -378,7 +395,7 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
   app.post(
     "/v1/cad/vehicles",
     async (request: FastifyRequest) => {
-      const { access, context } = await requireCadAccess(request);
+      const { access, context } = await requireCadAccess(request, "vehicles");
       requireVehicleManage(access);
 
       const input = parseVehicleBody(request.body, { requireCore: true });
@@ -421,7 +438,7 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
   app.patch(
     "/v1/cad/vehicles/:vehicleId",
     async (request: FastifyRequest<{ Params: VehicleParams }>) => {
-      const { access, context } = await requireCadAccess(request);
+      const { access, context } = await requireCadAccess(request, "vehicles");
       requireVehicleManage(access);
       const { vehicle: current, character } = await ensureVehicleWithOwner(
         request.params.vehicleId
@@ -468,7 +485,7 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
   app.post(
     "/v1/cad/vehicles/:vehicleId/flags",
     async (request: FastifyRequest<{ Params: VehicleParams }>) => {
-      const { access, context } = await requireCadAccess(request);
+      const { access, context } = await requireCadAccess(request, "vehicles");
       requireVehicleManage(access);
       const { vehicle } = await ensureVehicleWithOwner(request.params.vehicleId);
 
@@ -507,7 +524,7 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
   app.post(
     "/v1/cad/vehicles/:vehicleId/flags/:flagId/clear",
     async (request: FastifyRequest<{ Params: FlagParams }>) => {
-      const { access, context } = await requireCadAccess(request);
+      const { access, context } = await requireCadAccess(request, "vehicles");
       requireVehicleManage(access);
       const { vehicle } = await ensureVehicleWithOwner(request.params.vehicleId);
       const current = await ensureFlag(vehicle.id, request.params.flagId);
@@ -543,7 +560,7 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
   app.post(
     "/v1/cad/vehicles/:vehicleId/notes",
     async (request: FastifyRequest<{ Params: VehicleParams }>) => {
-      const { access, context } = await requireCadAccess(request);
+      const { access, context } = await requireCadAccess(request, "vehicles");
       requireVehicleManage(access);
       const { vehicle } = await ensureVehicleWithOwner(request.params.vehicleId);
 
@@ -579,7 +596,7 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
   app.delete(
     "/v1/cad/vehicles/:vehicleId/notes/:noteId",
     async (request: FastifyRequest<{ Params: NoteParams }>) => {
-      const { access, context } = await requireCadAccess(request);
+      const { access, context } = await requireCadAccess(request, "vehicles");
       requireVehicleManage(access);
       const { vehicle } = await ensureVehicleWithOwner(request.params.vehicleId);
       const note = await ensureNote(vehicle.id, request.params.noteId);
@@ -622,8 +639,8 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
   app.get(
     "/v1/cad/records/:recordType",
     async (request: FastifyRequest<{ Params: RecordTypeParams; Querystring: RecordListQuery }>) => {
-      const { access } = await requireCadAccess(request);
       const recordType = parseCadRecordType(request.params.recordType);
+      const { access } = await requireCadAccess(request, `${recordType}s`);
       requireRecordRead(access, recordType);
 
       const search = optionalQueryString(request.query.search, "search", 120);
@@ -678,8 +695,8 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
   app.get(
     "/v1/cad/records/:recordType/:recordId",
     async (request: FastifyRequest<{ Params: RecordParams }>) => {
-      const { access } = await requireCadAccess(request);
       const recordType = parseCadRecordType(request.params.recordType);
+      const { access } = await requireCadAccess(request, `${recordType}s`);
       requireRecordRead(access, recordType);
 
       const { record, character, owner } = await ensureRecordWithOwner(
@@ -700,8 +717,8 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
   app.post(
     "/v1/cad/records/:recordType",
     async (request: FastifyRequest<{ Params: RecordTypeParams }>) => {
-      const { access, context } = await requireCadAccess(request);
       const recordType = parseCadRecordType(request.params.recordType);
+      const { access, context } = await requireCadAccess(request, `${recordType}s`);
       requireRecordManage(access, recordType);
 
       const input = parseRecordBody(request.body, recordType, { requireCore: true });
@@ -748,8 +765,8 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
   app.patch(
     "/v1/cad/records/:recordType/:recordId",
     async (request: FastifyRequest<{ Params: RecordParams }>) => {
-      const { access, context } = await requireCadAccess(request);
       const recordType = parseCadRecordType(request.params.recordType);
+      const { access, context } = await requireCadAccess(request, `${recordType}s`);
       requireRecordManage(access, recordType);
 
       const { record: current } = await ensureRecordWithOwner(recordType, request.params.recordId);
@@ -795,8 +812,8 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
   app.post(
     "/v1/cad/records/:recordType/:recordId/status",
     async (request: FastifyRequest<{ Params: RecordParams }>) => {
-      const { access, context } = await requireCadAccess(request);
       const recordType = parseCadRecordType(request.params.recordType);
+      const { access, context } = await requireCadAccess(request, `${recordType}s`);
       requireRecordManage(access, recordType);
       if (statusesFor(recordType).length === 0) {
         throw validationError(`${recordType} records don't have a status`);
@@ -842,7 +859,7 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
   app.get(
     "/v1/cad/datasets/:datasetId",
     async (request: FastifyRequest<{ Params: DatasetParams }>) => {
-      const { access } = await requireCadAccess(request);
+      const { access } = await requireCadAccess(request, "civilians", "vehicles", ...recordModules);
       requireCadRecords(access);
 
       const dataset = await ensureDataset(request.params.datasetId);
@@ -862,9 +879,11 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
 
 // --- access + capability gates ------------------------------------------------
 
-async function requireCadAccess(request: FastifyRequest) {
+/** `modules`: the ones this route serves. It works while any of them is on. */
+async function requireCadAccess(request: FastifyRequest, ...modules: CadModule[]) {
   const context = await requireRequestContext(request);
   const access = await getCommunityAccess(context);
+  await requireCadModule(...modules);
   return { context, access };
 }
 

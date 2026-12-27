@@ -10,7 +10,8 @@ import type {
 } from "@open8/types";
 
 import type { CommunityAccess } from "./access";
-import { loadCadSettings } from "./cad-settings";
+import { loadCadModules, loadCadSettings } from "./cad-settings";
+import { blocked, forbidden } from "./errors";
 
 /** One of the member's active department memberships (CAD organization/eligibility). */
 export interface CadDepartmentMembership {
@@ -72,6 +73,34 @@ export async function resolveCadAccess(access: CommunityAccess): Promise<CadAcce
     incidentTypes: settings.incidentTypes,
     departments
   };
+}
+
+/** Refuse tools the community has turned off. One enabled module out of `keys` is enough. */
+export async function requireCadModule(...keys: CadModule[]) {
+  const modules = await loadCadModules();
+  if (!keys.some((key) => modules[key])) {
+    throw blocked("A community admin has turned this part of the CAD off.");
+  }
+}
+
+/** The modules that share the board of units and calls. */
+export const boardModules: CadModule[] = ["dispatch", "fire_ems"];
+
+/**
+ * Anyone who works dispatch (units or calls) may read the board, units and calls
+ * alike: holding only `cad.units.manage` is enough to read any open call.
+ */
+export function canReadBoard(c: CadCapabilities): boolean {
+  return c.canDispatch || c.canManageCalls || c.canManageFireEms || c.canManageUnits;
+}
+
+export function requireBoardRead(access: CommunityAccess) {
+  if (!canReadBoard(cadCapabilities(access.subject))) throw forbidden();
+}
+
+/** Whether the board should be sent to this member at all: permitted, and in use. */
+export function seesBoard({ capabilities, modules }: CadAccess): boolean {
+  return canReadBoard(capabilities) && boardModules.some((key) => modules[key]);
 }
 
 /** The member's active (non-removed) department assignments, excluding archived departments. */

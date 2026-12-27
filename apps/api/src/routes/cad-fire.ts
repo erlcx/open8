@@ -6,6 +6,7 @@ import type { CadOption, PatientVitals } from "@open8/types";
 
 import { getCommunityAccess, type CommunityAccess } from "../lib/access";
 import { writeAudit } from "../lib/audit";
+import { requireCadModule } from "../lib/cad-access";
 import { parseOptionKey } from "../lib/cad-options";
 import { loadCadLists, loadCadSettings } from "../lib/cad-settings";
 import { requireRequestContext } from "../lib/context";
@@ -272,17 +273,20 @@ export async function registerCadFireRoutes(app: FastifyInstance) {
       const { access, context } = await requireCadAccess(request);
       requireFireManage(access);
       const current = await ensureIncident(request.params.incidentId);
-      if (current.status === "filed") {
-        throw blocked("This incident report is already filed.");
-      }
 
       const incident = await db.transaction(async (tx) => {
         const now = new Date();
         const [updated] = await tx
           .update(schema.cadIncidentReports)
           .set({ status: "filed", filedAt: now, updatedAt: now })
-          .where(eq(schema.cadIncidentReports.id, current.id))
+          .where(
+            and(
+              eq(schema.cadIncidentReports.id, current.id),
+              eq(schema.cadIncidentReports.status, "draft")
+            )
+          )
           .returning();
+        if (!updated) throw blocked("This incident report is already filed.");
 
         await writeAudit(tx, {
           actorAccountId: context.account.id,
@@ -480,6 +484,7 @@ export async function registerCadFireRoutes(app: FastifyInstance) {
 async function requireCadAccess(request: FastifyRequest) {
   const context = await requireRequestContext(request);
   const access = await getCommunityAccess(context);
+  await requireCadModule("fire_ems");
   return { context, access };
 }
 
@@ -510,8 +515,9 @@ async function requirePatientCareNotes() {
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/** Next sequential incident number (max + 1). */
+/** Next sequential incident number (max + 1), held until the transaction ends. */
 async function nextIncidentNumber(tx: Tx): Promise<number> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('cad_incident_number'))`);
   const [row] = await tx
     .select({ max: sql<number>`coalesce(max(${schema.cadIncidentReports.incidentNumber}), 0)::int` })
     .from(schema.cadIncidentReports);

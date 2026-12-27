@@ -1,14 +1,28 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { and, desc, eq, gte, inArray, isNull, lt, not, or, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  lt,
+  or,
+  sql,
+  type AnyColumn,
+  type SQL,
+  type SQLWrapper
+} from "drizzle-orm";
 import { db, schema } from "@open8/db";
 import { cadCapabilities, type CadCapabilities } from "@open8/permissions";
 import {
   cadHistoryEntityTypes,
   type CadHistoryEntityType,
+  type CadModule,
   type CivilianRecordStatus
 } from "@open8/types";
 
 import { getCommunityAccess } from "../lib/access";
+import { boardModules, canReadBoard } from "../lib/cad-access";
 import { loadCadSettings } from "../lib/cad-settings";
 import { requireRequestContext } from "../lib/context";
 import { forbidden, validationError } from "../lib/errors";
@@ -37,8 +51,6 @@ interface HistoryQuery {
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
-/** Safety cap per entity type before the in-memory merge (durable paginated store deferred). */
-const FETCH_CAP = 500;
 
 /** A normalized, navigable history row, merged across entity types. */
 interface HistoryEntry {
@@ -67,14 +79,18 @@ export async function registerCadHistoryRoutes(app: FastifyInstance) {
       if (allowedTypes.length === 0) throw forbidden();
 
       const requested = parseTypes(request.query.types);
-      const types = requested ? allowedTypes.filter((type) => requested.includes(type)) : allowedTypes;
+      const settings = await loadCadSettings();
+      const types = allowedTypes.filter(
+        (type) =>
+          (!requested || requested.includes(type)) &&
+          typeModules[type].some((key) => settings.modules[key])
+      );
 
       const from = parseDateQuery(request.query.from, "from");
       const to = parseDateQuery(request.query.to, "to");
       const limit = parseIntQuery(request.query.limit, "limit", 1, MAX_LIMIT, DEFAULT_LIMIT);
       const offset = parseIntQuery(request.query.offset, "offset", 0, Number.MAX_SAFE_INTEGER, 0);
 
-      const settings = await loadCadSettings();
       // The owner-set retention window; null means unlimited.
       const retentionDays = settings.history.retentionDays;
       const retentionStart =
@@ -82,15 +98,28 @@ export async function registerCadHistoryRoutes(app: FastifyInstance) {
 
       const window = { from, to, retentionStart };
 
-      const groups = await Promise.all(types.map((type) => loadGroup(type, window)));
+      if (types.length === 0) return { entries: [], total: 0, limit, offset, retentionDays };
 
-      const merged = groups
-        .flat()
-        .sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt));
+      const entries = sql.join(
+        types.map((type) => groupQuery(type, window)),
+        sql` union all `
+      );
+      const [page, count] = await Promise.all([
+        db.execute<HistoryEntry & Record<string, unknown>>(
+          sql`select * from (${entries}) as entries
+              order by "occurredAt" desc, id limit ${limit} offset ${offset}`
+        ),
+        db.execute<{ total: number }>(
+          sql`select count(*)::int as total from (${entries}) as entries`
+        )
+      ]);
 
       return {
-        entries: merged.slice(offset, offset + limit),
-        total: merged.length,
+        entries: page.rows.map((entry) => ({
+          ...entry,
+          occurredAt: new Date(entry.occurredAt).toISOString()
+        })),
+        total: count.rows[0].total,
         limit,
         offset,
         retentionDays
@@ -101,13 +130,24 @@ export async function registerCadHistoryRoutes(app: FastifyInstance) {
 
 // --- per-type visibility gates ------------------------------------------------
 
+/** The CAD modules each type belongs to; it's hidden once they are all turned off. */
+const typeModules: Record<CadHistoryEntityType, CadModule[]> = {
+  call: boardModules,
+  note: boardModules,
+  unit: boardModules,
+  bolo: ["bolos"],
+  warrant: ["warrants"],
+  citation: ["citations"],
+  arrest: ["arrests"]
+};
+
 function canReadType(c: CadCapabilities, type: CadHistoryEntityType): boolean {
   switch (type) {
     case "call":
     case "note":
-      return c.canDispatch || c.canManageCalls;
+      return c.canDispatch || c.canManageCalls || c.canManageFireEms;
     case "unit":
-      return c.canDispatch || c.canManageUnits || c.canManageCalls;
+      return canReadBoard(c);
     case "bolo":
       return c.canReadRecords || c.canManageBolos;
     case "warrant":
@@ -136,68 +176,90 @@ function dateBounds(ts: SQL, window: Window): (SQL | undefined)[] {
   ];
 }
 
-async function loadGroup(type: CadHistoryEntityType, window: Window): Promise<HistoryEntry[]> {
+/**
+ * One type's rows as a query with the {@link HistoryEntry} columns, so the types can be
+ * joined, ordered and paged by the database.
+ */
+function groupQuery(type: CadHistoryEntityType, window: Window): SQLWrapper {
   switch (type) {
     case "call":
-      return loadCalls(window);
+      return callsQuery(window);
     case "unit":
-      return loadUnits(window);
+      return unitsQuery(window);
     case "bolo":
-      return loadBolos(window);
+      return bolosQuery(window);
     case "warrant":
-      return loadRecords("warrant", window);
     case "citation":
-      return loadRecords("citation", window);
     case "arrest":
-      return loadRecords("arrest", window);
+      return recordsQuery(type, window);
     case "note":
-      return loadNotes(window);
+      return notesQuery(window);
   }
 }
 
-async function loadCalls(window: Window): Promise<HistoryEntry[]> {
+type Column = SQL | AnyColumn;
+
+function entryColumns(
+  type: CadHistoryEntityType,
+  entry: {
+    id: Column;
+    title: SQL;
+    subtitle?: Column;
+    status: Column;
+    occurredAt: Column;
+    characterId?: Column;
+    characterName?: Column;
+    callId?: Column;
+    callNumber?: Column;
+  }
+) {
+  return {
+    entityType: sql`${type}::text`.as("entityType"),
+    id: sql`${entry.id}`.as("id"),
+    title: entry.title.as("title"),
+    subtitle: sql`${entry.subtitle ?? null}::text`.as("subtitle"),
+    status: sql`${entry.status}::text`.as("status"),
+    occurredAt: sql`${entry.occurredAt}`.as("occurredAt"),
+    characterId: sql`${entry.characterId ?? null}::uuid`.as("characterId"),
+    characterName: sql`${entry.characterName ?? null}::text`.as("characterName"),
+    callId: sql`${entry.callId ?? null}::uuid`.as("callId"),
+    callNumber: sql`${entry.callNumber ?? null}::int`.as("callNumber")
+  };
+}
+
+function callsQuery(window: Window) {
   // A closed call's history timestamp is when it resolved or was cancelled.
-  const ts = sql<Date>`coalesce(${schema.cadCalls.resolvedAt}, ${schema.cadCalls.cancelledAt})`;
-  const rows = await db
-    .select({
-      id: schema.cadCalls.id,
-      callNumber: schema.cadCalls.callNumber,
-      type: schema.cadCalls.type,
-      status: schema.cadCalls.status,
-      occurredAt: ts
-    })
+  const ts = sql`coalesce(${schema.cadCalls.resolvedAt}, ${schema.cadCalls.cancelledAt})`;
+  return db
+    .select(
+      entryColumns("call", {
+        id: schema.cadCalls.id,
+        title: sql`'Call #' || ${schema.cadCalls.callNumber} || ' — ' || ${schema.cadCalls.type}`,
+        status: schema.cadCalls.status,
+        occurredAt: ts,
+        callId: schema.cadCalls.id,
+        callNumber: schema.cadCalls.callNumber
+      })
+    )
     .from(schema.cadCalls)
     .where(
       and(inArray(schema.cadCalls.status, ["resolved", "cancelled"]), ...dateBounds(ts, window))
-    )
-    .orderBy(desc(ts))
-    .limit(FETCH_CAP);
-
-  return rows.map((row) => ({
-    entityType: "call",
-    id: row.id,
-    title: `Call #${row.callNumber} — ${row.type}`,
-    subtitle: null,
-    status: row.status,
-    occurredAt: toIso(row.occurredAt),
-    characterId: null,
-    characterName: null,
-    callId: row.id,
-    callNumber: row.callNumber
-  }));
+    );
 }
 
-async function loadUnits(window: Window): Promise<HistoryEntry[]> {
-  const ts = sql<Date>`${schema.cadUnits.offDutyAt}`;
-  const rows = await db
-    .select({
-      id: schema.cadUnits.id,
-      callsign: schema.cadUnits.callsign,
-      offDutyAt: schema.cadUnits.offDutyAt,
-      memberName: schema.communityMemberships.displayName,
-      accountName: schema.platformAccounts.displayName,
-      departmentName: schema.departments.name
-    })
+function unitsQuery(window: Window) {
+  const ts = sql`${schema.cadUnits.offDutyAt}`;
+  const name = sql`coalesce(${schema.communityMemberships.displayName}, ${schema.platformAccounts.displayName})`;
+  return db
+    .select(
+      entryColumns("unit", {
+        id: schema.cadUnits.id,
+        title: sql`concat(${schema.cadUnits.callsign} || ' — ', ${name})`,
+        subtitle: schema.departments.name,
+        status: sql`'off duty'`,
+        occurredAt: ts
+      })
+    )
     .from(schema.cadUnits)
     .innerJoin(
       schema.communityMemberships,
@@ -208,159 +270,91 @@ async function loadUnits(window: Window): Promise<HistoryEntry[]> {
       eq(schema.communityMemberships.accountId, schema.platformAccounts.id)
     )
     .leftJoin(schema.departments, eq(schema.cadUnits.departmentId, schema.departments.id))
-    .where(and(not(isNull(schema.cadUnits.offDutyAt)), ...dateBounds(ts, window)))
-    .orderBy(desc(schema.cadUnits.offDutyAt))
-    .limit(FETCH_CAP);
-
-  return rows.map((row) => {
-    const name = row.memberName ?? row.accountName;
-    return {
-      entityType: "unit" as const,
-      id: row.id,
-      title: row.callsign ? `${row.callsign} — ${name}` : name,
-      subtitle: row.departmentName ?? null,
-      status: "off duty",
-      occurredAt: toIso(row.offDutyAt!),
-      characterId: null,
-      characterName: null,
-      callId: null,
-      callNumber: null
-    };
-  });
+    .where(and(isNotNull(schema.cadUnits.offDutyAt), ...dateBounds(ts, window)));
 }
 
-async function loadBolos(window: Window): Promise<HistoryEntry[]> {
+function bolosQuery(window: Window) {
   // Past BOLOs: inactive (deactivated) or expired. The history timestamp is when it
   // was deactivated, or its expiry. Active, non-expired BOLOs are current, not history.
-  const ts = sql<Date>`coalesce(${schema.cadBolos.deactivatedAt}, ${schema.cadBolos.expiresAt})`;
-  const past = or(
-    eq(schema.cadBolos.active, false),
-    and(not(isNull(schema.cadBolos.expiresAt)), lt(schema.cadBolos.expiresAt, new Date()))
-  ) as SQL;
-
-  const rows = await db
-    .select({
-      id: schema.cadBolos.id,
-      title: schema.cadBolos.title,
-      type: schema.cadBolos.type,
-      active: schema.cadBolos.active,
-      characterId: schema.cadBolos.characterId,
-      characterName: schema.characters.displayName,
-      vehiclePlate: schema.vehicles.plate,
-      occurredAt: ts
-    })
+  const ts = sql`coalesce(${schema.cadBolos.deactivatedAt}, ${schema.cadBolos.expiresAt})`;
+  return db
+    .select(
+      entryColumns("bolo", {
+        id: schema.cadBolos.id,
+        title: sql`${schema.cadBolos.title}`,
+        subtitle: sql`coalesce(${schema.characters.displayName}, 'Plate ' || ${schema.vehicles.plate}, ${schema.cadBolos.type}::text)`,
+        status: sql`case when ${schema.cadBolos.active} then 'expired' else 'inactive' end`,
+        occurredAt: ts,
+        characterId: schema.cadBolos.characterId,
+        characterName: schema.characters.displayName
+      })
+    )
     .from(schema.cadBolos)
     .leftJoin(schema.characters, eq(schema.cadBolos.characterId, schema.characters.id))
     .leftJoin(schema.vehicles, eq(schema.cadBolos.vehicleId, schema.vehicles.id))
-    .where(and(past, ...dateBounds(ts, window)))
-    .orderBy(desc(ts))
-    .limit(FETCH_CAP);
-
-  return rows.map((row) => ({
-    entityType: "bolo" as const,
-    id: row.id,
-    title: row.title,
-    subtitle: row.characterName ?? (row.vehiclePlate ? `Plate ${row.vehiclePlate}` : row.type),
-    status: row.active ? "expired" : "inactive",
-    occurredAt: toIso(row.occurredAt),
-    characterId: row.characterId,
-    characterName: row.characterName,
-    callId: null,
-    callNumber: null
-  }));
+    .where(
+      and(
+        or(eq(schema.cadBolos.active, false), lt(schema.cadBolos.expiresAt, new Date())),
+        ...dateBounds(ts, window)
+      )
+    );
 }
 
-async function loadRecords(
-  recordType: "warrant" | "citation" | "arrest",
-  window: Window
-): Promise<HistoryEntry[]> {
-  // Closed record states per type; arrests are always history (no status lifecycle).
-  const closedStatuses: Record<typeof recordType, CivilianRecordStatus[]> = {
-    warrant: ["served", "expired", "voided"],
-    citation: ["paid", "voided"],
-    arrest: []
-  };
-  const closed = closedStatuses[recordType];
-  const ts = sql<Date>`${schema.civilianRecords.occurredAt}`;
+const recordTitles = { warrant: "Warrant — ", citation: "Citation — ", arrest: "Arrest — " };
 
-  const rows = await db
-    .select({
-      id: schema.civilianRecords.id,
-      status: schema.civilianRecords.status,
-      occurredAt: schema.civilianRecords.occurredAt,
-      characterId: schema.characters.id,
-      characterName: schema.characters.displayName
-    })
+/** Closed states per type. Arrests have no status, so they are always history. */
+const closedStatuses: Record<keyof typeof recordTitles, CivilianRecordStatus[] | null> = {
+  warrant: ["served", "expired", "voided"],
+  citation: ["paid", "voided"],
+  arrest: null
+};
+
+function recordsQuery(recordType: keyof typeof recordTitles, window: Window) {
+  const closed = closedStatuses[recordType];
+  const ts = sql`${schema.civilianRecords.occurredAt}`;
+  return db
+    .select(
+      entryColumns(recordType, {
+        id: schema.civilianRecords.id,
+        title: sql`${recordTitles[recordType]}::text || ${schema.characters.displayName}`,
+        subtitle: schema.characters.displayName,
+        status: schema.civilianRecords.status,
+        occurredAt: ts,
+        characterId: schema.characters.id,
+        characterName: schema.characters.displayName
+      })
+    )
     .from(schema.civilianRecords)
     .innerJoin(schema.characters, eq(schema.civilianRecords.characterId, schema.characters.id))
     .where(
       and(
         eq(schema.civilianRecords.recordType, recordType),
-        closed.length > 0 ? inArray(schema.civilianRecords.status, closed) : undefined,
+        closed ? inArray(schema.civilianRecords.status, closed) : undefined,
         ...dateBounds(ts, window)
       )
-    )
-    .orderBy(desc(schema.civilianRecords.occurredAt))
-    .limit(FETCH_CAP);
-
-  return rows.map((row) => ({
-    entityType: recordType,
-    id: row.id,
-    title: `${capitalize(recordType)} — ${row.characterName}`,
-    subtitle: row.characterName,
-    status: row.status,
-    occurredAt: toIso(row.occurredAt),
-    characterId: row.characterId,
-    characterName: row.characterName,
-    callId: null,
-    callNumber: null
-  }));
+    );
 }
 
-async function loadNotes(window: Window): Promise<HistoryEntry[]> {
+function notesQuery(window: Window) {
   // History notes are removed (archived) dispatch notes — they've left the active
   // view but stay in the record. Notes on still-open calls are read from the call.
-  const ts = sql<Date>`${schema.cadCallNotes.archivedAt}`;
-  const rows = await db
-    .select({
-      id: schema.cadCallNotes.id,
-      body: schema.cadCallNotes.body,
-      archivedAt: schema.cadCallNotes.archivedAt,
-      callId: schema.cadCalls.id,
-      callNumber: schema.cadCalls.callNumber
-    })
+  const ts = sql`${schema.cadCallNotes.archivedAt}`;
+  const body = schema.cadCallNotes.body;
+  return db
+    .select(
+      entryColumns("note", {
+        id: schema.cadCallNotes.id,
+        title: sql`'Note on call #' || ${schema.cadCalls.callNumber}`,
+        subtitle: sql`case when length(${body}) > 120 then left(${body}, 119) || '…' else ${body} end`,
+        status: sql`'removed'`,
+        occurredAt: ts,
+        callId: schema.cadCalls.id,
+        callNumber: schema.cadCalls.callNumber
+      })
+    )
     .from(schema.cadCallNotes)
     .innerJoin(schema.cadCalls, eq(schema.cadCallNotes.callId, schema.cadCalls.id))
-    .where(and(not(isNull(schema.cadCallNotes.archivedAt)), ...dateBounds(ts, window)))
-    .orderBy(desc(schema.cadCallNotes.archivedAt))
-    .limit(FETCH_CAP);
-
-  return rows.map((row) => ({
-    entityType: "note" as const,
-    id: row.id,
-    title: `Note on call #${row.callNumber}`,
-    subtitle: excerpt(row.body),
-    status: "removed",
-    occurredAt: toIso(row.archivedAt!),
-    characterId: null,
-    characterName: null,
-    callId: row.callId,
-    callNumber: row.callNumber
-  }));
-}
-
-// --- helpers ------------------------------------------------------------------
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
-
-function capitalize(value: string): string {
-  return value.charAt(0).toUpperCase() + value.slice(1);
-}
-
-function excerpt(value: string, max = 120): string {
-  return value.length > max ? `${value.slice(0, max - 1)}…` : value;
+    .where(and(isNotNull(schema.cadCallNotes.archivedAt), ...dateBounds(ts, window)));
 }
 
 // --- query parsing ------------------------------------------------------------

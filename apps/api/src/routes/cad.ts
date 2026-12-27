@@ -21,8 +21,8 @@ import { requireRequestContext } from "../lib/context";
 import { writeAudit } from "../lib/audit";
 import { runGameCommand } from "../lib/game-integration";
 import { blocked, forbidden, rateLimited, validationError } from "../lib/errors";
-import { loadCadDispatchSnapshot } from "./cad-dispatch";
-import { broadcastCadAccessChanged } from "../lib/cad-realtime";
+import { loadCadSnapshotFor } from "./cad-dispatch";
+import { broadcastCadAccessChanged, recheckCadSubscribers } from "../lib/cad-realtime";
 
 interface CadSettingsBody {
   modules?: unknown;
@@ -65,7 +65,7 @@ export async function registerCadRoutes(app: FastifyInstance) {
       const context = await requireRequestContext(request);
       const access = await getCommunityAccess(context);
       const cad = await resolveCadAccess(access);
-      const dispatch = cad.canAccess ? await loadCadDispatchSnapshot() : null;
+      const dispatch = cad.canAccess ? await loadCadSnapshotFor(cad) : null;
 
       return { cad, dispatch };
     }
@@ -191,6 +191,7 @@ export async function registerCadRoutes(app: FastifyInstance) {
           metadata: auditMetadata
         });
         broadcastCadAccessChanged("cad.settings_changed");
+        await recheckCadSubscribers();
       }
 
       return {

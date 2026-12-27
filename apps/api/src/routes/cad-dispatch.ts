@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { db, schema } from "@open8/db";
+import { db, schema, type DbExecutor } from "@open8/db";
 import { cadCapabilities, type CadCapabilities } from "@open8/permissions";
 import {
   callStatuses,
@@ -10,6 +10,14 @@ import {
 
 import { getCommunityAccess, type CommunityAccess } from "../lib/access";
 import { writeAudit } from "../lib/audit";
+import {
+  boardModules,
+  requireBoardRead,
+  requireCadModule,
+  seesBoard,
+  type CadAccess
+} from "../lib/cad-access";
+import { reopenCallWithoutUnits } from "../lib/cad-duty";
 import { notifyCadEvent } from "../lib/discord-notify";
 import { requireRequestContext } from "../lib/context";
 import { offeredOptions, optionLabel, parseOptionKey } from "../lib/cad-options";
@@ -38,8 +46,8 @@ import {
  * the CAD): reading the board (units *and* calls) needs dispatch/units/calls/fire-ems —
  * a responder holding only `cad.units.manage` can read the whole open-call board and any
  * call detail. Going on/off duty and managing your own unit's status needs
- * `cad.units.manage`. Creating/editing/closing/cancelling calls needs `cad.calls.manage`;
- * working the board (assign/clear units, set a call's working status, notes) and
+ * `cad.units.manage`. Editing a call's details needs `cad.calls.manage`; working the
+ * board (create/close/cancel calls, assign/clear units, working status, notes) and
  * overriding another member's unit needs `cad.calls.manage`/`cad.dispatch`; a responder
  * may additionally self-attach/self-clear their own active unit with `cad.units.manage`.
  * `cad.fire_ems.manage` counts as board operator + unit manager throughout — units and
@@ -72,7 +80,7 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
     "/v1/cad/units",
     async (request: FastifyRequest) => {
       const { access } = await requireCadAccess(request);
-      requireDispatchRead(access);
+      requireBoardRead(access);
       return { units: await loadUnitSummaries() };
     }
   );
@@ -124,7 +132,7 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
     "/v1/cad/units/:unitId/history",
     async (request: FastifyRequest<{ Params: UnitParams }>) => {
       const { access } = await requireCadAccess(request);
-      requireDispatchRead(access);
+      requireBoardRead(access);
       const unit = await ensureUnit(request.params.unitId);
 
       const history = await db
@@ -145,7 +153,7 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
     "/v1/cad/calls",
     async (request: FastifyRequest<{ Querystring: { status?: string } }>) => {
       const { access } = await requireCadAccess(request);
-      requireDispatchRead(access);
+      requireBoardRead(access);
 
       const statusFilter = optionalQueryString(request.query.status, "status", 20);
       const status = statusFilter ? parseCallStatus(statusFilter) : undefined;
@@ -159,7 +167,7 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
     "/v1/cad/calls/:callId",
     async (request: FastifyRequest<{ Params: CallParams }>) => {
       const { access } = await requireCadAccess(request);
-      requireDispatchRead(access);
+      requireBoardRead(access);
       const call = await ensureCall(request.params.callId);
 
       const [units, notes] = await Promise.all([
@@ -204,28 +212,28 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
       const { callPriorities } = await loadCadLists();
       const input = parseCallBody(request.body, { requireCore: true, callPriorities });
 
-      // A self-dispatched call attaches to the caller's on-duty unit.
-      const selfUnit = selfDispatch
-        ? await findOwnActiveUnit(access.membership.id)
-        : null;
-      if (selfDispatch && !selfUnit) {
-        throw blocked("Go on duty to start your own call.");
-      }
       // Converting an in-game 911 is a board action, not a self-dispatch one.
       if (selfDispatch && input.externalRef) {
         throw forbidden();
       }
 
-      if (input.externalRef) {
-        const duplicate = await db.query.cadCalls.findFirst({
-          where: eq(schema.cadCalls.externalRef, input.externalRef)
-        });
-        if (duplicate) {
-          throw conflict("That in-game call has already been converted.");
+      const call = await changeBoard(async (tx) => {
+        if (input.externalRef) {
+          const duplicate = await tx.query.cadCalls.findFirst({
+            where: eq(schema.cadCalls.externalRef, input.externalRef)
+          });
+          if (duplicate) {
+            throw conflict("That in-game call has already been converted.");
+          }
         }
-      }
 
-      const call = await db.transaction(async (tx) => {
+        // A self-dispatched call attaches to the caller's on-duty unit.
+        const ownUnit = selfDispatch ? await findOwnActiveUnit(access.membership.id, tx) : null;
+        const selfUnit = ownUnit && (await lockActiveUnit(tx, ownUnit.id));
+        if (selfDispatch && !selfUnit) {
+          throw blocked("Go on duty to start your own call.");
+        }
+
         const callNumber = await nextCallNumber(tx);
         const [created] = await tx
           .insert(schema.cadCalls)
@@ -251,21 +259,14 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
           metadata: { callNumber, externalRef: created.externalRef, selfDispatched: Boolean(selfUnit) }
         });
 
-        // Self-dispatch: attach the caller's unit and bump it en route.
         if (selfUnit) {
-          const nextStatus = selfUnit.status === "available" ? "en_route" : selfUnit.status;
-          await tx
-            .update(schema.cadUnits)
-            .set({ assignedCallId: created.id, status: nextStatus, updatedAt: new Date() })
-            .where(eq(schema.cadUnits.id, selfUnit.id));
-          if (nextStatus !== selfUnit.status) {
-            await tx.insert(schema.cadUnitStatusHistory).values({
-              unitId: selfUnit.id,
-              status: nextStatus,
-              note: `Self-dispatched to call #${callNumber}`,
-              actorAccountId: context.account.id
-            });
-          }
+          await moveUnitToCall(
+            tx,
+            selfUnit,
+            created.id,
+            `Self-dispatched to call #${callNumber}`,
+            context.account.id
+          );
           await writeAudit(tx, {
             actorAccountId: context.account.id,
             area: "cad",
@@ -297,17 +298,16 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
     async (request: FastifyRequest<{ Params: CallParams }>) => {
       const { access, context } = await requireCadAccess(request);
       requireCallsManage(access);
-      const current = await ensureCall(request.params.callId);
-      ensureCallOpen(current);
-
       const { callPriorities } = await loadCadLists();
-      const input = parseCallBody(request.body, {
-        requireCore: false,
-        callPriorities,
-        currentPriority: current.priority
-      });
 
-      const call = await db.transaction(async (tx) => {
+      const call = await changeBoard(async (tx) => {
+        const current = await ensureOpenCall(request.params.callId, tx);
+        const input = parseCallBody(request.body, {
+          requireCore: false,
+          callPriorities,
+          currentPriority: current.priority
+        });
+
         const patch: Partial<typeof schema.cadCalls.$inferInsert> = { updatedAt: new Date() };
         if (input.type !== undefined) patch.type = input.type;
         if (input.priority !== undefined) patch.priority = input.priority;
@@ -352,32 +352,24 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
     "/v1/cad/calls/:callId/assign",
     async (request: FastifyRequest<{ Params: CallParams }>) => {
       const { access, context } = await requireCadAccess(request);
-      requireDispatchRead(access);
-      const call = await ensureCall(request.params.callId);
-      ensureCallOpen(call);
-
+      requireBoardRead(access);
       const unitId = requireUuid(parseObject(request.body).unitId, "unitId");
-      const unit = await ensureActiveUnit(unitId);
-      requireUnitAssignControl(access, unit);
-      if (unit.assignedCallId === call.id) {
-        throw conflict("That unit is already assigned to this call.");
-      }
 
-      await db.transaction(async (tx) => {
-        const nextStatus = unit.status === "available" ? "en_route" : unit.status;
-        await tx
-          .update(schema.cadUnits)
-          .set({ assignedCallId: call.id, status: nextStatus, updatedAt: new Date() })
-          .where(eq(schema.cadUnits.id, unit.id));
-
-        if (nextStatus !== unit.status) {
-          await tx.insert(schema.cadUnitStatusHistory).values({
-            unitId: unit.id,
-            status: nextStatus,
-            note: `Assigned to call #${call.callNumber}`,
-            actorAccountId: context.account.id
-          });
+      const { call, unit } = await changeBoard(async (tx) => {
+        const unit = await lockActiveUnit(tx, unitId);
+        requireUnitAssignControl(access, unit);
+        const call = await ensureOpenCall(request.params.callId, tx);
+        if (unit.assignedCallId === call.id) {
+          throw conflict("That unit is already assigned to this call.");
         }
+
+        await moveUnitToCall(
+          tx,
+          unit,
+          call.id,
+          `Assigned to call #${call.callNumber}`,
+          context.account.id
+        );
 
         if (call.status === "pending") {
           await tx
@@ -394,6 +386,8 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
           objectId: call.id,
           metadata: { unitId: unit.id, callNumber: call.callNumber }
         });
+
+        return { call, unit };
       });
 
       await publishDispatchSnapshot();
@@ -410,19 +404,19 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
     "/v1/cad/calls/:callId/clear-unit",
     async (request: FastifyRequest<{ Params: CallParams }>) => {
       const { access, context } = await requireCadAccess(request);
-      requireDispatchRead(access);
-      const call = await ensureCall(request.params.callId);
-
+      requireBoardRead(access);
       const unitId = requireUuid(parseObject(request.body).unitId, "unitId");
-      const unit = await ensureUnit(unitId);
-      requireUnitAssignControl(access, unit);
-      if (unit.assignedCallId !== call.id) {
-        throw blocked("That unit isn't assigned to this call.");
-      }
 
-      await db.transaction(async (tx) => {
+      const { call, unit } = await changeBoard(async (tx) => {
+        const unit = await lockActiveUnit(tx, unitId);
+        requireUnitAssignControl(access, unit);
+        const call = await ensureCall(request.params.callId, tx);
+        if (unit.assignedCallId !== call.id) {
+          throw blocked("That unit isn't assigned to this call.");
+        }
+
         await clearUnit(tx, unit.id, context.account.id);
-        await reopenCallIfUnassigned(tx, call.id);
+        await reopenCallWithoutUnits(tx, call.id);
 
         await writeAudit(tx, {
           actorAccountId: context.account.id,
@@ -432,6 +426,8 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
           objectId: call.id,
           metadata: { unitId: unit.id, callNumber: call.callNumber }
         });
+
+        return { call, unit };
       });
 
       await publishDispatchSnapshot();
@@ -495,18 +491,15 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
     async (request: FastifyRequest<{ Params: CallParams }>) => {
       const { access, context } = await requireCadAccess(request);
       requireBoardOperate(access);
-      const call = await ensureCall(request.params.callId);
-      ensureCallOpen(call);
-
       const status = parseCallStatus(parseObject(request.body).status);
       if (status === "resolved" || status === "cancelled") {
         throw validationError("Use the close or cancel action to end a call");
       }
-      if (status === call.status) {
-        return { call };
-      }
 
-      const updated = await db.transaction(async (tx) => {
+      const updated = await changeBoard(async (tx) => {
+        const call = await ensureOpenCall(request.params.callId, tx);
+        if (status === call.status) return call;
+
         const [next] = await tx
           .update(schema.cadCalls)
           .set({ status, updatedAt: new Date() })
@@ -535,19 +528,17 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
     "/v1/cad/calls/:callId/close",
     async (request: FastifyRequest<{ Params: CallParams }>) => {
       const { access, context } = await requireCadAccess(request);
-      requireCallsManage(access);
-      const call = await ensureCall(request.params.callId);
-      ensureCallOpen(call);
-
+      requireBoardOperate(access);
       const summary = optionalNullableString(parseObject(request.body).closingSummary, "closingSummary", 2000) ?? null;
 
-      const updated = await db.transaction(async (tx) => {
-        await clearCallUnits(tx, call.id, context.account.id);
+      const call = await changeBoard(async (tx) => {
+        const { id } = await ensureOpenCall(request.params.callId, tx);
+        await clearCallUnits(tx, id, context.account.id);
         const now = new Date();
         const [next] = await tx
           .update(schema.cadCalls)
           .set({ status: "resolved", closingSummary: summary, resolvedAt: now, updatedAt: now })
-          .where(eq(schema.cadCalls.id, call.id))
+          .where(eq(schema.cadCalls.id, id))
           .returning();
 
         await writeAudit(tx, {
@@ -555,8 +546,8 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
           area: "cad",
           action: "call.closed",
           objectType: "cad_call",
-          objectId: call.id,
-          metadata: { callNumber: call.callNumber }
+          objectId: id,
+          metadata: { callNumber: next.callNumber }
         });
 
         return next;
@@ -568,7 +559,7 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
         description: summary ?? call.description,
         color: 0x57f287
       });
-      return { call: updated };
+      return { call };
     }
   );
 
@@ -577,17 +568,16 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
     "/v1/cad/calls/:callId/cancel",
     async (request: FastifyRequest<{ Params: CallParams }>) => {
       const { access, context } = await requireCadAccess(request);
-      requireCallsManage(access);
-      const call = await ensureCall(request.params.callId);
-      ensureCallOpen(call);
+      requireBoardOperate(access);
 
-      const updated = await db.transaction(async (tx) => {
-        await clearCallUnits(tx, call.id, context.account.id);
+      const call = await changeBoard(async (tx) => {
+        const { id } = await ensureOpenCall(request.params.callId, tx);
+        await clearCallUnits(tx, id, context.account.id);
         const now = new Date();
         const [next] = await tx
           .update(schema.cadCalls)
           .set({ status: "cancelled", cancelledAt: now, updatedAt: now })
-          .where(eq(schema.cadCalls.id, call.id))
+          .where(eq(schema.cadCalls.id, id))
           .returning();
 
         await writeAudit(tx, {
@@ -595,8 +585,8 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
           area: "cad",
           action: "call.cancelled",
           objectType: "cad_call",
-          objectId: call.id,
-          metadata: { callNumber: call.callNumber }
+          objectId: id,
+          metadata: { callNumber: next.callNumber }
         });
 
         return next;
@@ -608,7 +598,7 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
         description: call.description,
         color: 0xed4245
       });
-      return { call: updated };
+      return { call };
     }
   );
 }
@@ -618,6 +608,7 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
 async function requireCadAccess(request: FastifyRequest) {
   const context = await requireRequestContext(request);
   const access = await getCommunityAccess(context);
+  await requireCadModule(...boardModules);
   return { context, access };
 }
 
@@ -649,26 +640,17 @@ function isSelfDispatcher(c: CadCapabilities): boolean {
   return c.canSelfDispatch && isUnitManager(c);
 }
 
-/**
- * Anyone who works dispatch (units or calls) may read the board — units *and* calls:
- * a responder holding only `cad.units.manage` reads the open-call board and details.
- */
-function requireDispatchRead(access: CommunityAccess) {
-  const c = caps(access);
-  if (!isBoardOperator(c) && !c.canManageUnits) throw forbidden();
-}
-
 function requireUnitsManage(access: CommunityAccess) {
   if (!isUnitManager(caps(access))) throw forbidden();
 }
 
-/** Creating, editing, closing, and cancelling calls. */
+/** Editing a call's details. */
 function requireCallsManage(access: CommunityAccess) {
   const c = caps(access);
   if (!c.canManageCalls && !c.canManageFireEms) throw forbidden();
 }
 
-/** Working the board (assign/clear units, working status, notes). */
+/** Working the board: closing and cancelling calls, their working status. */
 function requireBoardOperate(access: CommunityAccess) {
   if (!isBoardOperator(caps(access))) throw forbidden();
 }
@@ -717,9 +699,9 @@ async function unitLabel(unit: {
 }
 
 /** The caller's own active unit, if any (drives the Discord /duty commands). */
-export async function findOwnActiveUnit(membershipId: string) {
+export async function findOwnActiveUnit(membershipId: string, exec: DbExecutor = db) {
   return (
-    (await db.query.cadUnits.findFirst({
+    (await exec.query.cadUnits.findFirst({
       where: and(eq(schema.cadUnits.membershipId, membershipId), isNull(schema.cadUnits.offDutyAt))
     })) ?? null
   );
@@ -734,6 +716,7 @@ export async function applyDutyOn(
   input: { departmentId?: string; callsign?: string | null }
 ) {
   requireUnitsManage(access);
+  await requireCadModule(...boardModules);
   const actorAccountId = access.membership.accountId;
 
   // One active unit per member.
@@ -807,7 +790,8 @@ export async function applyUnitStatusChange(
   requireUnitControl(access, unit);
   const actorAccountId = access.membership.accountId;
 
-  const updated = await db.transaction(async (tx) => {
+  const updated = await changeBoard(async (tx) => {
+    const current = await lockActiveUnit(tx, unit.id);
     const [next] = await tx
       .update(schema.cadUnits)
       .set({ status, updatedAt: new Date() })
@@ -827,7 +811,7 @@ export async function applyUnitStatusChange(
       action: "unit.status_changed",
       objectType: "cad_unit",
       objectId: unit.id,
-      metadata: { from: unit.status, to: status, note }
+      metadata: { from: current.status, to: status, note }
     });
 
     return next;
@@ -851,7 +835,8 @@ export async function applyUnitOffDuty(
   requireUnitControl(access, unit);
   const actorAccountId = access.membership.accountId;
 
-  await db.transaction(async (tx) => {
+  await changeBoard(async (tx) => {
+    const { assignedCallId } = await lockActiveUnit(tx, unit.id);
     const now = new Date();
     await tx
       .update(schema.cadUnits)
@@ -870,8 +855,10 @@ export async function applyUnitOffDuty(
       action: "unit.off_duty",
       objectType: "cad_unit",
       objectId: unit.id,
-      metadata: { previousCallId: unit.assignedCallId }
+      metadata: { previousCallId: assignedCallId }
     });
+
+    if (assignedCallId) await reopenCallWithoutUnits(tx, assignedCallId);
   });
 
   await publishDispatchSnapshot();
@@ -883,7 +870,8 @@ export async function applyUnitOffDuty(
 
 /** The active-units board, gated the same as the HTTP list route. */
 export async function listUnitsBoard(access: CommunityAccess): Promise<UnitSummary[]> {
-  requireDispatchRead(access);
+  requireBoardRead(access);
+  await requireCadModule(...boardModules);
   return loadUnitSummaries();
 }
 
@@ -1007,13 +995,28 @@ export async function loadCadDispatchSnapshot(): Promise<CadDispatchSnapshot> {
   return { units, calls };
 }
 
-async function publishDispatchSnapshot(): Promise<void> {
-  const snapshot = await loadCadDispatchSnapshot();
-  broadcastCadRealtime({
-    type: "dispatch.updated",
-    snapshot,
-    sentAt: new Date().toISOString()
-  });
+/** The board as this member may see it: empty without permission to read units and calls. */
+export async function loadCadSnapshotFor(cad: CadAccess): Promise<CadDispatchSnapshot> {
+  return seesBoard(cad) ? loadCadDispatchSnapshot() : { units: [], calls: [] };
+}
+
+let publishing: Promise<void> = Promise.resolve();
+
+/**
+ * Send everyone the current board. One at a time, so an older snapshot never lands after
+ * a newer one. The change is already saved, so failing here doesn't fail the request.
+ */
+export function publishDispatchSnapshot(): Promise<void> {
+  publishing = publishing
+    .then(async () => {
+      broadcastCadRealtime({
+        type: "dispatch.updated",
+        snapshot: await loadCadDispatchSnapshot(),
+        sentAt: new Date().toISOString()
+      });
+    })
+    .catch((error) => console.error("Couldn't publish the dispatch board:", error));
+  return publishing;
 }
 
 async function noteCountsByCall(callIds: string[]): Promise<Map<string, number>> {
@@ -1047,12 +1050,49 @@ async function resolveAccountNames(ids: (string | null)[]): Promise<Map<string, 
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/** Next sequential call number (max + 1). */
+/**
+ * Every change to units and calls reads the board before deciding what to write, so they
+ * run one at a time. Anything loaded before taking the lock may be out of date.
+ */
+export async function lockBoard(tx: Tx) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('cad_board'))`);
+}
+
+function changeBoard<T>(change: (tx: Tx) => Promise<T>): Promise<T> {
+  return db.transaction(async (tx) => {
+    await lockBoard(tx);
+    return change(tx);
+  });
+}
+
+/** Next sequential call number (max + 1). Only safe inside {@link changeBoard}. */
 async function nextCallNumber(tx: Tx): Promise<number> {
   const [row] = await tx
     .select({ max: sql<number>`coalesce(max(${schema.cadCalls.callNumber}), 0)::int` })
     .from(schema.cadCalls);
   return (row?.max ?? 0) + 1;
+}
+
+/** Put a unit on a call, en route if it was available, and reopen the call it leaves empty. */
+async function moveUnitToCall(
+  tx: Tx,
+  unit: typeof schema.cadUnits.$inferSelect,
+  callId: string,
+  note: string,
+  actorAccountId: string
+) {
+  const status = unit.status === "available" ? "en_route" : unit.status;
+  await tx
+    .update(schema.cadUnits)
+    .set({ assignedCallId: callId, status, updatedAt: new Date() })
+    .where(eq(schema.cadUnits.id, unit.id));
+
+  if (status !== unit.status) {
+    await tx
+      .insert(schema.cadUnitStatusHistory)
+      .values({ unitId: unit.id, status, note, actorAccountId });
+  }
+  if (unit.assignedCallId) await reopenCallWithoutUnits(tx, unit.assignedCallId);
 }
 
 /** Take one unit off its call, back to available, recording history. */
@@ -1075,25 +1115,11 @@ async function clearCallUnits(tx: Tx, callId: string, actorAccountId: string) {
   const units = await tx
     .select({ id: schema.cadUnits.id })
     .from(schema.cadUnits)
-    .where(and(eq(schema.cadUnits.assignedCallId, callId), isNull(schema.cadUnits.offDutyAt)));
+    .where(and(eq(schema.cadUnits.assignedCallId, callId), isNull(schema.cadUnits.offDutyAt)))
+    .for("update");
 
   for (const unit of units) {
     await clearUnit(tx, unit.id, actorAccountId);
-  }
-}
-
-/** If a call has no remaining assigned units, drop it back to pending. */
-async function reopenCallIfUnassigned(tx: Tx, callId: string) {
-  const [remaining] = await tx
-    .select({ count: sql<number>`count(*)::int` })
-    .from(schema.cadUnits)
-    .where(and(eq(schema.cadUnits.assignedCallId, callId), isNull(schema.cadUnits.offDutyAt)));
-
-  if ((remaining?.count ?? 0) === 0) {
-    await tx
-      .update(schema.cadCalls)
-      .set({ status: "pending", updatedAt: new Date() })
-      .where(and(eq(schema.cadCalls.id, callId), inArray(schema.cadCalls.status, ["assigned", "active"])));
   }
 }
 
@@ -1114,19 +1140,33 @@ async function ensureActiveUnit(unitId: string) {
   return unit;
 }
 
-async function ensureCall(callId: string) {
+/** An on-duty unit, held so that suspending its member at the same time waits for us. */
+async function lockActiveUnit(tx: Tx, unitId: string) {
+  const [unit] = await tx
+    .select()
+    .from(schema.cadUnits)
+    .where(eq(schema.cadUnits.id, unitId))
+    .for("update");
+  if (!unit) throw notFound("Unit was not found");
+  if (unit.offDutyAt) throw blocked("That unit is off duty.");
+  return unit;
+}
+
+async function ensureCall(callId: string, exec: DbExecutor = db) {
   if (!isUuid(callId)) throw notFound("Call was not found");
-  const call = await db.query.cadCalls.findFirst({
+  const call = await exec.query.cadCalls.findFirst({
     where: eq(schema.cadCalls.id, callId)
   });
   if (!call) throw notFound("Call was not found");
   return call;
 }
 
-function ensureCallOpen(call: typeof schema.cadCalls.$inferSelect) {
+async function ensureOpenCall(callId: string, tx: Tx) {
+  const call = await ensureCall(callId, tx);
   if (call.status === "resolved" || call.status === "cancelled") {
     throw blocked("That call is already closed.");
   }
+  return call;
 }
 
 // --- body parsing -------------------------------------------------------------

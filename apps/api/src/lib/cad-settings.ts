@@ -111,6 +111,11 @@ export function normalizeModules(stored: Record<string, boolean> | null | undefi
   return result;
 }
 
+/** Just the modules, for route guards. */
+export async function loadCadModules(): Promise<Record<CadModule, boolean>> {
+  return normalizeModules((await db.query.cadSettings.findFirst())?.modules);
+}
+
 /** Load and normalize a community's full CAD settings (modules, map, Fire/EMS, history). */
 export async function loadCadSettings(): Promise<CadSettings> {
   const row = await db.query.cadSettings.findFirst();

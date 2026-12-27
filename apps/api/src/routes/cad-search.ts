@@ -1,12 +1,15 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { and, desc, eq, gt, ilike, isNull, or, type SQL } from "drizzle-orm";
+import { and, desc, eq, exists, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@open8/db";
 import { cadCapabilities, type CadCapabilities } from "@open8/permissions";
 
 import { getCommunityAccess } from "../lib/access";
+import { requireCadModule } from "../lib/cad-access";
+import { loadCadModules } from "../lib/cad-settings";
 import { requireRequestContext } from "../lib/context";
 import { forbidden } from "../lib/errors";
 import { optionalQueryString } from "../lib/parse";
+import { activeBoloFilter } from "./cad-bolos";
 
 /**
  * The MDT unified search: one query across characters,
@@ -27,6 +30,9 @@ export async function registerCadSearchRoutes(app: FastifyInstance) {
       const access = await getCommunityAccess(context);
       const c = cadCapabilities(access.subject);
       requireSearchAccess(c);
+      await requireCadModule("mdt");
+      const modules = await loadCadModules();
+      const seesBolos = modules.bolos && canReadBolos(c);
 
       const query = optionalQueryString(request.query.q, "q", 120);
       if (!query) {
@@ -37,12 +43,14 @@ export async function registerCadSearchRoutes(app: FastifyInstance) {
       const plateLike = `%${query.trim().toUpperCase()}%`;
 
       const [characters, vehicles, citations, warrants, arrests, bolos] = await Promise.all([
-        canReadCivilians(c) ? searchCharacters(like) : [],
-        canReadVehicles(c) ? searchVehicles(like, plateLike) : [],
-        canReadRecordType(c, "citation") ? searchRecords("citation", like) : [],
-        canReadRecordType(c, "warrant") ? searchRecords("warrant", like) : [],
-        canReadRecordType(c, "arrest") ? searchRecords("arrest", like) : [],
-        canReadBolos(c) ? searchBolos(like, plateLike) : []
+        modules.civilians && canReadCivilians(c) ? searchCharacters(like, seesBolos) : [],
+        modules.vehicles && canReadVehicles(c)
+          ? searchVehicles(like, plateLike, seesBolos)
+          : [],
+        modules.citations && canReadRecordType(c, "citation") ? searchRecords("citation", like) : [],
+        modules.warrants && canReadRecordType(c, "warrant") ? searchRecords("warrant", like) : [],
+        modules.arrests && canReadRecordType(c, "arrest") ? searchRecords("arrest", like) : [],
+        seesBolos ? searchBolos(like, plateLike) : []
       ]);
 
       return { query, characters, vehicles, citations, warrants, arrests, bolos };
@@ -83,14 +91,38 @@ function emptyResults() {
 
 // --- group queries ------------------------------------------------------------
 
-async function searchCharacters(like: string) {
+/** Whether an active BOLO is out on the subject, so those rows can be marked and come first. */
+function hasActiveBolo(subject: SQL | undefined) {
+  const bolo = db
+    .select({ id: schema.cadBolos.id })
+    .from(schema.cadBolos)
+    .where(and(activeBoloFilter(), subject));
+  return sql<boolean>`${exists(bolo)}`;
+}
+
+async function searchCharacters(like: string, seesBolos: boolean) {
+  const ownVehicles = db
+    .select({ id: schema.vehicles.id })
+    .from(schema.vehicles)
+    .where(
+      and(eq(schema.vehicles.characterId, schema.characters.id), isNull(schema.vehicles.archivedAt))
+    );
+  const hasBolo = seesBolos
+    ? hasActiveBolo(
+        or(
+          eq(schema.cadBolos.characterId, schema.characters.id),
+          inArray(schema.cadBolos.vehicleId, ownVehicles)
+        )
+      )
+    : sql<boolean>`false`;
   const rows = await db
     .select({
       id: schema.characters.id,
       displayName: schema.characters.displayName,
       idPhotoUrl: schema.characters.idPhotoUrl,
       ownerName: schema.platformAccounts.displayName,
-      ownerRobloxUserId: schema.platformAccounts.robloxUserId
+      ownerRobloxUserId: schema.platformAccounts.robloxUserId,
+      hasBolo
     })
     .from(schema.characters)
     .innerJoin(
@@ -102,18 +134,27 @@ async function searchCharacters(like: string) {
       eq(schema.communityMemberships.accountId, schema.platformAccounts.id)
     )
     .where(and(isNull(schema.characters.archivedAt), ilike(schema.characters.displayName, like)))
-    .orderBy(desc(schema.characters.createdAt))
+    .orderBy(desc(hasBolo), desc(schema.characters.createdAt))
     .limit(GROUP_LIMIT);
   return rows;
 }
 
-async function searchVehicles(like: string, plateLike: string) {
+async function searchVehicles(like: string, plateLike: string, seesBolos: boolean) {
+  const hasBolo = seesBolos
+    ? hasActiveBolo(
+        or(
+          eq(schema.cadBolos.characterId, schema.characters.id),
+          eq(schema.cadBolos.vehicleId, schema.vehicles.id)
+        )
+      )
+    : sql<boolean>`false`;
   const rows = await db
     .select({
       id: schema.vehicles.id,
       plate: schema.vehicles.plate,
       characterId: schema.characters.id,
-      characterName: schema.characters.displayName
+      characterName: schema.characters.displayName,
+      hasBolo
     })
     .from(schema.vehicles)
     .innerJoin(schema.characters, eq(schema.vehicles.characterId, schema.characters.id))
@@ -123,7 +164,7 @@ async function searchVehicles(like: string, plateLike: string) {
         or(ilike(schema.vehicles.plate, plateLike), ilike(schema.characters.displayName, like))
       )
     )
-    .orderBy(desc(schema.vehicles.createdAt))
+    .orderBy(desc(hasBolo), desc(schema.vehicles.createdAt))
     .limit(GROUP_LIMIT);
   return rows;
 }
@@ -168,8 +209,7 @@ async function searchBolos(like: string, plateLike: string) {
     .leftJoin(schema.vehicles, eq(schema.cadBolos.vehicleId, schema.vehicles.id))
     .where(
       and(
-        eq(schema.cadBolos.active, true),
-        or(isNull(schema.cadBolos.expiresAt), gt(schema.cadBolos.expiresAt, new Date())),
+        activeBoloFilter(),
         or(
           ilike(schema.cadBolos.title, like),
           ilike(schema.characters.displayName, like),
