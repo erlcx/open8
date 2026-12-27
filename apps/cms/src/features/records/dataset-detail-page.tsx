@@ -81,7 +81,7 @@ export function DatasetDetailPage() {
     <Stack gap="lg">
       {query.data ? (
         <PageHeader
-          breadcrumb={<BackLink to="/records/datasets">Datasets</BackLink>}
+          breadcrumb={<BackLink to="/settings/lists">Datasets</BackLink>}
           title={query.data.name}
           description={query.data.description}
         />
@@ -335,7 +335,7 @@ function DatasetSettingsTab({
   async function handleDelete() {
     await remove.mutateAsync(undefined);
     toast({ title: `Deleted ${dataset.name}`, variant: "success" });
-    navigate("/records/datasets", alreadySaved);
+    navigate("/settings/lists", alreadySaved);
   }
 
   return (

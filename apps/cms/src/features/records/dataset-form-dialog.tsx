@@ -62,7 +62,7 @@ export function DatasetFormDialog() {
         onSuccess: (dataset) => {
           toast({ title: `Created ${dataset.name}`, variant: "success" });
           handleOpenChange(false);
-          navigate(`/records/datasets/${dataset.slug}`);
+          navigate(`/settings/lists/${dataset.slug}`);
         }
       }
     );

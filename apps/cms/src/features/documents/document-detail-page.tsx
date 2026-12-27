@@ -125,7 +125,7 @@ function DocumentActions({
       </span>
       {viewer.canReadAudit ? (
         <Button asChild variant="ghost" size="sm">
-          <Link to={`/audit?objectId=${document.id}`}>View in audit log</Link>
+          <Link to={`/settings/activity?objectId=${document.id}`}>View in audit log</Link>
         </Button>
       ) : null}
       {isDraft ? (

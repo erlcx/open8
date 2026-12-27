@@ -47,7 +47,7 @@ export function LicenseTypesPage() {
                 category="license_type"
                 onApplied={(result) => {
                   if (result.licenseType) {
-                    navigate(`/records/license-types/${result.licenseType.slug}`);
+                    navigate(`/settings/licenses/${result.licenseType.slug}`);
                   }
                 }}
               />
@@ -93,7 +93,7 @@ function LicenseTypeRow({ licenseType }: { licenseType: LicenseType }) {
     <TableRow>
       <TableCell>
         <Link
-          to={`/records/license-types/${licenseType.slug}`}
+          to={`/settings/licenses/${licenseType.slug}`}
           className="group block rounded-sm py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="font-semibold group-hover:underline">{licenseType.name}</span>

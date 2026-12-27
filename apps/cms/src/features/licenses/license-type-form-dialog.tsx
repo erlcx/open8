@@ -62,7 +62,7 @@ export function LicenseTypeFormDialog() {
         onSuccess: (licenseType) => {
           toast({ title: `Created ${licenseType.name}`, variant: "success" });
           handleOpenChange(false);
-          navigate(`/records/license-types/${licenseType.slug}`);
+          navigate(`/settings/licenses/${licenseType.slug}`);
         }
       }
     );

@@ -38,7 +38,7 @@ export function RecordSchemaPage() {
   return (
     <Stack gap="lg">
       <PageHeader
-        breadcrumb={<BackLink to="/records/schemas">Record schemas</BackLink>}
+        breadcrumb={<BackLink to="/settings/record-forms">Record schemas</BackLink>}
         title={`${meta.label} fields`}
         actions={
           viewer.canManageSchemas ? (

@@ -123,7 +123,7 @@ function MemberDetailContent({ member }: { member: MemberDetail }) {
           <>
             {viewer.canReadAudit ? (
               <Button asChild variant="ghost">
-                <Link to={`/audit?objectId=${member.id}`}>View in audit log</Link>
+                <Link to={`/settings/activity?objectId=${member.id}`}>View in audit log</Link>
               </Button>
             ) : null}
             {canManage && !isOwner ? (

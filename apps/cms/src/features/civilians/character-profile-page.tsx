@@ -80,7 +80,7 @@ function CharacterProfile({
   return (
     <Stack gap="lg">
       <PageHeader
-        breadcrumb={<BackLink to="/civilians">{viewer.canReadRecords ? "Civilians" : "My characters"}</BackLink>}
+        breadcrumb={<BackLink to="/characters">{viewer.canReadRecords ? "Civilians" : "My characters"}</BackLink>}
         icon={<PersonAvatar size="lg" name={character.displayName} src={character.idPhotoUrl} />}
         title={character.displayName}
         description={
@@ -164,7 +164,7 @@ function DeleteCharacterButton({ character }: { character: Character }) {
   async function handleDelete() {
     await remove.mutateAsync(undefined);
     toast({ title: `Removed ${character.displayName}`, variant: "success" });
-    navigate("/civilians");
+    navigate("/characters");
   }
 
   return (

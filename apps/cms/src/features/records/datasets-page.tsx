@@ -77,7 +77,7 @@ function DatasetRow({ dataset }: { dataset: DatasetListItem }) {
     <TableRow>
       <TableCell>
         <Link
-          to={`/records/datasets/${dataset.slug}`}
+          to={`/settings/lists/${dataset.slug}`}
           className="group block rounded-sm py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="font-semibold group-hover:underline">{dataset.name}</span>

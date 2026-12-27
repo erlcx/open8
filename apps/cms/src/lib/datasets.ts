@@ -36,7 +36,7 @@ export function useCreateDataset() {
 
 export function useUpdateDataset(datasetRef: string) {
   const queryClient = useQueryClient();
-  const followSlug = useFollowSlug("/records/datasets", datasetKeys.detail);
+  const followSlug = useFollowSlug("/settings/lists", datasetKeys.detail);
   return useMutation({
     mutationFn: (input: UpdateDatasetInput) => api.updateDataset(datasetRef, input),
     onSuccess: (saved) => {

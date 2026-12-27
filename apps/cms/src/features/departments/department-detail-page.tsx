@@ -138,7 +138,7 @@ function DepartmentWorkspace({ department }: { department: DepartmentDetail }) {
         actions={
           viewer.canReadAudit ? (
             <Button asChild variant="ghost">
-              <Link to={`/audit?objectId=${department.id}`}>View in audit log</Link>
+              <Link to={`/settings/activity?objectId=${department.id}`}>View in audit log</Link>
             </Button>
           ) : null
         }

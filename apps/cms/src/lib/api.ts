@@ -20,6 +20,7 @@ import type {
   CommunityAccessMode,
   CommunityMembership,
   DatasetKind,
+  DepartmentTemplate,
   DiscordConnectionStatus,
   DiscordSyncPreviewServer,
   DiscordSyncStatus,
@@ -27,6 +28,7 @@ import type {
   DocumentVisibility,
   FieldType,
   FirstClassRecordType,
+  HomeSummary,
   ImageScope,
   LicenseStatus,
   MemberStatus,
@@ -188,23 +190,13 @@ export interface CreateCommunityInput {
   cadEnabled?: boolean;
   radioEnabled?: boolean;
   settings?: CommunitySettings;
-  /** Optional whole-community starter template to seed from. */
-  communityTemplateKey?: string | null;
+  /** What the site starts with: departments from {@link DepartmentTemplate}s, as renamed. */
+  departments?: { template: string; name: string; shortName: string }[];
+  /** The department (by template key) and rank the owner takes themselves. */
+  owner?: { department: string; rank: string } | null;
 }
 
-/** A whole-community starter template, as summarized for the create flow. */
-export interface CommunityTemplateSummary {
-  key: string;
-  name: string;
-  description: string;
-  departments: { name: string; shortName: string; color: string; rankCount: number }[];
-  communityRankCount: number;
-  recordTypes: string[];
-  datasetCount: number;
-  licenseTypeCount: number;
-}
-
-export type UpdateCommunityInput = Partial<Omit<CreateCommunityInput, "communityTemplateKey">>;
+export type UpdateCommunityInput = Partial<Omit<CreateCommunityInput, "departments" | "owner">>;
 
 /** Platform account fields exposed alongside a membership row. */
 export interface MemberAccount {
@@ -295,12 +287,68 @@ export interface MemberHistoryEntry {
   actor: { id: string; displayName: string } | null;
 }
 
-export interface InviteMemberInput {
-  /** Roblox username of an existing platform account to invite. */
-  robloxUsername?: string;
-  accountId?: string;
-  notes?: string;
-  reason?: string;
+/** Where new members are put. A rank is one of the department's. */
+export interface Placement {
+  departmentId?: string | null;
+  rankId?: string | null;
+}
+
+export interface AddMembersInput extends Placement {
+  robloxUsernames: string[];
+  notes?: string | null;
+}
+
+export interface AddMembersResult {
+  /** Members from now on. */
+  added: { membershipId: string; name: string }[];
+  /** Never signed in here, so they become members when they do. */
+  pending: string[];
+  problems: { robloxUsername: string; message: string }[];
+}
+
+interface PlacedIn {
+  department: {
+    id: string;
+    slug: string;
+    name: string;
+    shortName: string | null;
+    color: string;
+    iconUrl: string | null;
+  } | null;
+  rank: { id: string; name: string; iconUrl: string | null } | null;
+}
+
+export interface PendingMember extends PlacedIn {
+  id: string;
+  robloxUsername: string;
+  robloxUserId: string;
+  createdAt: string;
+  invitedBy: string;
+  /** False when whoever invited them may no longer do that, so signing in won't add them. */
+  works: boolean;
+}
+
+export interface JoinLink extends PlacedIn {
+  id: string;
+  code: string;
+  maxUses: number | null;
+  uses: number;
+  expiresAt: string | null;
+  createdAt: string;
+  createdBy: string;
+  /** False once it's used up, expired, or its creator lost the right to add people. */
+  works: boolean;
+}
+
+export interface CreateJoinLinkInput extends Placement {
+  maxUses?: number | null;
+  expiresInDays?: number | null;
+}
+
+/** What someone opening a join link sees before they join. */
+export interface JoinLinkPreview extends PlacedIn {
+  community: Pick<CommunityProfile, "name" | "description" | "logoUrl" | "bannerUrl">;
+  membershipStatus: MemberStatus | null;
 }
 
 /** Status-change actions the member API supports. */
@@ -1437,10 +1485,12 @@ export const api = {
       body: JSON.stringify(input)
     }),
 
-  listCommunityTemplates: () =>
-    request<{ templates: CommunityTemplateSummary[] }>("/v1/community-templates").then(
-      (res) => res.templates
+  listDepartmentTemplates: () =>
+    request<{ departments: DepartmentTemplate[] }>("/v1/department-templates").then(
+      (res) => res.departments
     ),
+
+  getHome: () => request<HomeSummary>("/v1/home"),
 
   updateCommunity: (input: UpdateCommunityInput) =>
     request<{ community: CommunityRecord }>("/v1/community", {
@@ -1466,17 +1516,42 @@ export const api = {
       `/v1/members/${membershipId}/history`
     ).then((res) => res.history),
 
-  inviteMember: (input: InviteMemberInput) =>
-    request<{ member: MemberSummary }>("/v1/members/invite", {
+  addMembers: (input: AddMembersInput) =>
+    request<AddMembersResult>("/v1/members/add", { method: "POST", body: JSON.stringify(input) }),
+
+  listPendingMembers: () =>
+    request<{ members: PendingMember[] }>("/v1/pending-members").then((res) => res.members),
+
+  cancelPendingMember: (id: string) =>
+    request<{ ok: true }>(`/v1/pending-members/${id}`, { method: "DELETE" }),
+
+  listJoinLinks: () =>
+    request<{ links: JoinLink[] }>("/v1/join-links").then((res) => res.links),
+
+  createJoinLink: (input: CreateJoinLinkInput) =>
+    request<{ link: { id: string; code: string } }>("/v1/join-links", {
       method: "POST",
       body: JSON.stringify(input)
+    }).then((res) => res.link),
+
+  revokeJoinLink: (id: string) =>
+    request<{ ok: true }>(`/v1/join-links/${id}`, { method: "DELETE" }),
+
+  getJoinLink: (code: string) =>
+    request<JoinLinkPreview>(`/v1/join/${encodeURIComponent(code)}`),
+
+  /** Become a member: with a join link's code, or without one where the community is public. */
+  joinCommunity: (code?: string) =>
+    request<{ member: { id: string; slug: string; status: MemberStatus } }>("/v1/join", {
+      method: "POST",
+      body: JSON.stringify(code ? { code } : {})
     }).then((res) => res.member),
 
-  /** Self-service join for a `public` community (instant active membership). */
-  joinCommunity: () =>
-    request<{ member: MemberSummary }>("/v1/join", {
-      method: "POST"
-    }).then((res) => res.member),
+  /** An open form for joining, with common questions already in it. */
+  createStarterForm: () =>
+    request<{ form: ApplicationForm }>("/v1/applications/starter", { method: "POST" }).then(
+      (res) => res.form
+    ),
 
   changeMemberStatus: (membershipId: string, action: MemberStatusAction, reason?: string) =>
     request<{ member: CommunityMembership }>(

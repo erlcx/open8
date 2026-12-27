@@ -72,7 +72,7 @@ export function CharacterLicensesTab({ characterId, canManage }: CharacterLicens
           action={
             viewer.canReadSchemas ? (
               <Button asChild>
-                <Link to="/records/license-types">Open license types</Link>
+                <Link to="/settings/licenses">Open license types</Link>
               </Button>
             ) : null
           }

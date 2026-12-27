@@ -53,7 +53,7 @@ export function LicenseTypeDetailPage() {
     <Stack gap="lg">
       {query.data ? (
         <PageHeader
-          breadcrumb={<BackLink to="/records/license-types">License types</BackLink>}
+          breadcrumb={<BackLink to="/settings/licenses">License types</BackLink>}
           title={query.data.name}
           description={query.data.description}
         />
@@ -125,7 +125,7 @@ function LicenseTypeSettingsTab({
   async function handleDelete() {
     await remove.mutateAsync(undefined);
     toast({ title: `Deleted ${licenseType.name}`, variant: "success" });
-    navigate("/records/license-types", alreadySaved);
+    navigate("/settings/licenses", alreadySaved);
   }
 
   return (

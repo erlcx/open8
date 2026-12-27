@@ -137,7 +137,7 @@ export async function registerDiscordRoutes(app: FastifyInstance) {
   // an existing link to the same guild).
   app.get("/v1/discord/installed", async (request, reply) => {
     const query = (request.query ?? {}) as Record<string, string | undefined>;
-    const back = `${env.cmsAppUrl}/discord`;
+    const back = `${env.cmsAppUrl}/settings/connections/discord`;
 
     if (!query.state || !verifyInstallState(query.state)) {
       return reply.redirect(`${back}?discordError=invalid_state`);

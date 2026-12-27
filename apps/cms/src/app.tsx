@@ -39,6 +39,7 @@ import { DiscordPage } from "./features/discord/discord-page";
 import { CadSettingsPage } from "./features/cad/cad-settings-page";
 import { IntegrationsPage } from "./features/integrations/integrations-page";
 import { StatusPage } from "./features/status/status-page";
+import { SettingsIndex, SettingsLayout } from "./features/settings/settings-layout";
 import { ApplyLayout } from "./features/apply/apply-layout";
 import { ApplyPage } from "./features/apply/apply-page";
 import { ApplyFormPage } from "./features/apply/apply-form-page";
@@ -54,7 +55,7 @@ function NotFoundPage() {
         description="That link doesn't point anywhere in the CMS."
         action={
           <Button asChild size="sm" variant="outline">
-            <Link to="/">Back to the overview</Link>
+            <Link to="/">Back to Home</Link>
           </Button>
         }
       />
@@ -110,20 +111,14 @@ const router = createBrowserRouter([
       {
         element: <CommunityLayout />,
         children: [
-          { index: true, element: page("Overview", <CommunityOverview />) },
+          { index: true, element: page("Home", <CommunityOverview />) },
           { path: "members", element: page("Members", <MembersPage />) },
           { path: "members/:membershipId", element: <MemberDetailPage /> },
           { path: "departments", element: page("Departments", <DepartmentsPage />) },
           { path: "departments/:departmentId", element: <DepartmentDetailPage /> },
-          { path: "ranks", element: page("Community ranks", <CommunityRanksPage />) },
-          { path: "civilians", element: page("Civilians", <CharactersPage />) },
-          { path: "civilians/:characterId", element: <CharacterProfilePage /> },
-          { path: "records/schemas", element: page("Record schemas", <RecordSchemasPage />) },
-          { path: "records/schemas/:recordType", element: <RecordSchemaPage /> },
-          { path: "records/datasets", element: page("Datasets", <DatasetsPage />) },
-          { path: "records/datasets/:datasetRef", element: <DatasetDetailPage /> },
-          { path: "records/license-types", element: page("License types", <LicenseTypesPage />) },
-          { path: "records/license-types/:typeRef", element: <LicenseTypeDetailPage /> },
+          { path: "ranks", element: page("Staff ranks", <CommunityRanksPage />) },
+          { path: "characters", element: page("Characters", <CharactersPage />) },
+          { path: "characters/:characterId", element: <CharacterProfilePage /> },
           { path: "applications", element: page("Applications", <ApplicationsPage />) },
           { path: "applications/:formRef", element: <ApplicationFormPage /> },
           { path: "applications/:formRef/responses/:responseId", element: <ApplicationResponsePage /> },
@@ -131,13 +126,26 @@ const router = createBrowserRouter([
           { path: "documents/:documentRef", element: <DocumentDetailPage /> },
           { path: "announcements", element: page("Announcements", <AnnouncementsPage />) },
           { path: "announcements/:announcementRef", element: <AnnouncementDetailPage /> },
-          { path: "audit", element: page("Audit log", <AuditLogPage />) },
-          { path: "media", element: page("Media library", <MediaLibraryPage />) },
-          { path: "discord", element: page("Discord", <DiscordPage />) },
-          { path: "cad", element: page("CAD modules", <CadSettingsPage />) },
-          { path: "integrations", element: page("Game integration", <IntegrationsPage />) },
-          { path: "status", element: page("Status", <StatusPage />) },
-          { path: "settings", element: page("Settings", <CommunitySettingsPage />) }
+          {
+            path: "settings",
+            element: <SettingsLayout />,
+            children: [
+              { index: true, element: <SettingsIndex /> },
+              { path: "community", element: page("Settings", <CommunitySettingsPage />) },
+              { path: "connections", element: page("Connections", <StatusPage />) },
+              { path: "connections/discord", element: page("Discord", <DiscordPage />) },
+              { path: "connections/game-server", element: page("Game server", <IntegrationsPage />) },
+              { path: "cad", element: page("CAD", <CadSettingsPage />) },
+              { path: "licenses", element: page("Licenses", <LicenseTypesPage />) },
+              { path: "licenses/:typeRef", element: <LicenseTypeDetailPage /> },
+              { path: "record-forms", element: page("Record forms", <RecordSchemasPage />) },
+              { path: "record-forms/:recordType", element: <RecordSchemaPage /> },
+              { path: "lists", element: page("Penal code and lists", <DatasetsPage />) },
+              { path: "lists/:datasetRef", element: <DatasetDetailPage /> },
+              { path: "images", element: page("Images", <MediaLibraryPage />) },
+              { path: "activity", element: page("Activity log", <AuditLogPage />) }
+            ]
+          }
         ]
       },
       { path: "*", element: page("Page not found", <NotFoundPage />) }

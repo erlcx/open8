@@ -96,7 +96,7 @@ function Fix({ check }: { check: StatusCheck }) {
         <p className="mt-2 break-words text-sm">
           {message}{" "}
           {key === "game_server" && status === "not_set_up" && viewer.canManageIntegrations ? (
-            <Link to="/integrations" className="underline underline-offset-4">
+            <Link to="/settings/connections/game-server" className="underline underline-offset-4">
               Connect one
             </Link>
           ) : null}

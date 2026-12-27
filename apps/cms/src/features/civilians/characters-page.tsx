@@ -134,7 +134,7 @@ function CharacterRow({
     <TableRow>
       <TableCell>
         <Link
-          to={`/civilians/${character.id}`}
+          to={`/characters/${character.id}`}
           className="group flex items-center gap-3 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <PersonAvatar name={character.displayName} src={character.idPhotoUrl} />

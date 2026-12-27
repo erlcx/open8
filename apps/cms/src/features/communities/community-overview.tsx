@@ -110,7 +110,7 @@ export function CommunityOverview() {
             <>
               {viewer.canUpdate ? (
                 <Button asChild variant="ghost">
-                  <Link to="/settings">Settings</Link>
+                  <Link to="/settings/community">Settings</Link>
                 </Button>
               ) : null}
               {community.discordInviteUrl ? (

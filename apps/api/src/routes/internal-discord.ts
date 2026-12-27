@@ -1015,7 +1015,7 @@ export async function registerInternalDiscordRoutes(app: FastifyInstance) {
         const character = await applyCharacterCreate(access, { displayName, values });
         return {
           label: character.displayName,
-          url: `${env.cmsAppUrl}/civilians/${character.id}`
+          url: `${env.cmsAppUrl}/characters/${character.id}`
         };
       }
 
@@ -1025,7 +1025,7 @@ export async function registerInternalDiscordRoutes(app: FastifyInstance) {
         const vehicle = await applyVehicleCreate(access, { characterId, plate, values });
         return {
           label: vehicle.plate,
-          url: `${env.cmsAppUrl}/civilians/${characterId}`
+          url: `${env.cmsAppUrl}/characters/${characterId}`
         };
       }
 
@@ -1035,7 +1035,7 @@ export async function registerInternalDiscordRoutes(app: FastifyInstance) {
       });
       return {
         label: `${kind} #${record.id.slice(0, 8)}`,
-        url: `${env.cmsAppUrl}/civilians/${characterId}`
+        url: `${env.cmsAppUrl}/characters/${characterId}`
       };
     });
   });

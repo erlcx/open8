@@ -47,7 +47,7 @@ export function useCreateLicenseType() {
 
 export function useUpdateLicenseType(typeRef: string) {
   const queryClient = useQueryClient();
-  const followSlug = useFollowSlug("/records/license-types", licenseTypeKeys.detail);
+  const followSlug = useFollowSlug("/settings/licenses", licenseTypeKeys.detail);
   return useMutation({
     mutationFn: (input: UpdateLicenseTypeInput) => api.updateLicenseType(typeRef, input),
     onSuccess: (saved) => {

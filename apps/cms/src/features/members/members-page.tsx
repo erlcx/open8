@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  Button,
   Badge,
   Card,
   EmptyState,
@@ -32,7 +33,6 @@ import type { MemberListItem } from "../../lib/api";
 import { formatDate } from "../../lib/format";
 import { useSearchParamState } from "../../lib/use-search-param";
 import { useCommunityContext } from "../communities/community-layout";
-import { InviteMemberDialog } from "./invite-member-dialog";
 import { MemberActionsMenu } from "./member-actions";
 import { MemberAvatar } from "./member-avatar";
 import { statusLabel } from "./member-status";
@@ -108,7 +108,11 @@ export function MembersPage() {
                 ))}
               </SelectContent>
             </Select>
-            {viewer.canManageMembers ? <InviteMemberDialog /> : null}
+            {viewer.canManageMembers ? (
+              <Button asChild size="sm">
+                <Link to="/add-members">Add members</Link>
+              </Button>
+            ) : null}
           </>
         }
       />

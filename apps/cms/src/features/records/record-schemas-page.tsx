@@ -57,7 +57,7 @@ function RecordTypeRow({ meta }: { meta: RecordTypeMeta }) {
     <TableRow>
       <TableCell>
         <Link
-          to={`/records/schemas/${meta.type}`}
+          to={`/settings/record-forms/${meta.type}`}
           className="group block rounded-sm py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="font-semibold group-hover:underline">{meta.label}</span>

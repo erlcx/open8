@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { MemberStatus } from "@open8/types";
 
-import { api, type InviteMemberInput, type MemberStatusAction } from "./api";
+import { api, type MemberStatusAction } from "./api";
 import { invalidateCommunity } from "./query-keys";
 
 const memberKeys = {
@@ -34,16 +34,6 @@ export function useMemberHistory(membershipId: string) {
   return useQuery({
     queryKey: memberKeys.history(membershipId),
     queryFn: () => api.getMemberHistory(membershipId)
-  });
-}
-
-export function useInviteMember() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (input: InviteMemberInput) => api.inviteMember(input),
-    onSuccess: () => {
-      invalidateCommunity(queryClient);
-    }
   });
 }
 

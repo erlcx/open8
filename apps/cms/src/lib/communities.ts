@@ -60,11 +60,11 @@ export function useUpdateCommunity() {
   });
 }
 
-/** Self-service join for a `public` community (instant active membership). */
+/** Become a member, with a join link's code or because the community is open. */
 export function useJoinCommunity() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => api.joinCommunity(),
+    mutationFn: (code?: string) => api.joinCommunity(code),
     onSuccess: () => {
       invalidateCommunity(queryClient);
     }
