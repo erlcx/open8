@@ -10,16 +10,12 @@ import {
   Square,
   TriangleAlert,
   UserCog,
-  WifiOff,
   X
 } from "lucide-react";
 import {
   Alert,
   AlertDescription,
   AlertTitle,
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
   Badge,
   Button,
   DropdownMenu,
@@ -30,11 +26,13 @@ import {
   DropdownMenuTrigger,
   ErrorState,
   IconButton,
+  PersonAvatar,
   SegmentedControl,
   SegmentedControlItem,
   Spinner,
   StatusDot,
-  applyAccentColor
+  applyAccentColor,
+  cn
 } from "@open8/ui";
 import { BrandingContext, LoginPage } from "@open8/app-shell";
 
@@ -65,11 +63,10 @@ import {
 import { SettingsPanel } from "./Settings";
 import { shell } from "./shell-api";
 import { useOverlay, useReportedBarHeight } from "./overlay";
-import { productIconUrls, open8LogoUrl } from "./branding";
+import { open8LogoUrl } from "./branding";
 
 const PRODUCT_LABEL: Record<ProductId, string> = { cms: "CMS", cad: "CAD", radio: "Radio" };
-const TAGLINE =
-  "Run your ER:LC community from one desktop app — CMS, CAD and Radio, signed in once.";
+const TAGLINE = "Sign in once for the CMS, CAD and Radio.";
 
 const isMac = shell.platform === "darwin";
 
@@ -85,7 +82,7 @@ export function App() {
         <TitleBar />
         <div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
           <Spinner size="sm" />
-          Loading Open8…
+          Loading…
         </div>
       </div>
     );
@@ -109,28 +106,16 @@ export function App() {
  * lights top-left (the window uses `hiddenInset`), so the bar pads past them and
  * renders no custom controls; Windows/Linux get the chrome's own controls.
  */
-function TitleBar({ children, onHome }: { children?: React.ReactNode; onHome?: () => void }) {
+function TitleBar({ children }: { children?: React.ReactNode }) {
+  const { active } = useServers();
   return (
     <div
-      className={`app-region-drag flex h-11 shrink-0 select-none items-center gap-3 border-b border-border bg-background pr-3 ${
+      className={`app-region-drag flex h-11 shrink-0 select-none items-center gap-3 bg-card pr-3 ${
         isMac ? "pl-20" : "pl-3"
       }`}
     >
-      <div className="flex items-center gap-2">
-        {onHome ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onHome}
-            title="CMS overview"
-            className="app-region-none px-1.5"
-          >
-            <img src={open8LogoUrl} alt="Home" className="h-5 w-auto" />
-          </Button>
-        ) : (
-          <img src={open8LogoUrl} alt="Open8" className="h-5 w-auto" />
-        )}
-      </div>
+      {/* The community's own crest takes this place as soon as there is one. */}
+      {active ? null : <img src={open8LogoUrl} alt="Open8" className="h-5 w-auto" />}
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <CommunityMenu />
         {children}
@@ -159,7 +144,7 @@ function WindowControls() {
         variant="ghost"
         size="sm"
         label="Close"
-        className="hover:bg-destructive hover:text-destructive-foreground"
+        className="hover:bg-destructive-solid hover:text-destructive-foreground"
         onClick={() => shell.close()}
       >
         <X className="!size-5" />
@@ -171,7 +156,7 @@ function WindowControls() {
 /**
  * Sign-in. This is the suite's shared LoginPage, not a copy: the desktop passes its
  * own IPC handlers (login runs in the system browser and returns over a deep link)
- * and gets the same copy, brand backdrop and legal footer as the web apps.
+ * and gets the same copy and branding as the web apps.
  */
 function LoginScreen({ auth }: { auth: AuthState }) {
   const { active } = useServers();
@@ -197,7 +182,7 @@ function LoginScreen({ auth }: { auth: AuthState }) {
             onDevLogin={(id, username) => void shell.devLogin(id, username)}
           >
             {robloxSubmitting ? (
-              <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+              <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
                 <span>Finish signing in through your browser.</span>
                 <Button variant="ghost" size="sm" onClick={() => shell.cancelLogin()}>
                   Cancel
@@ -224,10 +209,9 @@ function OfflineScreen() {
       <TitleBar />
       <div className="flex min-h-0 flex-1 items-center justify-center p-8">
         <ErrorState
-          className="max-w-md border-0"
-          icon={<WifiOff aria-hidden />}
+          className="max-w-md"
           title={`Can't reach ${active ? communityName(active) : "Open8"}`}
-          description="Check your connection. Your session is still here — nothing has been signed out."
+          description="Check your connection. You're still signed in."
           retryLabel={retrying ? "Retrying…" : "Retry"}
           onRetry={() => {
             setRetrying(true);
@@ -268,7 +252,7 @@ function Chrome({ user }: { user: ShellUser }) {
   return (
     <div className="flex h-full flex-col text-foreground">
       <div ref={barRef} className="shrink-0">
-        <TitleBar onHome={() => shell.goHome()}>
+        <TitleBar>
           <SegmentedControl
             className="app-region-none p-0.5"
             value={active}
@@ -281,12 +265,11 @@ function Chrome({ user }: { user: ShellUser }) {
                 disabled={isProductLocked(id, community)}
                 title={
                   isProductLocked(id, community)
-                    ? `Your ranks don't grant ${PRODUCT_LABEL[id]} access.`
+                    ? `None of your ranks can use the ${PRODUCT_LABEL[id]}.`
                     : undefined
                 }
               >
                 <span className="flex items-center gap-1.5">
-                  <img src={productIconUrls[id]} alt="" className="size-4" aria-hidden />
                   {PRODUCT_LABEL[id]}
                   {id === "radio" && radio.connected ? (
                     <>
@@ -314,7 +297,7 @@ function Chrome({ user }: { user: ShellUser }) {
         {radio.connected ? <StatusStrip /> : null}
 
         {accessibilityBlocked ? (
-          <Alert variant="warning" className="rounded-none border-x-0 border-t-0 px-3 py-2">
+          <Alert variant="warning" className="rounded-none px-4 py-2">
             <AlertTitle>Push-to-talk needs Accessibility access</AlertTitle>
             <AlertDescription className="flex flex-wrap items-center gap-3">
               <span>
@@ -337,7 +320,7 @@ function Chrome({ user }: { user: ShellUser }) {
       {viewError ? (
         <div className="flex min-h-0 flex-1 items-center justify-center bg-background p-8">
           <ErrorState
-            className="max-w-md border-0"
+            className="max-w-md"
             title={`${PRODUCT_LABEL[viewError.product]} didn't load`}
             description={viewError.message}
             retryLabel="Reload"
@@ -414,17 +397,13 @@ function AccountMenu({
   user: ShellUser;
   onOpenSettings: () => void;
 }) {
-  const initials = user.name.slice(0, 2).toUpperCase();
   const [open, setOpen] = useState(false);
   useOverlay(open);
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="sm" className="gap-2 px-2">
-          <Avatar className="size-6">
-            <AvatarImage src={user.image ?? undefined} alt="" />
-            <AvatarFallback>{initials}</AvatarFallback>
-          </Avatar>
+          <PersonAvatar name={user.name} src={user.image} size="sm" />
           <span className="max-w-36 truncate">{user.name}</span>
           <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
         </Button>
@@ -432,14 +411,14 @@ function AccountMenu({
       <DropdownMenuContent align="end" className="min-w-56">
         <DropdownMenuLabel>
           <div className="flex flex-col">
-            <span className="truncate font-medium">{user.name}</span>
+            <span className="truncate font-semibold text-foreground">{user.name}</span>
             {user.username ? (
-              <span className="truncate text-xs font-normal text-muted-foreground">
+              <span className="truncate font-normal text-muted-foreground">
                 @{user.username}
               </span>
             ) : null}
             {user.email ? (
-              <span className="truncate text-xs font-normal text-muted-foreground">
+              <span className="truncate font-normal text-muted-foreground">
                 {user.email}
               </span>
             ) : null}
@@ -481,21 +460,23 @@ function StatusStrip() {
   const status = connectionPresentation(radio.connectionState);
   return (
     <div
-      className={`flex shrink-0 items-center gap-3 border-b bg-card px-3 py-1.5 transition-colors ${
-        radio.transmitting ? "border-info" : "border-border"
-      }`}
+      className={cn(
+        "flex shrink-0 items-center gap-3 px-4 py-1.5 transition-colors",
+        radio.transmitting ? "bg-success text-success-foreground" : "bg-secondary"
+      )}
     >
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
-        <StatusDot tone={status.tone} size="lg" pulse={status.pulse} aria-hidden />
+        {radio.transmitting ? null : (
+          <StatusDot tone={status.tone} size="lg" pulse={status.pulse} aria-hidden />
+        )}
         <div className="min-w-0">
-          <p className="flex items-center gap-2 truncate text-sm font-medium">
+          <p className="flex items-center gap-2 truncate text-sm font-semibold">
             {radio.callsign ?? "Connected"}
-            {radio.transmitting ? <Badge variant="info">On air</Badge> : null}
             {!radio.canSpeak ? <Badge variant="neutral">Listen only</Badge> : null}
           </p>
-          <p className="truncate text-xs text-muted-foreground">
-            {status.label}
-            {radio.channelName ? ` · ${radio.channelName}` : ""}
+          <p className={cn("truncate text-xs", !radio.transmitting && "text-muted-foreground")}>
+            {radio.transmitting ? "On air" : status.label}
+            {radio.channelName ? `, ${radio.channelName}` : ""}
           </p>
         </div>
       </div>

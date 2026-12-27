@@ -4,10 +4,10 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
 /**
- * Bundle the shell's OWN brand marks into the renderer.
+ * Bundle the shell's OWN brand mark into the renderer.
  *
- * The titlebar wordmark and the three product icons are chrome, not content: fetching
- * them from the CDN at runtime meant the app's own frame rendered broken images when
+ * The wordmark is chrome, not content: fetching
+ * it from the CDN at runtime meant the app's own frame rendered broken images when
  * the CDN was unreachable — including the offline case the desktop app exists for.
  * User-uploaded community logos still come from the CDN, because they have to.
  */
@@ -19,12 +19,9 @@ const out = join(root, "src/renderer/assets");
 mkdirSync(out, { recursive: true });
 
 // Generated at ~2x the largest rendered size: the wordmark shows at 20px in the
-// titlebar and 64px on the sign-in page; the product icons at 16px.
+// titlebar and 64px on the sign-in page.
 const sources = [
-  ["Open8.svg", "open8-wordmark.webp", { height: 160 }],
-  ["8CMSIconTransparent.png", "cms-icon.webp", { height: 64, width: 64 }],
-  ["8CADIconTransparent.png", "cad-icon.webp", { height: 64, width: 64 }],
-  ["8RADIOIconTransparent.png", "radio-icon.webp", { height: 64, width: 64 }]
+  ["Open8.svg", "open8-wordmark.webp", { height: 160 }]
 ];
 
 for (const [source, file, resize] of sources) {

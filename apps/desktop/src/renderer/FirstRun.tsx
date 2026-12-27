@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { Keyboard, PanelTop, ShieldCheck } from "lucide-react";
-import { Button, Kbd, Switch } from "@open8/ui";
+import { Alert, AlertDescription, AlertTitle, Button, Kbd, Switch } from "@open8/ui";
 
 import { usePttStatus, useSettings } from "./hooks";
 import { shell } from "./shell-api";
@@ -29,18 +28,17 @@ export function FirstRunPanel({ onDone }: { onDone: () => void }) {
   const hookUnavailable = ptt?.hookAvailable === false;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-6 backdrop-blur">
-      <div className="w-full max-w-md border border-border bg-card p-6 shadow-lg">
-        <h2 className="text-lg font-semibold tracking-heading">Welcome to Open8</h2>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-6">
+      <div className="w-full max-w-md rounded-lg bg-popover p-6">
+        <h2 className="text-lg font-bold">Welcome to Open8</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Two things worth knowing before you start. You can change both later in Settings.
+          You can change both of these later in Settings.
         </p>
 
         <div className="mt-5 space-y-4">
           <label className="flex items-start gap-3" htmlFor="first-run-tray">
-            <PanelTop className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
             <span className="flex-1 text-sm">
-              <span className="font-medium">Keep running in the tray</span>
+              <span className="font-semibold">Keep running in the tray</span>
               <span className="block text-muted-foreground">
                 Closing the window leaves Open8 running so Radio stays connected. Quit from the tray
                 to close it fully.
@@ -54,9 +52,8 @@ export function FirstRunPanel({ onDone }: { onDone: () => void }) {
           </label>
 
           <label className="flex items-start gap-3" htmlFor="first-run-ptt">
-            <Keyboard className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
             <span className="flex-1 text-sm">
-              <span className="font-medium">Global push-to-talk</span>
+              <span className="font-semibold">Global push-to-talk</span>
               <span className="block text-muted-foreground">
                 {hookUnavailable ? (
                   "This machine can't run the global key hook, so push-to-talk only works while Open8 is focused."
@@ -78,13 +75,12 @@ export function FirstRunPanel({ onDone }: { onDone: () => void }) {
           </label>
 
           {needsAccessibility && pttEnabled ? (
-            <div className="flex items-start gap-3 border-l-2 border-l-warning bg-card p-3">
-              <ShieldCheck className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
-              <div className="flex-1 space-y-2 text-sm">
-                <p className="font-medium">macOS needs one permission</p>
-                <p className="text-muted-foreground">
-                  Reading a key while another app is focused requires Accessibility access. macOS
-                  will ask next — it's the only reason Open8 needs it.
+            <Alert variant="warning">
+              <AlertTitle>macOS needs one permission</AlertTitle>
+              <AlertDescription className="space-y-2">
+                <p>
+                  Reading a key while another app is focused needs Accessibility access. Open8 uses
+                  it for nothing else.
                 </p>
                 <Button
                   size="sm"
@@ -97,8 +93,8 @@ export function FirstRunPanel({ onDone }: { onDone: () => void }) {
                 >
                   {requested ? "Waiting for macOS…" : "Grant access"}
                 </Button>
-              </div>
-            </div>
+              </AlertDescription>
+            </Alert>
           ) : null}
         </div>
 

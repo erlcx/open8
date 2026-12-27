@@ -115,14 +115,14 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
 
             <div className="flex items-center justify-between gap-4 py-2 text-sm">
               <span className="min-w-0">
-                <span className="font-medium">Key</span>
+                <span className="font-semibold">Key</span>
                 <span className="mt-0.5 block text-muted-foreground">
                   Currently <Kbd>{settings.pttLabel ?? "Unbound"}</Kbd>
                 </span>
               </span>
               {capture.state === "capturing" ? (
                 <span className="flex shrink-0 items-center gap-2">
-                  <span className="text-xs text-muted-foreground">Press a key…</span>
+                  <span className="text-sm text-muted-foreground">Press a key…</span>
                   <Button variant="outline" size="sm" onClick={() => shell.cancelKeyCapture()}>
                     Cancel
                   </Button>
@@ -153,7 +153,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                 </AlertTitle>
                 <AlertDescription>
                   The key is watched everywhere, so this opens your microphone every time you type
-                  it — including in the CMS. A modifier or function key is safer.
+                  it, even in the CMS. A modifier or function key is safer.
                 </AlertDescription>
               </Alert>
             ) : null}
@@ -163,8 +163,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                 <AlertTitle>macOS Accessibility access is needed</AlertTitle>
                 <AlertDescription className="space-y-2">
                   <p>
-                    Without it the key does nothing while another app is focused — which is the
-                    whole point of the global binding.
+                    Without it the key does nothing while another app is focused.
                   </p>
                   <Button variant="outline" size="sm" onClick={() => shell.requestAccessibility()}>
                     Grant access
@@ -212,9 +211,9 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
           </Section>
         </div>
 
-        <p className="border-t border-border pt-3 text-xs text-muted-foreground">
-          Open8 {shell.version || "—"}
-        </p>
+        {shell.version ? (
+          <p className="text-xs text-muted-foreground">Open8 {shell.version}</p>
+        ) : null}
       </DialogContent>
     </Dialog>
   );
@@ -231,8 +230,8 @@ function Section({
 }) {
   return (
     <section>
-      <h3 className="text-label">{title}</h3>
-      {note ? <p className="mt-1 text-xs text-muted-foreground">{note}</p> : null}
+      <h3 className="font-bold">{title}</h3>
+      {note ? <p className="mt-1 text-sm text-muted-foreground">{note}</p> : null}
       <div className="mt-2 space-y-2">{children}</div>
     </section>
   );
@@ -257,7 +256,7 @@ function ToggleRow({
   return (
     <label htmlFor={id} className="flex items-center justify-between gap-4 py-1 text-sm">
       <span className="min-w-0">
-        <span className="font-medium">{label}</span>
+        <span className="font-semibold">{label}</span>
         {description ? (
           <span className="mt-0.5 block text-muted-foreground">{description}</span>
         ) : null}
@@ -322,7 +321,7 @@ function describeUpdate(status: UpdateStatus): string {
     case "checking":
       return "Checking for updates…";
     case "available":
-      return `Update ${status.version} found — downloading.`;
+      return `Update ${status.version} found. Downloading it now.`;
     case "downloaded":
       return `Update ${status.version} is ready to install.`;
     default:

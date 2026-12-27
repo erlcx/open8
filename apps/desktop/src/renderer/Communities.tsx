@@ -49,20 +49,22 @@ export function CommunityMenu() {
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="sm" className="app-region-none min-w-0 gap-2 px-2">
             <CommunityCrest name={communityName(active)} logoUrl={active.branding?.logoUrl} className="size-5 rounded-sm text-xs" />
-            <span className="max-w-48 truncate">{communityName(active)}</span>
+            <span className="max-w-48 truncate font-semibold">{communityName(active)}</span>
             <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="min-w-64">
           <div className="max-h-80 overflow-y-auto">
             {saved.map((server) => (
-              <DropdownMenuItem key={server.url} onSelect={() => shell.openServer(server.url)}>
+              <DropdownMenuItem key={server.url} onSelect={() =>
+                  server.url === active.url ? shell.goHome() : shell.openServer(server.url)
+                }>
                 <CommunityCrest name={communityName(server)} logoUrl={server.branding?.logoUrl} />
                 <span className="min-w-0 flex-1">
-                  <span className="block max-w-56 truncate font-medium">
+                  <span className="block max-w-56 truncate font-semibold">
                     {communityName(server)}
                   </span>
-                  <span className="block max-w-56 truncate text-xs text-muted-foreground">
+                  <span className="block max-w-56 truncate text-muted-foreground">
                     {hostOf(server)}
                   </span>
                 </span>
@@ -101,8 +103,8 @@ export function WelcomeScreen() {
     <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-8">
       <div className="w-full max-w-sm">
         <img src={open8LogoUrl} alt="Open8" className="h-8 w-auto" />
-        <h1 className="mt-8 text-3xl font-semibold tracking-heading">Add your community</h1>
-        <p className="mb-6 mt-2 text-sm text-muted-foreground">
+        <h1 className="mt-6 text-2xl font-bold leading-[30px]">Add your community</h1>
+        <p className="mb-6 mt-1 text-muted-foreground">
           Use the address you open in your browser. Your staff can tell you what it is.
         </p>
         <AddCommunityForm />
