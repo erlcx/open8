@@ -62,7 +62,13 @@ const CREW_SUPERVISOR: PermissionKey[] = [
   "cad.calls.manage"
 ];
 const DISPATCHER: PermissionKey[] = [...RECRUIT, "cad.dispatch", "cad.calls.manage", "cad.bolos.manage"];
-const COMMAND: PermissionKey[] = ["cms.members.manage", "cms.ranks.manage", "cms.applications.review"];
+const COMMAND: PermissionKey[] = [
+  "cms.members.manage",
+  "cms.activity.manage",
+  "cms.warnings.manage",
+  "cms.ranks.manage",
+  "cms.applications.review"
+];
 
 const DEPARTMENTS: StarterDepartment[] = [
   {
@@ -156,6 +162,8 @@ const STAFF_RANKS: StarterRank[] = [
       "cms.departments.read",
       "cms.members.read",
       "cms.members.manage",
+      "cms.activity.manage",
+      "cms.warnings.manage",
       "cms.applications.manage"
     ],
     insignia: "rank-bar-1"

@@ -211,6 +211,7 @@ function normalizeCalls(raw: unknown): IncomingCall[] {
       externalId: callExternalId(callNumber, call.StartedAt),
       callNumber,
       callerRobloxId: caller === null || caller === undefined ? null : String(caller),
+      team: asString(call.Team) || null,
       description: asString(call.Description),
       startedAt,
       position:

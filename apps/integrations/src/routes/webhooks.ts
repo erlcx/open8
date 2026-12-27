@@ -1,8 +1,20 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 
 import { applyLivePartial, getLiveState } from "../live/store";
-import { applyErlcEvent, verifyErlcSignature } from "../providers/erlc-webhook";
-import { gameConnection } from "../lib/platform-api";
+import {
+  applyErlcEvent,
+  eventShape,
+  readChatCommand,
+  verifyErlcSignature
+} from "../providers/erlc-webhook";
+import { runErlcCommand } from "../providers/erlc";
+import { decryptSecret } from "../lib/crypto";
+import {
+  gameConnection,
+  reportGameEvent,
+  type ChatCommand,
+  type GameConnectionTarget
+} from "../lib/platform-api";
 
 interface WebhookParams {
   connectionId: string;
@@ -13,6 +25,32 @@ function headerValue(value: string | string[] | undefined): string {
     return value[0] ?? "";
   }
   return value ?? "";
+}
+
+/** Deliveries we've already acted on, by signature, until theirs is too old to be accepted. */
+const seen = new Map<string, number>();
+const REMEMBER_MS = 11 * 60 * 1000;
+
+/** Whether this very delivery came before: a retry, or someone replaying it. */
+function isRepeat(signature: string): boolean {
+  const now = Date.now();
+  for (const [key, at] of seen) {
+    if (now - at < REMEMBER_MS) break;
+    seen.delete(key);
+  }
+  const key = signature.toLowerCase();
+  if (seen.has(key)) return true;
+  seen.set(key, now);
+  return false;
+}
+
+/** The game takes one command every five seconds, so a reply that can't go out is dropped. */
+async function whisper(connection: GameConnectionTarget, name: string, message: string) {
+  if (!connection.credentials) return;
+  await runErlcCommand(
+    decryptSecret(connection.credentials),
+    `:pm ${name} ${message.replace(/\s+/g, " ").slice(0, 200)}`
+  );
 }
 
 /**
@@ -60,18 +98,38 @@ export async function registerWebhookRoutes(app: FastifyInstance) {
             .send({ error: { code: "validation_error", message: "Body is not JSON" } });
         }
 
+        if (isRepeat(signature)) return reply.status(200).send({ ok: true, applied: false });
+
+        const typed = readChatCommand(event);
         // Webhooks enrich a polled snapshot between polls; if none exists yet the
         // event is acknowledged and the poller will pick up full state shortly.
         const current = getLiveState();
         let applied = false;
-        if (current) {
+        if (current && !typed) {
           const partial = applyErlcEvent(current, event);
           if (partial) {
             applyLivePartial(partial);
             applied = true;
           }
         }
-        return reply.status(200).send({ ok: true, applied });
+        if (!applied && !typed) {
+          request.log.info({ shape: eventShape(event) }, "got a game event with nothing to do for");
+        }
+
+        const player = typed && current?.players.find(({ robloxId }) => robloxId === typed.robloxId);
+        const command: ChatCommand | null = typed && {
+          robloxId: typed.robloxId,
+          text: typed.text,
+          place: player?.location ?? null
+        };
+        // Acknowledged first: the game gives up on slow answers.
+        void reportGameEvent(connection.id, command)
+          .then((message) => {
+            const name = typed?.name ?? player?.name;
+            if (message && name) return whisper(connection, name, message);
+          })
+          .catch((err: unknown) => request.log.warn({ err }, "couldn't act on a game event"));
+        return reply.status(200).send({ ok: true, applied: applied || Boolean(typed) });
       }
     );
   });

@@ -2,6 +2,7 @@ import { relations, sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  date,
   index,
   integer,
   jsonb,
@@ -208,6 +209,13 @@ export const gameConnectionStatusEnum = pgEnum("game_connection_status", [
 ]);
 
 /** Dispatch call lifecycle (mirrors `callStatuses` in `@open8/types`). */
+export const leaveStatusEnum = pgEnum("leave_status", [
+  "pending",
+  "approved",
+  "denied",
+  "cancelled"
+]);
+
 export const callStatusEnum = pgEnum("call_status", [
   "pending",
   "assigned",
@@ -290,6 +298,16 @@ export const auditActionTypeEnum = pgEnum("audit_action_type", [
   "member.banned",
   "member.restored",
   "member.notes_updated",
+  "leave.requested",
+  "leave.approved",
+  "leave.denied",
+  "leave.cancelled",
+  "hours.adjusted",
+  "warning.issued",
+  "warning.withdrawn",
+  "warning.appealed",
+  "warning.appeal_accepted",
+  "warning.appeal_denied",
   "join_link.created",
   "join_link.revoked",
   "department.created",
@@ -475,7 +493,12 @@ export const community = pgTable(
     bannerUrl: text("banner_url"),
     /** `#rrggbb`, or null for each product's own colour. */
     accentColor: text("accent_color"),
+    /** Whose midnight it is when a day or week of duty hours starts. */
     timezone: text("timezone").notNull().default("UTC"),
+    /** The day hours are counted from each week: 0 is Sunday. */
+    weekStartsOn: integer("week_starts_on").notNull().default(1),
+    /** Staff are told when someone's warnings add up to this. Null for no limit. */
+    warningPointLimit: integer("warning_point_limit"),
     discordInviteUrl: text("discord_invite_url"),
     erlcServerCode: text("erlc_server_code"),
     accessMode: communityAccessModeEnum("access_mode").notNull().default("private"),
@@ -503,9 +526,6 @@ export const communityMemberships = pgTable(
     displayName: text("display_name"),
     robloxUserId: text("roblox_user_id"),
     robloxUsername: text("roblox_username"),
-    certifications: jsonb("certifications").$type<Record<string, unknown>[]>().notNull().default([]),
-    infractions: jsonb("infractions").$type<Record<string, unknown>[]>().notNull().default([]),
-    activity: jsonb("activity").$type<Record<string, unknown>>().notNull().default({}),
     applicationHistory: jsonb("application_history").$type<Record<string, unknown>[]>().notNull().default([]),
     notes: text("notes"),
     joinedAt: timestamp("joined_at", { withTimezone: true }),
@@ -688,6 +708,11 @@ export const ranks = pgTable(
      * Null for normal ranks.
      */
     systemKey: text("system_key"),
+    /**
+     * On-duty minutes this rank asks for each week: in its department, or in any for a
+     * community rank. Null when it asks for none.
+     */
+    weeklyMinutes: integer("weekly_minutes"),
     ...timestamps,
     ...archiveFields
   },
@@ -995,6 +1020,9 @@ export const gameConnections = pgTable(
     }),
     lastError: text("last_error"),
     lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+    /** When the game last told us about an event, and when we last read a chat command in one. */
+    lastEventAt: timestamp("last_event_at", { withTimezone: true }),
+    lastCommandAt: timestamp("last_command_at", { withTimezone: true }),
     ...timestamps,
     ...archiveFields
   },
@@ -1219,6 +1247,107 @@ export const panicAlerts = pgTable(
     openMemberIdx: uniqueIndex("panic_alerts_open_member_idx")
       .on(table.membershipId)
       .where(sql`${table.clearedAt} is null`)
+  })
+);
+
+/**
+ * Time staff added to, or took off, someone's duty hours, e.g. when they forgot to go off
+ * duty. The sessions themselves stay as they happened.
+ */
+export const dutyAdjustments = pgTable(
+  "duty_adjustments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    membershipId: uuid("membership_id")
+      .notNull()
+      .references(() => communityMemberships.id, { onDelete: "cascade" }),
+    departmentId: uuid("department_id").references(() => departments.id, { onDelete: "cascade" }),
+    /** The day it counts towards, in the community's time zone. */
+    day: date("day", { mode: "string" }).notNull(),
+    /** Negative to take time off. */
+    minutes: integer("minutes").notNull(),
+    reason: text("reason").notNull(),
+    createdByAccountId: uuid("created_by_account_id").references(() => platformAccounts.id, {
+      onDelete: "set null"
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  (table) => ({
+    memberDayIdx: index("duty_adjustments_member_day_idx").on(table.membershipId, table.day)
+  })
+);
+
+/** Someone asking not to be counted on for a while. Approved days ask for no duty hours. */
+export const leaveRequests = pgTable(
+  "leave_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    membershipId: uuid("membership_id")
+      .notNull()
+      .references(() => communityMemberships.id, { onDelete: "cascade" }),
+    /** First and last day away, in the community's time zone. */
+    startsOn: date("starts_on", { mode: "string" }).notNull(),
+    endsOn: date("ends_on", { mode: "string" }).notNull(),
+    reason: text("reason").notNull(),
+    status: leaveStatusEnum("status").notNull().default("pending"),
+    /** What staff said with their decision. */
+    answer: text("answer"),
+    decidedByAccountId: uuid("decided_by_account_id").references(() => platformAccounts.id, {
+      onDelete: "set null"
+    }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  (table) => ({
+    memberIdx: index("leave_requests_member_idx").on(table.membershipId, table.startsOn),
+    statusIdx: index("leave_requests_status_idx").on(table.status),
+    order: check("leave_requests_order", sql`${table.endsOn} >= ${table.startsOn}`)
+  })
+);
+
+/**
+ * A warning staff gave someone. It counts until it expires or is withdrawn, and the member
+ * can appeal it once.
+ */
+export const warnings = pgTable(
+  "warnings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    membershipId: uuid("membership_id")
+      .notNull()
+      .references(() => communityMemberships.id, { onDelete: "cascade" }),
+    /** The department it's about, whose leads can see it. Null when it's the community's. */
+    departmentId: uuid("department_id").references(() => departments.id, { onDelete: "set null" }),
+    points: integer("points").notNull(),
+    reason: text("reason").notNull(),
+    /** Null when it never runs out. */
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    issuedByAccountId: uuid("issued_by_account_id").references(() => platformAccounts.id, {
+      onDelete: "set null"
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    withdrawnAt: timestamp("withdrawn_at", { withTimezone: true }),
+    withdrawnByAccountId: uuid("withdrawn_by_account_id").references(() => platformAccounts.id, {
+      onDelete: "set null"
+    }),
+    appeal: text("appeal"),
+    appealedAt: timestamp("appealed_at", { withTimezone: true }),
+    /** What staff answered. An accepted appeal also withdraws the warning. */
+    appealAnswer: text("appeal_answer"),
+    appealAcceptedAt: timestamp("appeal_accepted_at", { withTimezone: true }),
+    appealDeniedAt: timestamp("appeal_denied_at", { withTimezone: true }),
+    appealDecidedByAccountId: uuid("appeal_decided_by_account_id").references(
+      () => platformAccounts.id,
+      { onDelete: "set null" }
+    )
+  },
+  (table) => ({
+    memberIdx: index("warnings_member_idx").on(table.membershipId, table.createdAt),
+    openAppealIdx: index("warnings_open_appeal_idx")
+      .on(table.appealedAt)
+      .where(
+        sql`${table.appealedAt} is not null and ${table.appealAcceptedAt} is null and ${table.appealDeniedAt} is null`
+      )
   })
 );
 
@@ -1734,7 +1863,7 @@ export const imageScopeEnum = pgEnum("image_scope", imageScopes);
  * calibration).
  */
 export const platformImageAssets = pgTable("platform_image_assets", {
-  /** Stable manifest asset id (e.g. "rank-chevron-1", "erlc-map-fall"). */
+  /** Stable manifest asset id (e.g. "rank-chevron-1", "erlc-map"). */
   id: text("id").primaryKey(),
   label: text("label").notNull(),
   /** Resolved public CDN URL. */

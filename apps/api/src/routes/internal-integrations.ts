@@ -5,6 +5,8 @@ import { isInternalSecret } from "@open8/service-config";
 
 import { findCommunity } from "../lib/access";
 import { unauthorized, validationError } from "../lib/errors";
+import { runMemberCommand } from "../lib/game-commands";
+import { requireUuid } from "../lib/parse";
 
 function requiredString(value: unknown, field: string): string {
   if (typeof value !== "string" || value.trim().length === 0) {
@@ -75,6 +77,44 @@ export async function registerInternalIntegrationRoutes(app: FastifyInstance) {
           )
         );
       return { ok: true };
+    });
+
+    /**
+     * The game told the integrations service about something. `command` is there when it
+     * was a member typing in chat; `reply` is what to tell them.
+     */
+    internal.post("/internal/integrations/connections/:id/event", async (request) => {
+      const { id } = request.params as { id: string };
+      const { command } = (request.body ?? {}) as { command?: Record<string, unknown> };
+      const now = new Date();
+      const [connection] = await db
+        .update(schema.gameConnections)
+        .set({ lastEventAt: now, ...(command ? { lastCommandAt: now } : {}) })
+        .where(
+          and(
+            eq(schema.gameConnections.id, requireUuid(id, "id")),
+            ne(schema.gameConnections.status, "disconnected"),
+            isNull(schema.gameConnections.archivedAt)
+          )
+        )
+        .returning({ id: schema.gameConnections.id });
+      if (!connection || !command) return { reply: null };
+
+      const place = (command.place ?? {}) as Record<string, unknown>;
+      const word = (value: unknown) => (typeof value === "string" ? value : undefined);
+      const reply = await runMemberCommand(
+        {
+          robloxId: requiredString(command.robloxId, "robloxId"),
+          text: requiredString(command.text, "text"),
+          place: {
+            postal: word(place.postal),
+            street: word(place.street),
+            building: word(place.building)
+          }
+        },
+        request.log
+      );
+      return { reply };
     });
   });
 }

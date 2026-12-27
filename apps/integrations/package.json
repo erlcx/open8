@@ -7,7 +7,8 @@
     "build": "tsup --config tsup.config.ts",
     "dev": "tsx watch src/server.ts",
     "start": "node dist/server.js",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
   },
   "dependencies": {
     "@open8/service-config": "workspace:*",
@@ -20,6 +21,7 @@
     "@types/node": "^24.0.10",
     "tsup": "^8.4.0",
     "tsx": "^4.20.3",
-    "typescript": "^5.9.2"
+    "typescript": "^5.9.2",
+    "vitest": "^3.2.4"
   }
 }

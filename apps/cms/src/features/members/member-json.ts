@@ -1,38 +1,10 @@
 /**
- * `certifications`, `infractions`, and `applicationHistory` are JSON columns on a
- * membership, so the API hands them back as untyped records. These readers pull
- * out the fields that are actually written and drop anything malformed rather
- * than rendering `[object Object]` — a row that can't be read is a row we don't show.
+ * `applicationHistory` is a JSON column on a membership, so the API hands it back untyped.
+ * This reads the fields that are written and leaves out a row that can't be read.
  */
 
 function str(value: unknown): string | null {
   return typeof value === "string" && value.trim() !== "" ? value : null;
-}
-
-export interface MemberCertification {
-  name: string;
-  issuedAt: string | null;
-  issuedBy: string | null;
-}
-
-export function readCertifications(rows: Record<string, unknown>[] = []): MemberCertification[] {
-  return rows.flatMap((row) => {
-    const name = str(row.name);
-    return name ? [{ name, issuedAt: str(row.issuedAt), issuedBy: str(row.issuedBy) }] : [];
-  });
-}
-
-export interface MemberInfraction {
-  type: string;
-  reason: string | null;
-  at: string | null;
-}
-
-export function readInfractions(rows: Record<string, unknown>[] = []): MemberInfraction[] {
-  return rows.flatMap((row) => {
-    const type = str(row.type);
-    return type ? [{ type, reason: str(row.reason), at: str(row.at) }] : [];
-  });
 }
 
 export interface MemberApplicationRecord {

@@ -53,3 +53,21 @@ export async function gameConnection(): Promise<GameConnectionTarget | null> {
   );
   return result.connection;
 }
+
+export interface ChatCommand {
+  robloxId: string;
+  text: string;
+  place: { postal?: string; street?: string; building?: string } | null;
+}
+
+/** Report an event the game sent, and get what to tell the member who typed a command. */
+export async function reportGameEvent(
+  connectionId: string,
+  command: ChatCommand | null
+): Promise<string | null> {
+  const result = await json<{ reply: string | null }>(
+    `/internal/integrations/connections/${connectionId}/event`,
+    { method: "POST", body: JSON.stringify(command ? { command } : {}) }
+  );
+  return result.reply;
+}

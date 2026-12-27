@@ -73,6 +73,7 @@ function parseIncomingCall(event: Record<string, unknown>): IncomingCall | null 
     externalId: callExternalId(callNumber, startedRaw),
     callNumber,
     callerRobloxId: caller === null || caller === undefined ? null : String(caller),
+    team: asString(event.Team ?? event.team) || null,
     description: asString(event.Description ?? event.description),
     startedAt: new Date(asNumber(startedRaw) * 1000).toISOString(),
     position: position.length >= 2 ? { x: asNumber(position[0]), z: asNumber(position[1]) } : null,
@@ -151,4 +152,49 @@ export function applyErlcEvent(
   }
 
   return null;
+}
+
+/**
+ * A chat message starting with ";" and who typed it. PRC doesn't publish what these
+ * deliveries look like, so this goes by the values and not by their names: the message is
+ * the text that starts with ";", and a player is always "Name:RobloxId".
+ */
+export function readChatCommand(
+  rawEvent: unknown
+): { robloxId: string; name: string | null; text: string } | null {
+  let text: string | null = null;
+  let player: { name: string; id: string } | null = null;
+  let playerId: string | null = null;
+
+  const visit = (value: unknown, key: string, depth: number) => {
+    if (depth > 6) return;
+    if (typeof value === "string") {
+      const trimmed = value.trim();
+      if (trimmed.startsWith(";")) text ??= trimmed.slice(0, 500);
+      else if (/^[A-Za-z0-9_]{3,20}:\d+$/.test(trimmed)) player ??= splitNameId(trimmed);
+    }
+    if (/^(player|user|roblox|sender)_?(id)?$/i.test(key) && /^\d+$/.test(String(value))) {
+      playerId ??= String(value);
+    }
+    if (value && typeof value === "object") {
+      for (const [name, child] of Object.entries(value)) visit(child, name, depth + 1);
+    }
+  };
+  visit(rawEvent, "", 0);
+
+  const found = player as { name: string; id: string } | null;
+  const robloxId = found?.id ?? playerId;
+  return text && robloxId ? { robloxId, name: found?.name ?? null, text } : null;
+}
+
+/** The names of an event's fields without what's in them, to log one we couldn't read. */
+export function eventShape(value: unknown, depth = 0): unknown {
+  if (Array.isArray(value)) return value.slice(0, 1).map((entry) => eventShape(entry, depth + 1));
+  if (value && typeof value === "object") {
+    if (depth > 6) return "object";
+    return Object.fromEntries(
+      Object.entries(value).map(([key, child]) => [key, eventShape(child, depth + 1)])
+    );
+  }
+  return typeof value;
 }

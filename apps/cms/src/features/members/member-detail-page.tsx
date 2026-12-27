@@ -39,7 +39,7 @@ import { MemberAvatar } from "./member-avatar";
 import { MemberDepartmentsCard } from "./member-departments-card";
 import { MemberDiscordCard } from "./member-discord-card";
 import { MemberHistoryCard } from "./member-history";
-import { humanize, readApplicationHistory, readCertifications, readInfractions } from "./member-json";
+import { humanize, readApplicationHistory } from "./member-json";
 import { MemberStatusIndicator } from "./member-status-indicator";
 
 export function MemberDetailPage() {
@@ -119,8 +119,6 @@ function MemberFile({ member }: { member: MemberDetail }) {
         <Stack gap="lg">
           {viewer.canReadRecords || isSelf ? <CharactersCard membershipId={member.id} /> : null}
           <ApplicationsCard member={member} />
-          <CertificationsCard member={member} />
-          <InfractionsCard member={member} />
           <MemberHistoryCard membershipId={member.id} accountId={member.accountId} />
         </Stack>
       </div>
@@ -307,40 +305,3 @@ function ApplicationsCard({ member }: { member: MemberDetail }) {
   );
 }
 
-function CertificationsCard({ member }: { member: MemberDetail }) {
-  const certifications = readCertifications(member.certifications);
-  if (certifications.length === 0) return null;
-  return (
-    <ListCard title="Certifications">
-      {certifications.map((certification) => (
-        <ListRow
-          key={`${certification.name}-${certification.issuedAt ?? ""}`}
-          aside={certification.issuedAt ? formatDate(certification.issuedAt) : null}
-        >
-          <span className="font-semibold">{certification.name}</span>
-          {certification.issuedBy ? (
-            <span className="text-muted-foreground"> from {certification.issuedBy}</span>
-          ) : null}
-        </ListRow>
-      ))}
-    </ListCard>
-  );
-}
-
-function InfractionsCard({ member }: { member: MemberDetail }) {
-  const infractions = readInfractions(member.infractions);
-  if (infractions.length === 0) return null;
-  return (
-    <ListCard title="Infractions">
-      {infractions.map((infraction, index) => (
-        <ListRow
-          key={`${infraction.type}-${infraction.at ?? index}`}
-          aside={infraction.at ? formatDate(infraction.at) : null}
-        >
-          <span className="block font-semibold">{humanize(infraction.type)}</span>
-          {infraction.reason ? <span className="block text-muted-foreground">{infraction.reason}</span> : null}
-        </ListRow>
-      ))}
-    </ListCard>
-  );
-}

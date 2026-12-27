@@ -595,9 +595,6 @@ function serializeMemberSummary(
   return {
     ...memberIdentity(membership),
     notes: membership.notes,
-    certifications: membership.certifications,
-    infractions: membership.infractions,
-    activity: membership.activity,
     applicationHistory: membership.applicationHistory,
     removedAt: membership.removedAt,
     removedByAccountId: membership.removedByAccountId,

@@ -228,9 +228,7 @@ export interface MemberSummary {
   robloxUsername: string | null;
   /** Staff-only, so missing for everyone else: these and the two below. */
   notes?: string | null;
-  infractions?: Record<string, unknown>[];
   applicationHistory?: Record<string, unknown>[];
-  certifications?: Record<string, unknown>[];
   joinedAt: string | null;
   removedAt: string | null;
   removedByAccountId: string | null;

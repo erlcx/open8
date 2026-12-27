@@ -40,6 +40,8 @@ function toSafeView(row: GameConnection) {
     authorizationUrl,
     lastError: row.lastError,
     lastSyncedAt: row.lastSyncedAt,
+    lastEventAt: row.lastEventAt,
+    lastCommandAt: row.lastCommandAt,
     connectedByAccountId: row.connectedByAccountId,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt
@@ -137,6 +139,8 @@ export async function registerIntegrationRoutes(app: FastifyInstance) {
         connectedByAccountId: context.account.id,
         lastError: null,
         lastSyncedAt: now,
+        lastEventAt: null,
+        lastCommandAt: null,
         archivedAt: null,
         archivedByAccountId: null,
         updatedAt: now

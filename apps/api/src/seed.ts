@@ -723,13 +723,6 @@ async function main() {
           robloxUserId: userId,
           robloxUsername: username,
           notes: chance(0.3) ? pick(NOTES) : null,
-          certifications: chance(0.4)
-            ? [{ name: "Field Training Program", issuedAt: isoDate(joinedAt), issuedBy: owner.displayName }]
-            : [],
-          infractions:
-            status === "suspended"
-              ? [{ type: "suspension", reason: "Conduct review", at: isoDate(daysAgo(randInt(1, 30))) }]
-              : [],
           joinedAt,
           removedAt: removed ? daysAgo(randInt(1, 30)) : null,
           removedByAccountId: removed ? owner.id : null

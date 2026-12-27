@@ -2,6 +2,8 @@ export const cmsPermissionKeys = [
   "cms.community.update",
   "cms.members.read",
   "cms.members.manage",
+  "cms.activity.manage",
+  "cms.warnings.manage",
   "cms.departments.read",
   "cms.departments.manage",
   "cms.ranks.manage",
@@ -93,6 +95,8 @@ export const permissionDefinitions: readonly PermissionDefinition[] = [
 
   { key: "cms.members.read", label: "View members", description: "See who's in the department.", group: "Members", tier: "department" },
   { key: "cms.members.manage", label: "Manage members", description: "Add and remove people, and set their rank and callsign.", group: "Members", tier: "department" },
+  { key: "cms.activity.manage", label: "Manage hours and leave", description: "See everyone's duty hours, correct them, and answer leave requests.", group: "Members", tier: "department" },
+  { key: "cms.warnings.manage", label: "Manage warnings", description: "See and give warnings, and answer appeals.", group: "Members", tier: "department" },
 
   // Applications: review/edit act on one department's forms; read/manage are community-wide.
   { key: "cms.applications.review", label: "Review applications", description: "Read and decide on applications to this department.", group: "Applications", tier: "department" },

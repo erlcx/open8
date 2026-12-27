@@ -213,104 +213,15 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
     "/v1/cad/calls",
     async (request: FastifyRequest) => {
       const { access, context } = await requireCadAccess(request);
-      const capabilities = caps(access);
-      const operator = isBoardOperator(capabilities);
-      const selfDispatch = !operator && isSelfDispatcher(capabilities);
-      if (!operator && !selfDispatch) throw forbidden();
-      // Whoever runs the board may still start a call as their own unit, or send others.
-      const attachOwn =
-        selfDispatch || optionalBoolean(parseObject(request.body).attachOwnUnit, "attachOwnUnit");
-      const sendUnitIds = operator ? parseUnitIds(parseObject(request.body).unitIds) : [];
-
+      requireCallStart(access);
+      const body = parseObject(request.body);
       const { callPriorities } = await loadCadLists();
-      const input = parseCallBody(request.body, { requireCore: true, callPriorities });
-
-      // Converting an in-game 911 is a board action, not a self-dispatch one.
-      if (selfDispatch && input.externalRef) {
-        throw forbidden();
-      }
-
-      const call = await changeBoard(async (tx) => {
-        if (input.externalRef) {
-          const duplicate = await tx.query.cadCalls.findFirst({
-            where: eq(schema.cadCalls.externalRef, input.externalRef)
-          });
-          if (duplicate) {
-            throw conflict("That in-game call has already been converted.");
-          }
-        }
-
-        // A self-dispatched call attaches to the caller's on-duty unit.
-        const ownUnit = attachOwn ? await findOwnActiveUnit(access.membership.id, tx) : null;
-        const selfUnit = ownUnit && (await lockActiveUnit(tx, ownUnit.id));
-        if (attachOwn && !selfUnit) {
-          throw blocked("Go on duty to start your own call.");
-        }
-
-        const units = selfUnit ? [selfUnit] : [];
-        for (const id of sendUnitIds) {
-          if (id !== selfUnit?.id) units.push(await lockActiveUnit(tx, id));
-        }
-
-        const callNumber = await nextCallNumber(tx);
-        const [created] = await tx
-          .insert(schema.cadCalls)
-          .values({
-            callNumber,
-            type: input.type!,
-            priority: input.priority ?? callPriorities.find((priority) => priority.isDefault)!.key,
-            description: input.description!,
-            location: input.location ?? null,
-            postal: input.postal ?? null,
-            plate: input.plate ?? null,
-            externalRef: input.externalRef ?? null,
-            status: units.length > 0 ? "assigned" : "pending",
-            createdByAccountId: context.account.id
-          })
-          .returning();
-
-        await writeAudit(tx, {
-          actorAccountId: context.account.id,
-          area: "cad",
-          action: "call.created",
-          objectType: "cad_call",
-          objectId: created.id,
-          metadata: { callNumber, externalRef: created.externalRef, selfDispatched: Boolean(selfUnit) }
-        });
-
-        for (const unit of units) {
-          const selfDispatched = unit === selfUnit;
-          await moveUnitToCall(
-            tx,
-            unit,
-            created.id,
-            `${selfDispatched ? "Self-dispatched" : "Assigned"} to call #${callNumber}`,
-            context.account.id
-          );
-          await writeAudit(tx, {
-            actorAccountId: context.account.id,
-            area: "cad",
-            action: "call.unit_assigned",
-            objectType: "cad_call",
-            objectId: created.id,
-            metadata: { unitId: unit.id, callNumber, selfDispatched }
-          });
-        }
-
-        return created;
-      });
-
-      await publishDispatchSnapshot();
-      notifyCadEvent(access.community, "calls", {
-        title: `Call #${call.callNumber}: ${call.type}`,
-        description:
-          [
-            call.description,
-            call.location && `Location: ${call.location}${call.postal ? ` (${call.postal})` : ""}`,
-            `Priority: ${optionLabel(callPriorities, call.priority)}`
-          ]
-            .filter(Boolean)
-            .join("\n")
+      const input = parseCallBody(body, { requireCore: true, callPriorities });
+      const call = await createCall(access, {
+        ...input,
+        type: input.type!,
+        attachOwnUnit: optionalBoolean(body.attachOwnUnit, "attachOwnUnit"),
+        unitIds: parseUnitIds(body.unitIds)
       });
       return { call };
     }
@@ -639,6 +550,114 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
   );
 }
 
+/**
+ * Put a call on the board. Whoever runs the board creates it for anyone; a
+ * self-dispatcher (`cad.calls.self`) starts their own, which their on-duty unit is on.
+ */
+export async function createCall(
+  access: CommunityAccess,
+  input: CallBody & { type: string; attachOwnUnit?: boolean; unitIds?: string[] }
+) {
+  const capabilities = caps(access);
+  const operator = isBoardOperator(capabilities);
+  const selfDispatch = !operator;
+  requireCallStart(access);
+  // Whoever runs the board may still start a call as their own unit, or send others.
+  const attachOwn = selfDispatch || input.attachOwnUnit;
+  const sendUnitIds = operator ? (input.unitIds ?? []) : [];
+
+  const { callPriorities } = await loadCadLists();
+
+  // Converting an in-game 911 is a board action, not a self-dispatch one.
+  if (selfDispatch && input.externalRef) {
+    throw forbidden();
+  }
+
+  const call = await changeBoard(async (tx) => {
+    if (input.externalRef) {
+      const duplicate = await tx.query.cadCalls.findFirst({
+        where: eq(schema.cadCalls.externalRef, input.externalRef)
+      });
+      if (duplicate) {
+        throw conflict("That in-game call has already been converted.");
+      }
+    }
+
+    // A self-dispatched call attaches to the caller's on-duty unit.
+    const ownUnit = attachOwn ? await findOwnActiveUnit(access.membership.id, tx) : null;
+    const selfUnit = ownUnit && (await lockActiveUnit(tx, ownUnit.id));
+    if (attachOwn && !selfUnit) {
+      throw blocked("Go on duty to start your own call.");
+    }
+
+    const units = selfUnit ? [selfUnit] : [];
+    for (const id of sendUnitIds) {
+      if (id !== selfUnit?.id) units.push(await lockActiveUnit(tx, id));
+    }
+
+    const callNumber = await nextCallNumber(tx);
+    const [created] = await tx
+      .insert(schema.cadCalls)
+      .values({
+        callNumber,
+        type: input.type,
+        priority: input.priority ?? callPriorities.find((priority) => priority.isDefault)!.key,
+        description: input.description ?? "",
+        location: input.location ?? null,
+        postal: input.postal ?? null,
+        plate: input.plate ?? null,
+        externalRef: input.externalRef ?? null,
+        status: units.length > 0 ? "assigned" : "pending",
+        createdByAccountId: access.membership.accountId
+      })
+      .returning();
+
+    await writeAudit(tx, {
+      actorAccountId: access.membership.accountId,
+      area: "cad",
+      action: "call.created",
+      objectType: "cad_call",
+      objectId: created.id,
+      metadata: { callNumber, externalRef: created.externalRef, selfDispatched: Boolean(selfUnit) }
+    });
+
+    for (const unit of units) {
+      const selfDispatched = unit === selfUnit;
+      await moveUnitToCall(
+        tx,
+        unit,
+        created.id,
+        `${selfDispatched ? "Self-dispatched" : "Assigned"} to call #${callNumber}`,
+        access.membership.accountId
+      );
+      await writeAudit(tx, {
+        actorAccountId: access.membership.accountId,
+        area: "cad",
+        action: "call.unit_assigned",
+        objectType: "cad_call",
+        objectId: created.id,
+        metadata: { unitId: unit.id, callNumber, selfDispatched }
+      });
+    }
+
+    return created;
+  });
+
+  await publishDispatchSnapshot();
+  notifyCadEvent(access.community, "calls", {
+    title: `Call #${call.callNumber}: ${call.type}`,
+    description:
+      [
+        call.description,
+        call.location && `Location: ${call.location}${call.postal ? ` (${call.postal})` : ""}`,
+        `Priority: ${optionLabel(callPriorities, call.priority)}`
+      ]
+        .filter(Boolean)
+        .join("\n")
+  });
+  return call;
+}
+
 // --- access + capability gates ------------------------------------------------
 
 async function requireCadAccess(request: FastifyRequest) {
@@ -674,6 +693,11 @@ function isUnitManager(c: CadCapabilities): boolean {
  */
 function isSelfDispatcher(c: CadCapabilities): boolean {
   return c.canSelfDispatch && isUnitManager(c);
+}
+
+function requireCallStart(access: CommunityAccess) {
+  const c = caps(access);
+  if (!isBoardOperator(c) && !isSelfDispatcher(c)) throw forbidden();
 }
 
 function requireUnitsManage(access: CommunityAccess) {

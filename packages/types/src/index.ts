@@ -370,6 +370,16 @@ export const auditActionTypes = [
   "member.banned",
   "member.restored",
   "member.notes_updated",
+  "leave.requested",
+  "leave.approved",
+  "leave.denied",
+  "leave.cancelled",
+  "hours.adjusted",
+  "warning.issued",
+  "warning.withdrawn",
+  "warning.appealed",
+  "warning.appeal_accepted",
+  "warning.appeal_denied",
   "join_link.created",
   "join_link.revoked",
   "department.created",
@@ -785,7 +795,7 @@ export interface CommunityImage {
  * pickers; never editable or deletable by a community.
  */
 export interface PlatformImageAsset {
-  /** Stable manifest asset id (e.g. "rank-chevron-1", "erlc-map-fall"). */
+  /** Stable manifest asset id (e.g. "rank-chevron-1", "erlc-map"). */
   id: string;
   label: string;
   url: string;
@@ -848,6 +858,8 @@ export interface IncomingCall {
   externalId: string;
   callNumber: number;
   callerRobloxId: string | null;
+  /** The service the caller asked for, as the game names it ("Police"). */
+  team?: string | null;
   description: string;
   startedAt: string;
   position?: { x: number; z: number } | null;
@@ -1108,3 +1120,7 @@ export const radioMetadataActionTypes = [
   "connection_failed"
 ] as const;
 export type RadioMetadataActionType = (typeof radioMetadataActionTypes)[number];
+
+/** Where a leave request is at. */
+export const leaveStatuses = ["pending", "approved", "denied", "cancelled"] as const;
+export type LeaveStatus = (typeof leaveStatuses)[number];

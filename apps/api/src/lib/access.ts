@@ -202,7 +202,7 @@ export async function loadActiveRanks(tx: DbExecutor, membershipId: string) {
     );
 }
 
-/** What anyone who can see a member may know: no staff notes, infractions, or history. */
+/** What anyone who can see a member may know: no staff notes, warnings, or history. */
 export function memberIdentity(membership: typeof schema.communityMemberships.$inferSelect) {
   return {
     id: membership.id,
