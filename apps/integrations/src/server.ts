@@ -1,6 +1,7 @@
 import "./lib/load-env";
 import Fastify from "fastify";
 import cors from "@fastify/cors";
+import { isInternalSecret } from "@open8/service-config";
 
 import { env } from "./lib/env";
 import { ApiError, sendApiError } from "./lib/errors";
@@ -17,18 +18,6 @@ await app.register(cors, {
   credentials: true,
   methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization"]
-});
-
-// Every /internal route is server-to-server only: gated by the shared secret.
-app.addHook("preHandler", async (request, reply) => {
-  if (!request.url.startsWith("/internal/")) {
-    return;
-  }
-  if (request.headers["x-internal-secret"] !== env.internalSecret) {
-    return reply
-      .status(401)
-      .send({ error: { code: "unauthorized", message: "Invalid internal secret" } });
-  }
 });
 
 app.setErrorHandler((error, _request, reply) => {
@@ -50,17 +39,6 @@ app.get("/health", async () => ({
 }));
 
 /**
- * Server-to-server readiness handshake: lets the API/CAD confirm the integrations
- * service is reachable AND the shared internal secret matches before connection
- * management and live transport rely on it. Gated by the /internal
- * secret preHandler above.
- */
-app.get("/internal/health", async () => ({
-  ok: true,
-  service: "open8-integrations"
-}));
-
-/**
  * Session-authed identity echo. Proves the shared auth-session context: the CAD's
  * live read/stream routes build on this to enforce CAD access.
  */
@@ -73,9 +51,26 @@ app.get("/v1/me", async (request) => {
   };
 });
 
-// Game connection ops (secret-gated) + the public, signature-verified webhook +
-// the CAD-access-gated live read/stream.
-await registerInternalConnectionRoutes(app);
+// Server-to-server only. The hook covers everything registered here, however its URL is spelled.
+await app.register(async (internal) => {
+  internal.addHook("preHandler", async (request, reply) => {
+    if (!isInternalSecret(request.headers["x-internal-secret"])) {
+      return reply
+        .status(401)
+        .send({ error: { code: "unauthorized", message: "Invalid internal secret" } });
+    }
+  });
+
+  /** Lets the API confirm the service is reachable and the shared secret matches. */
+  internal.get("/internal/health", async () => ({
+    ok: true,
+    service: "open8-integrations"
+  }));
+
+  await registerInternalConnectionRoutes(internal);
+});
+
+// The public, signature-verified webhook + the CAD-access-gated live read/stream.
 await registerLiveRoutes(app);
 await registerWebhookRoutes(app);
 
