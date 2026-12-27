@@ -44,7 +44,9 @@ export interface AppTopBarProps {
   onSignOut: () => void | Promise<void>;
   /** Opens the app's menu on screens too narrow to keep it open. */
   menuSlot?: ReactNode;
-  /** Centred content, e.g. CAD's duty widget. */
+  /** The app's own screens, beside the way to the other apps. */
+  navSlot?: ReactNode;
+  /** Centred content, e.g. the CAD's search. */
   centerSlot?: ReactNode;
   /** Right-aligned status, e.g. Radio's connection strip. */
   statusSlot?: ReactNode;
@@ -67,6 +69,7 @@ export function AppTopBar({
   onAccountSettings,
   onSignOut,
   menuSlot,
+  navSlot,
   centerSlot,
   statusSlot
 }: AppTopBarProps) {
@@ -88,15 +91,16 @@ export function AppTopBar({
   const menu = menuSlot ? <div className="-ml-2 shrink-0 md:hidden">{menuSlot}</div> : null;
 
   if (isDesktopShell()) {
-    if (!menuSlot && !centerSlot && !statusSlot) return null;
+    if (!menuSlot && !navSlot && !centerSlot && !statusSlot) return null;
     return (
       <div
         className={cn(
           "flex h-11 shrink-0 items-center gap-4 bg-card px-4",
-          !centerSlot && !statusSlot && "md:hidden"
+          !navSlot && !centerSlot && !statusSlot && "md:hidden"
         )}
       >
         {menu}
+        {navSlot}
         <div className="flex min-w-0 flex-1 justify-center">{centerSlot}</div>
         {statusSlot}
       </div>
@@ -137,6 +141,8 @@ export function AppTopBar({
             ))}
           </nav>
         ) : null}
+
+        {navSlot}
 
         {centerSlot ? <div className="flex min-w-0 flex-1 justify-center">{centerSlot}</div> : <TopNavSpacer />}
 

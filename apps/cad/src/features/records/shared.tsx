@@ -3,7 +3,7 @@ import { Badge } from "@open8/ui";
 import type { MemberStatus } from "@open8/types";
 
 import type { FieldDefinition, LeoRecordType } from "../../lib/api";
-import { TextLink } from "../workspace/section";
+import { TextLink } from "../../components/section";
 
 /** Shared records presentation: names for stored statuses, and the danger signals. */
 

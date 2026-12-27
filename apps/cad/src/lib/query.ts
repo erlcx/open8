@@ -1,4 +1,5 @@
-import type { QueryClient } from "@tanstack/react-query";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
+import type { PanicAlert } from "@open8/types";
 
 import { api } from "./api";
 
@@ -17,6 +18,7 @@ export const REALTIME_STALE_TIME = Infinity;
 export const cadKeys = {
   units: () => ["cad", "units"] as const,
   calls: () => ["cad", "calls"] as const,
+  panics: () => ["cad", "panics"] as const,
   openCalls: () => ["cad", "calls", "open"] as const,
   callsByStatus: (status: string) =>
     ["cad", "calls", "status", status] as const,
@@ -40,6 +42,15 @@ export function openCallsQuery() {
     queryFn: () => api.listCalls(),
     staleTime: REALTIME_STALE_TIME
   };
+}
+
+/** Everyone calling for help. Only the websocket and the bootstrap fill this in. */
+export function usePanics(): PanicAlert[] {
+  return useQuery<PanicAlert[]>({
+    queryKey: cadKeys.panics(),
+    queryFn: async () => (await api.getCadBootstrap()).dispatch?.panics ?? [],
+    staleTime: REALTIME_STALE_TIME
+  }).data ?? [];
 }
 
 export function invalidateUnits(queryClient: QueryClient): void {

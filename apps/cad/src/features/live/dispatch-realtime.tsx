@@ -74,6 +74,7 @@ export function DispatchRealtimeProvider({
         if (hadConnection.current) {
           invalidateUnits(queryClient);
           invalidateCalls(queryClient);
+          void queryClient.invalidateQueries({ queryKey: cadKeys.panics() });
           void queryClient.invalidateQueries({ queryKey: ["cad", "call"] });
         }
         hadConnection.current = true;
@@ -158,4 +159,5 @@ function parseRealtimeEvent(value: unknown): CadRealtimeEvent | null {
 function applyDispatchSnapshot(queryClient: QueryClient, snapshot: CadDispatchSnapshot) {
   queryClient.setQueryData(cadKeys.units(), snapshot.units);
   queryClient.setQueryData(cadKeys.openCalls(), snapshot.calls);
+  queryClient.setQueryData(cadKeys.panics(), snapshot.panics);
 }

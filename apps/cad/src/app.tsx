@@ -5,11 +5,18 @@ import { AuthProvider, BrandingProvider, LoginPage, RequireAuth, createQueryClie
 
 import { env } from "./lib/env";
 import { cadLogoUrl } from "./lib/branding";
-import { CadLayout } from "./features/workspace/cad-layout";
+import { CadHome, CadLayout } from "./features/shell/cad-layout";
+import { BoardPage } from "./features/board/board-page";
+import { CallsWindow } from "./features/board/calls-window";
+import { UnitsWindow } from "./features/board/units-window";
+import { PatrolPage } from "./features/patrol/patrol-page";
+import { RecordsPage } from "./features/records/records-page";
+import { MapPage } from "./features/map/map-page";
+import { MapWindow } from "./features/map/map-window";
+import { HistoryPage } from "./features/history/history-page";
 
 const queryClient = createQueryClient();
 
-/** Any URL that doesn't resolve — previously a blank white page. */
 function NotFoundPage() {
   return (
     <Container className="py-16">
@@ -43,8 +50,22 @@ const router = createBrowserRouter([
   {
     element: <RequireAuth />,
     children: [
-      { path: "/", element: <CadLayout /> },
-      { path: "*", element: <NotFoundPage /> }
+      {
+        element: <CadLayout />,
+        children: [
+          { path: "/", element: <CadHome /> },
+          { path: "/board/:callNumber?", element: <BoardPage /> },
+          { path: "/patrol", element: <PatrolPage /> },
+          // The records area has its own routes inside.
+          { path: "/records/*", element: <RecordsPage /> },
+          { path: "/map", element: <MapPage /> },
+          { path: "/history", element: <HistoryPage /> },
+          { path: "/windows/calls", element: <CallsWindow /> },
+          { path: "/windows/units", element: <UnitsWindow /> },
+          { path: "/windows/map", element: <MapWindow /> },
+          { path: "*", element: <NotFoundPage /> }
+        ]
+      }
     ]
   }
 ], { basename: "/cad" });

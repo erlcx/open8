@@ -38,6 +38,7 @@ export function useCadBootstrap() {
       if (bootstrap.dispatch) {
         queryClient.setQueryData(boardKeys.units(), bootstrap.dispatch.units);
         queryClient.setQueryData(boardKeys.openCalls(), bootstrap.dispatch.calls);
+        queryClient.setQueryData(boardKeys.panics(), bootstrap.dispatch.panics);
       }
       return bootstrap;
     },

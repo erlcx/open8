@@ -1,14 +1,13 @@
 import { websocketUrl, type TopBarDetail } from "@open8/app-shell";
 import { ApiError, type ApiErrorPayload } from "@open8/api-client";
-import type { BoloType, CadActivityEntry, CadFireEmsConfig, CadHistoryEntityType, CadIncidentStatus, CadLayoutMode, CadLayoutWindow, CadLists, CadMapConfig, CadModule, CadWorkspaceLayout, CallStatus, FieldType, ImageScope, LiveServerState, MemberStatus, PatientVitals } from "@open8/types";
+import type { BoloType, CadActivityEntry, CadFireEmsConfig, CadHistoryEntityType, CadIncidentStatus, CadLists, CadMapConfig, CadModule, CallStatus, FieldType, ImageScope, LiveServerState, MemberStatus, PanicAlert, PatientVitals } from "@open8/types";
 
 import { env } from "./env";
 
 export type { LiveServerState, LivePlayer, LiveVehicle, IncomingCall } from "@open8/types";
 export type { CadMapConfig, CadMapCalibration, CallStatus, BoloType } from "@open8/types";
 export type { CadIncidentStatus, CadHistoryEntityType } from "@open8/types";
-export type { CadWorkspaceLayout, CadLayoutWindow, CadWindowState, CadLayoutMode } from "@open8/types";
-export type { CadActivityEntry, PatientVitals } from "@open8/types";
+export type { PanicAlert, CadActivityEntry, PatientVitals } from "@open8/types";
 
 export { ApiError } from "@open8/api-client";
 
@@ -268,6 +267,8 @@ export interface CallRow {
   location: string | null;
   postal: string | null;
   status: CallStatus;
+  /** The vehicle it's about. */
+  plate: string | null;
   externalRef: string | null;
   closingSummary: string | null;
   createdAt: string;
@@ -279,6 +280,16 @@ export interface CallRow {
 export interface Call extends CallRow {
   units: UnitSummary[];
   noteCount: number;
+}
+
+export interface CallVehicle {
+  id: string;
+  plate: string;
+  ownerId: string;
+  ownerName: string | null;
+  /** The community's own vehicle fields (make, model, colour…). */
+  values: Record<string, unknown>;
+  bolos: Bolo[];
 }
 
 export interface CallNote {
@@ -293,12 +304,15 @@ export interface CallNote {
 export interface CallDetail {
   call: CallRow;
   units: UnitSummary[];
+  /** Whatever is registered on the call's plate, if this member may look vehicles up. */
+  vehicle: CallVehicle | null;
   notes: CallNote[];
 }
 
 export interface CadDispatchSnapshot {
   units: UnitSummary[];
   calls: Call[];
+  panics: PanicAlert[];
 }
 
 export interface CadBootstrap {
@@ -329,8 +343,13 @@ export interface CallInput {
   description?: string;
   location?: string | null;
   postal?: string | null;
+  plate?: string | null;
   status?: CallStatus;
   externalRef?: string | null;
+  /** New calls only: the units to send with it. For whoever runs the board. */
+  unitIds?: string[];
+  /** New calls only: put your own unit on it. */
+  attachOwnUnit?: boolean;
 }
 
 // --- law-enforcement records (citation / warrant / arrest) -------------------
@@ -700,38 +719,15 @@ export const api = {
   getCadBootstrap: () =>
     request<CadBootstrap>("/v1/cad/bootstrap"),
 
-  // --- cad workspace layouts (the editable grid) ----------------------------
+  // --- panic (shared with the radio) -----------------------------------------
 
-  listLayouts: () =>
-    request<{ layouts: CadWorkspaceLayout[] }>("/v1/cad/layouts").then((res) => res.layouts),
+  raisePanic: () => request<{ ok: true }>("/v1/panic", jsonBody({})),
 
-  createLayout: (
-    body: { name: string; mode?: CadLayoutMode; iconName?: string; windows?: CadLayoutWindow[] }
-  ) =>
-    request<{ layout: CadWorkspaceLayout }>(
-      "/v1/cad/layouts",
-      jsonBody(body)
-    ).then((res) => res.layout),
+  acknowledgePanic: (panicId: string) =>
+    request<{ ok: true }>(`/v1/panic/${panicId}/acknowledge`, jsonBody({})),
 
-  updateLayout: (
-    layoutId: string,
-    body: { name?: string; iconName?: string; windows?: CadLayoutWindow[]; reset?: boolean }
-  ) =>
-    request<{ layout: CadWorkspaceLayout }>(`/v1/cad/layouts/${layoutId}`, {
-      method: "PATCH",
-      body: JSON.stringify(body)
-    }).then((res) => res.layout),
-
-  deleteLayout: (layoutId: string) =>
-    request<{ ok: true }>(`/v1/cad/layouts/${layoutId}`, {
-      method: "DELETE"
-    }),
-
-  reorderLayouts: (order: string[]) =>
-    request<{ layouts: CadWorkspaceLayout[] }>(
-      "/v1/cad/layouts/reorder",
-      jsonBody({ order })
-    ).then((res) => res.layouts),
+  clearPanic: (panicId: string) =>
+    request<{ ok: true }>(`/v1/panic/${panicId}/clear`, jsonBody({})),
 
   // --- activity feed (audit projection; cad.records.read) --------------------
 

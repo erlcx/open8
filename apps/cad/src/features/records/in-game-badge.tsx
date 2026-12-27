@@ -1,7 +1,7 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@open8/ui";
 import type { ReactNode } from "react";
 
-import { useLiveState } from "../workspace/live-state";
+import { useLiveState } from "../live/live-state";
 
 /**
  * Whether a person or vehicle is in the game right now, from the workspace's one live feed.

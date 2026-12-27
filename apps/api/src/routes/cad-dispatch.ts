@@ -304,9 +304,13 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
       notifyCadEvent(access.community, "calls", {
         title: `Call #${call.callNumber}: ${call.type}`,
         description:
-          `${call.description}` +
-          (call.location ? `\nLocation: ${call.location}${call.postal ? ` (${call.postal})` : ""}` : "") +
-          `\nPriority: ${optionLabel(callPriorities, call.priority)}`
+          [
+            call.description,
+            call.location && `Location: ${call.location}${call.postal ? ` (${call.postal})` : ""}`,
+            `Priority: ${optionLabel(callPriorities, call.priority)}`
+          ]
+            .filter(Boolean)
+            .join("\n")
       });
       return { call };
     }
@@ -577,7 +581,7 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
       await publishDispatchSnapshot();
       notifyCadEvent(access.community, "calls", {
         title: `Call #${call.callNumber} closed`,
-        description: summary ?? call.description,
+        description: summary ?? (call.description || call.type),
         color: 0x57f287
       });
       return { call };
@@ -616,7 +620,7 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
       await publishDispatchSnapshot();
       notifyCadEvent(access.community, "calls", {
         title: `Call #${call.callNumber} cancelled`,
-        description: call.description,
+        description: call.description || call.type,
         color: 0xed4245
       });
       return { call };
@@ -1179,10 +1183,15 @@ async function lockActiveUnit(tx: Tx, unitId: string) {
   return unit;
 }
 
+/** By id, or by the number people read out ("call 12"). */
 async function ensureCall(callId: string, exec: DbExecutor = db) {
-  if (!isUuid(callId)) throw notFound("Call was not found");
+  const callNumber = /^\d{1,9}$/.test(callId) ? Number(callId) : null;
+  if (callNumber === null && !isUuid(callId)) throw notFound("Call was not found");
   const call = await exec.query.cadCalls.findFirst({
-    where: eq(schema.cadCalls.id, callId)
+    where:
+      callNumber === null
+        ? eq(schema.cadCalls.id, callId)
+        : eq(schema.cadCalls.callNumber, callNumber)
   });
   if (!call) throw notFound("Call was not found");
   return call;
@@ -1230,7 +1239,7 @@ function parseCallBody(
         : undefined,
     description:
       opts.requireCore || value.description !== undefined
-        ? requiredString(value.description, "description", 1, 2000)
+        ? (optionalNullableString(value.description, "description", 2000) ?? "")
         : undefined,
     priority:
       value.priority !== undefined

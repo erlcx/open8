@@ -25,7 +25,7 @@ import { api, type CallRow } from "../../lib/api";
 import { errorMessage } from "@open8/api-client";
 import { useCallPriorities } from "../../lib/cad-options";
 import { invalidateDispatch, unitsQuery } from "../../lib/query";
-import { SectionEmpty } from "../workspace/section";
+import { SectionEmpty } from "../../components/section";
 import { UnitStatus } from "./shared";
 
 export interface CallFormInitial {

@@ -2,9 +2,9 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button, ErrorState, LoadingState } from "@open8/ui";
 
-import { api } from "../../lib/api";
+import { api } from "../lib/api";
 import { errorMessage } from "@open8/api-client";
-import { formatDateTime } from "../../lib/dates";
+import { formatDateTime } from "../lib/dates";
 import { SectionEmpty, SectionHeading } from "./section";
 
 /** Humanize an audit action key (`call.unit_assigned` → "Unit assigned"). */

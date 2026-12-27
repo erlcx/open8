@@ -1,7 +1,7 @@
 import { DescriptionItem, DescriptionList } from "@open8/ui";
 
 import type { FieldDefinition } from "../../lib/api";
-import { SectionEmpty } from "../workspace/section";
+import { SectionEmpty } from "../../components/section";
 import { FieldValueDisplay } from "./field-value-display";
 
 const isFilled = (value: unknown) =>

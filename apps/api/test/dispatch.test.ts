@@ -326,7 +326,7 @@ it("shows active BOLOs on the vehicle, its owner and in search", async () => {
     });
     return { character, vehicle };
   };
-  const wanted = await register("Tariq Okafor", "LKD402");
+  const wanted = await register("Tariq Okafor", "XFL809");
   // Registered later, so it would otherwise be listed first.
   await register("Tariq Bello", "XFL810");
   await api.must("owner", "POST", "/v1/cad/bolos", {
@@ -342,7 +342,7 @@ it("shows active BOLOs on the vehicle, its owner and in search", async () => {
 
   const byPlate = await api.must("detective", "GET", "/v1/cad/search?q=xfl");
   expect(byPlate.vehicles).toMatchObject([
-    { plate: "LKD402", hasBolo: true },
+    { plate: "XFL809", hasBolo: true },
     { plate: "XFL810", hasBolo: false }
   ]);
   expect(byPlate.bolos).toHaveLength(1);
@@ -381,7 +381,8 @@ describe("a new call", () => {
       unitIds: [first.id, second.id]
     });
     expect(call.status).toBe("assigned");
-    const { units } = await api.must("dispatcher", "GET", `/v1/cad/calls/${call.id}`);
+    // Calls can be looked up by the number people read out.
+    const { units } = await api.must("dispatcher", "GET", `/v1/cad/calls/${call.callNumber}`);
     expect(units).toHaveLength(2);
   });
 
@@ -409,7 +410,7 @@ describe("a new call", () => {
     await api.must("owner", "POST", "/v1/cad/bolos", {
       type: "vehicle",
       vehicleId: vehicle.id,
-      reason: "Driver armed"
+      title: "Driver armed"
     });
     const { call } = await api.must("dispatcher", "POST", "/v1/cad/calls", {
       type: "Pursuit",
@@ -421,7 +422,7 @@ describe("a new call", () => {
     expect(await seenBy("owner")).toMatchObject({
       plate: "LKD402",
       ownerName: "Tariq Okafor",
-      bolos: [{ reason: "Driver armed" }]
+      bolos: [{ title: "Driver armed" }]
     });
     expect(await seenBy("boy")).toBeNull();
   });

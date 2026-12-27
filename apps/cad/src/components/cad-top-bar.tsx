@@ -7,19 +7,13 @@ import { env } from "../lib/env";
 import { cadLogoUrl } from "../lib/branding";
 
 interface CadTopBarProps {
-  /** Centred workspace content (the duty widget). */
+  navSlot?: ReactNode;
   centerSlot?: ReactNode;
-  /** Live connection indicators. */
   statusSlot?: ReactNode;
 }
 
-/**
- * The CAD's binding of the shared `AppTopBar`. The centre and status slots are the
- * workspace's only mount point for the duty widget and the connection indicators, so
- * the shared bar keeps rendering them even inside the desktop shell, where the native
- * chrome owns everything else.
- */
-export function CadTopBar({ centerSlot, statusSlot }: CadTopBarProps) {
+/** The shared top bar, filled in for the CAD. */
+export function CadTopBar(slots: CadTopBarProps) {
   const navigate = useNavigate();
   const community = useCommunity();
 
@@ -31,8 +25,7 @@ export function CadTopBar({ centerSlot, statusSlot }: CadTopBarProps) {
       detail={community.data}
       onHome={() => navigate("/")}
       onSignOut={() => navigate("/login", { replace: true })}
-      centerSlot={centerSlot}
-      statusSlot={statusSlot}
+      {...slots}
     />
   );
 }
