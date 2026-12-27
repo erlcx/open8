@@ -54,13 +54,17 @@ function channels(hex: string) {
   return `${(h * 60).toFixed(1)} ${(s * 100).toFixed(1)}% ${(l * 100).toFixed(1)}%`;
 }
 
+/** The tokens that carry the community's colour, for the whole page or a preview of it. */
+export function accentVariables(hex: string) {
+  const fill = visibleFill(hex);
+  return { "--primary": channels(fill), "--primary-foreground": channels(textOn(fill)) };
+}
+
 /** Use the community's colour for main actions, or Open8's own with `null`. */
 export function applyAccentColor(hex: string | null) {
   const { style } = document.documentElement;
   if (hex) {
-    const fill = visibleFill(hex);
-    style.setProperty("--primary", channels(fill));
-    style.setProperty("--primary-foreground", channels(textOn(fill)));
+    for (const [name, value] of Object.entries(accentVariables(hex))) style.setProperty(name, value);
   } else {
     style.removeProperty("--primary");
     style.removeProperty("--primary-foreground");
