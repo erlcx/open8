@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import type { RadioParticipant } from "@open8/types";
+import type { PanicAlert, RadioParticipant } from "@open8/types";
 
 import { radioRealtimeUrl, type RadioPresenceEvent } from "../../lib/api";
 import { radioKeys } from "../../lib/radio";
@@ -9,7 +9,9 @@ import { useVoice } from "./voice-context";
 interface PresenceContextValue {
   /** Connected participants keyed by channel id (each in exactly one channel). */
   byChannel: Map<string, RadioParticipant[]>;
-  /** Live presence-socket health, surfaced honestly in the UI. */
+  /** Everyone calling for help, whoever has waited longest first. */
+  panics: PanicAlert[];
+  /** False while the list of people may be out of date. */
   connected: boolean;
 }
 
@@ -24,7 +26,8 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const { engine } = useVoice();
   const [participants, setParticipants] = useState<Map<string, RadioParticipant>>(new Map());
-  const [connected, setConnected] = useState(false);
+  const [panics, setPanics] = useState<PanicAlert[]>([]);
+  const [connected, setConnected] = useState(true);
 
   useEffect(() => {
     let stopped = false;
@@ -44,6 +47,9 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
         // Only a message proves we were let in: a refusal also opens the socket first.
         attempt = 0;
         switch (message.type) {
+          case "panics.updated":
+            setPanics(message.panics);
+            break;
           case "presence.snapshot":
             setParticipants(new Map(message.participants.map((p) => [p.membershipId, p])));
             break;
@@ -105,11 +111,13 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
     byChannel.set(participant.channelId, list);
   }
   for (const list of byChannel.values()) {
-    list.sort((a, b) => a.displayName.localeCompare(b.displayName));
+    list.sort((a, b) => a.displayName.localeCompare(b.displayName, undefined, { numeric: true }));
   }
 
   return (
-    <PresenceContext.Provider value={{ byChannel, connected }}>{children}</PresenceContext.Provider>
+    <PresenceContext.Provider value={{ byChannel, panics, connected }}>
+      {children}
+    </PresenceContext.Provider>
   );
 }
 

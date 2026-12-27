@@ -10,17 +10,22 @@ import {
 } from "react";
 
 import { VoiceEngine, type VoiceSnapshot } from "../../lib/voice/voice-engine";
-import { useRadioSettings } from "../../lib/settings";
+import { updateSettings, useRadioSettings } from "../../lib/settings";
+import { formatKeyCode } from "../../lib/keys";
+import { setLeft } from "../../lib/opening";
+import { isSoundBlocked, subscribeToSound, unlockSound } from "../../lib/voice/tones";
 import { useDesktopBridge, type Open8Bridge } from "../../lib/desktop";
 
 interface VoiceContextValue {
   engine: VoiceEngine;
   voice: VoiceSnapshot;
-  /** Join a channel by id (mints a fresh token, then connects LiveKit). */
-  join: (channelId: string, channelName: string) => void;
+  /** Join a channel, leaving the one they're on. */
+  join: (channel: { id: string; name: string }) => void;
   leave: () => void;
-  /** The desktop's system-wide key is in charge of push-to-talk, not the one set here. */
-  globalPtt: boolean;
+  /** The key that talks, as printed on the keyboard. Null on a touch screen. */
+  keyLabel: string | null;
+  /** The browser wants a click before it plays anything. */
+  soundBlocked: boolean;
 }
 
 const VoiceContext = createContext<VoiceContextValue | null>(null);
@@ -60,19 +65,30 @@ export function VoiceProvider({
 
   // Push-to-talk. On desktop the native global hook drives it (works while Roblox is
   // focused); otherwise it only works while this page has focus.
-  const globalPtt = useDesktopPushToTalk(engine, bridge);
+  const globalKey = useDesktopPushToTalk(engine, bridge);
   const onAir = voice.canSpeak && voice.connectionState !== "disconnected";
-  usePushToTalk(engine, settings.pttKey, onAir && !globalPtt);
+  usePushToTalk(engine, settings.pttKey, onAir && !globalKey);
+  const keyLabel = globalKey || !HAS_KEYBOARD ? globalKey : formatKeyCode(settings.pttKey);
+
+  const soundBlocked = useSoundBlocked(engine, voice);
+  useRememberedChannel(voice);
 
   const value = useMemo<VoiceContextValue>(
     () => ({
       engine,
       voice,
-      join: (channelId, channelName) => void engine.connect(channelId, channelName),
-      leave: () => void engine.leave(),
-      globalPtt
+      join: (channel) => {
+        setLeft(false);
+        void engine.connect(channel.id, channel.name);
+      },
+      leave: () => {
+        setLeft(true);
+        void engine.leave();
+      },
+      keyLabel,
+      soundBlocked
     }),
-    [engine, voice, globalPtt]
+    [engine, voice, keyLabel, soundBlocked]
   );
 
   return <VoiceContext.Provider value={value}>{children}</VoiceContext.Provider>;
@@ -89,12 +105,63 @@ export function useVoice(): VoiceContextValue {
 /** Everyone talking on the channel we're on, ourselves included. */
 export function useTalking(): ReadonlySet<string> {
   const { voice } = useVoice();
-  const { speaking, transmitters, transmitting, selfMembershipId } = voice;
+  const { transmitters, transmitting, selfMembershipId } = voice;
   return useMemo(() => {
-    const talking = new Set([...speaking, ...transmitters.map((person) => person.membershipId)]);
+    const talking = new Set(transmitters.map((person) => person.membershipId));
     if (transmitting && selfMembershipId) talking.add(selfMembershipId);
     return talking;
-  }, [speaking, transmitters, transmitting, selfMembershipId]);
+  }, [transmitters, transmitting, selfMembershipId]);
+}
+
+const HAS_KEYBOARD =
+  typeof window !== "undefined" && !window.matchMedia("(hover: none) and (pointer: coarse)").matches;
+
+/**
+ * Remember the channel for next time. Losing it for good (staff, or another window taking
+ * over) counts as leaving, so a reload doesn't go straight back in.
+ */
+function useRememberedChannel(voice: VoiceSnapshot) {
+  const { activeChannelId, connectionState } = voice;
+  const wasOn = useRef(false);
+  useEffect(() => {
+    if (activeChannelId === null) {
+      if (wasOn.current) setLeft(true);
+      wasOn.current = false;
+    } else if (connectionState !== "connecting" && connectionState !== "reconnecting") {
+      wasOn.current = true;
+      updateSettings({ lastChannelId: activeChannelId });
+    }
+  }, [activeChannelId, connectionState]);
+}
+
+/**
+ * Browsers don't play sound on a page nobody has clicked, and Radio joins by itself. Until
+ * then this is true, and the first click or key press anywhere turns the sound on.
+ */
+function useSoundBlocked(engine: VoiceEngine, voice: VoiceSnapshot): boolean {
+  const connected = voice.connectionState !== "disconnected";
+  const tonesBlocked = useSyncExternalStore(subscribeToSound, isSoundBlocked, () => false);
+  const blocked = connected && (voice.audioBlocked || tonesBlocked);
+
+  useEffect(() => {
+    if (connected) unlockSound();
+  }, [connected]);
+
+  useEffect(() => {
+    if (!blocked) return;
+    const unlock = () => {
+      unlockSound();
+      void engine.startAudio();
+    };
+    // Which of these counts as "the user did something" differs by browser and by touch.
+    const events = ["pointerdown", "pointerup", "keydown"] as const;
+    for (const event of events) window.addEventListener(event, unlock, { capture: true });
+    return () => {
+      for (const event of events) window.removeEventListener(event, unlock, { capture: true });
+    };
+  }, [engine, blocked]);
+
+  return blocked;
 }
 
 /**
@@ -147,15 +214,15 @@ function usePushToTalk(engine: VoiceEngine, pttKey: string, enabled: boolean) {
 }
 
 /**
- * Push-to-talk from the desktop shell's native keyboard hook. Returns whether the hook is
- * listening; while it isn't, the page's own key does the job.
+ * Push-to-talk from the desktop shell's native keyboard hook. Returns the key it's
+ * listening for; while it isn't, the page's own key does the job.
  */
 function useDesktopPushToTalk(engine: VoiceEngine, bridge: Open8Bridge | null) {
-  const [active, setActive] = useState(false);
+  const [key, setKey] = useState<string | null>(null);
   useEffect(
     () => bridge?.onPushToTalk?.(({ pressed }) => engine.setPttActive(pressed)),
     [engine, bridge]
   );
-  useEffect(() => bridge?.onGlobalPttChange?.(setActive), [bridge]);
-  return active;
+  useEffect(() => bridge?.onGlobalPttChange?.(setKey), [bridge]);
+  return key && formatKeyCode(key);
 }

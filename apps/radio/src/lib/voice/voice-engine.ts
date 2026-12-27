@@ -44,6 +44,10 @@ export interface VoiceSnapshot {
   /** The active channel's floor-control mode. */
   transmitMode: RadioTransmitMode;
   transmitting: boolean;
+  /** When this member started talking (ms, local clock), while they are. */
+  transmittingSince: number | null;
+  /** The browser is holding back the sound until the page is clicked. */
+  audioBlocked: boolean;
   muted: boolean;
   deafened: boolean;
   deviceMissing: boolean;
@@ -110,6 +114,8 @@ const IDLE_SNAPSHOT: VoiceSnapshot = {
   priority: false,
   transmitMode: "open",
   transmitting: false,
+  transmittingSince: null,
+  audioBlocked: false,
   muted: false,
   deafened: false,
   deviceMissing: false,
@@ -172,6 +178,7 @@ export class VoiceEngine {
   private preemptedBy: string | null = null;
 
   private deviceMissing = false;
+  private audioBlocked = false;
   private poorConnection = false;
   private speaking: string[] = [];
   private quality: Record<string, VoiceQuality> = {};
@@ -218,6 +225,8 @@ export class VoiceEngine {
       priority: this.priority,
       transmitMode: this.transmitMode,
       transmitting: this.transmitting,
+      transmittingSince: this.transmitting ? this.transmitStartedAt : null,
+      audioBlocked: this.audioBlocked,
       muted: this.muted,
       deafened: this.deafened,
       deviceMissing: this.deviceMissing,
@@ -356,6 +365,7 @@ export class VoiceEngine {
     this.transmitLockedOut = this.pttActive;
     this.stuckPttWarning = false;
     this.deviceMissing = false;
+    this.audioBlocked = false;
     this.poorConnection = false;
     this.speaking = [];
     this.quality = {};
@@ -387,6 +397,10 @@ export class VoiceEngine {
       this.status = "connected";
       this.syncFloor(room);
       this.evaluateTransmit();
+      this.rebuild();
+    });
+    room.on(RoomEvent.AudioPlaybackStatusChanged, () => {
+      this.audioBlocked = !room.canPlaybackAudio;
       this.rebuild();
     });
     room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
@@ -783,6 +797,11 @@ export class VoiceEngine {
       clearTimeout(this.transmitTimer);
       this.transmitTimer = null;
     }
+  }
+
+  /** Start the sound a browser held back. Has to be called from a click or a key press. */
+  async startAudio() {
+    await this.room?.startAudio().catch(() => {});
   }
 
   // --- audio settings -----------------------------------------------------

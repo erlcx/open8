@@ -1,22 +1,24 @@
-/** Render a KeyboardEvent.code as a short, human label (e.g. "KeyV" → "V"). */
+/** The keys the desktop app reports have names of their own, close to the browser's. */
+const NAMES: Record<string, string> = {
+  ControlLeft: "Ctrl",
+  Ctrl: "Ctrl",
+  ControlRight: "Right Ctrl",
+  CtrlRight: "Right Ctrl",
+  ShiftLeft: "Shift",
+  ShiftRight: "Right Shift",
+  AltLeft: "Alt",
+  AltRight: "Right Alt",
+  MetaLeft: "Command",
+  MetaRight: "Right Command"
+};
+
+const isMac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
+
+/** A key as it's printed on the keyboard: "KeyV" is V, "AltRight" is Right Alt. */
 export function formatKeyCode(code: string): string {
-  if (!code) return "—";
   if (code.startsWith("Key")) return code.slice(3);
   if (code.startsWith("Digit")) return code.slice(5);
-  if (code.startsWith("Numpad")) return `Num ${code.slice(6)}`;
-  switch (code) {
-    case "Space":
-      return "Space";
-    case "ControlLeft":
-    case "ControlRight":
-      return "Ctrl";
-    case "ShiftLeft":
-    case "ShiftRight":
-      return "Shift";
-    case "AltLeft":
-    case "AltRight":
-      return "Alt";
-    default:
-      return code;
-  }
+  if (/^Numpad./.test(code)) return `Num ${code.slice(6)}`;
+  const name = NAMES[code] ?? code;
+  return isMac ? name.replace("Alt", "Option") : name;
 }

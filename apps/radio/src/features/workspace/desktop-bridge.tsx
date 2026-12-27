@@ -1,103 +1,120 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { getDesktopBridge, type RadioDesktopState } from "../../lib/desktop";
+import { usePanicRights } from "./panic-bar";
+import { usePresence } from "./presence-context";
+import { useTalk } from "./talk-context";
+import { usePanicActions } from "./use-panic-actions";
 import { useVoice } from "./voice-context";
 
+const IDLE: RadioDesktopState = {
+  connectionState: "disconnected",
+  connected: false,
+  channelId: null,
+  channelName: null,
+  canSpeak: false,
+  transmitting: false,
+  muted: false,
+  deafened: false,
+  people: 0,
+  talk: { state: "off", title: "", detail: "", since: null, hint: "", canTalk: false },
+  panics: []
+};
+
 /**
- * Desktop-only glue mounted inside the Radio workspace. It:
- *  - reports the single voice connection's state to the shell (status strip + tray), and
- *  - applies mute/deafen/leave commands the shell/tray send back.
- *
- * Entirely desktop-optional: without `window.open8` every hook is a no-op and the web
- * app behaves identically.
+ * Tells the desktop shell what this renderer, the only one with a voice connection, is
+ * doing: for its status strip, the tray and the small window over the game. And does what
+ * they ask. In a browser there's no bridge and this does nothing.
  */
 export function DesktopIntegration() {
   const { voice, engine, leave } = useVoice();
-
+  const { view, people } = useTalk();
+  const { panics } = usePresence();
+  const rightsOver = usePanicRights();
+  const { raise, answer, clear } = usePanicActions();
   const bridge = getDesktopBridge();
-  const connected = voice.connectionState !== "disconnected";
 
-  // From the token mint rather than the presence map, so the shell shows it the moment
-  // the connection is up instead of waiting on a LiveKit webhook round-trip (and still
-  // shows it if presence is down).
-  const callsign = voice.identity?.displayName ?? null;
-
-  // --- report voice state → shell ---------------------------------------
-  const lastReport = useRef<string>("");
+  const lastReport = useRef("");
   useEffect(() => {
     const report = bridge?.reportRadioState;
     if (!report) return;
     const state: RadioDesktopState = {
       connectionState: voice.connectionState,
-      connected,
+      connected: voice.connectionState !== "disconnected",
       channelId: voice.activeChannelId,
       channelName: voice.activeChannelName,
-      callsign,
       canSpeak: voice.canSpeak,
       transmitting: voice.transmitting,
       muted: voice.muted,
-      deafened: voice.deafened
+      deafened: voice.deafened,
+      people: people.length,
+      talk: {
+        state: view.state,
+        title: view.title,
+        detail: view.shortSentence,
+        since: view.since,
+        hint: view.shortHint,
+        canTalk: view.canTalk
+      },
+      panics: panics.map((panic) => ({
+        id: panic.id,
+        who: panic.callsign ?? panic.name,
+        name: panic.name,
+        channelName: panic.channelName,
+        raisedAt: panic.raisedAt,
+        answeredBy: panic.acknowledgedAt ? (panic.acknowledgedByName ?? "Someone") : null,
+        ...rightsOver(panic)
+      }))
     };
     const serialized = JSON.stringify(state);
     if (serialized === lastReport.current) return;
     lastReport.current = serialized;
     report(state);
-  }, [
-    bridge,
-    voice.connectionState,
-    voice.activeChannelId,
-    voice.activeChannelName,
-    voice.canSpeak,
-    voice.transmitting,
-    voice.muted,
-    voice.deafened,
-    voice.selfMembershipId,
-    connected,
-    callsign
-  ]);
+  });
 
-  // Clear the strip when the workspace unmounts.
+  // Nothing is connected any more once this goes away.
   useEffect(() => {
-    const report = bridge?.reportRadioState;
     return () => {
-      report?.({
-        connectionState: "disconnected",
-        connected: false,
-        channelId: null,
-        channelName: null,
-        callsign: null,
-        canSpeak: false,
-        transmitting: false,
-        muted: false,
-        deafened: false
-      });
+      lastReport.current = "";
+      bridge?.reportRadioState?.(IDLE);
     };
   }, [bridge]);
 
-  // --- shell/tray commands → this renderer ------------------------------
-  useEffect(() => {
-    const subscribe = bridge?.onRadioCommand;
-    if (!subscribe) return;
-    return subscribe((command) => {
-      switch (command.type) {
-        case "toggle-mute":
-          engine.toggleMute();
-          break;
-        case "toggle-deafen":
-          engine.toggleDeafen();
-          break;
-        case "set-muted":
-          engine.setMuted(command.value);
-          break;
-        case "set-deafened":
-          engine.setDeafened(command.value);
-          break;
-        case "leave":
-          leave();
-          break;
-      }
-    });
-  }, [bridge, engine, leave]);
+  useEffect(
+    () =>
+      bridge?.onRadioCommand?.((command) => {
+        switch (command.type) {
+          case "toggle-mute":
+            return engine.toggleMute();
+          case "toggle-deafen":
+            return engine.toggleDeafen();
+          case "set-muted":
+            return engine.setMuted(command.value);
+          case "set-deafened":
+            return engine.setDeafened(command.value);
+          case "leave":
+            return leave();
+          case "talk":
+            return engine.setPttActive(command.value);
+          case "panic":
+            return raise();
+          case "answer-panic":
+            return answer(command.id);
+          case "clear-panic":
+            return clear(command.id);
+        }
+      }),
+    [bridge, engine, leave, raise, answer, clear]
+  );
 
   return null;
+}
+
+/** The desktop app's small window over the game, or null in a browser. */
+export function useCompactWindow() {
+  const bridge = getDesktopBridge();
+  const [open, setOpen] = useState(false);
+  useEffect(() => bridge?.onCompactWindowChange?.(setOpen), [bridge]);
+  const set = bridge?.setCompactWindow;
+  return set ? { open, setOpen: set } : null;
 }

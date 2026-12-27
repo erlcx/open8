@@ -22,6 +22,10 @@ export interface RadioSettings {
   perUserVolume: Record<string, number>;
   /** Category ids the member has collapsed in the channel sidebar. */
   collapsedCategoryIds: string[];
+  /** The channel to go back to the next time Radio opens. */
+  lastChannelId: string | null;
+  /** They've read that push-to-talk needs the browser tab in front. */
+  dismissedTabNotice: boolean;
 }
 
 const STORAGE_KEY = "open8.radio.settings.v1";
@@ -33,7 +37,9 @@ const DEFAULTS: RadioSettings = {
   tonesEnabled: true,
   masterVolume: 1,
   perUserVolume: {},
-  collapsedCategoryIds: []
+  collapsedCategoryIds: [],
+  lastChannelId: null,
+  dismissedTabNotice: false
 };
 
 function read(): RadioSettings {

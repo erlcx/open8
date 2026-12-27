@@ -1,12 +1,6 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * The minimal `window.open8` bridge contract the desktop shell (Phase 4) exposes.
- * Radio is desktop-aware but never depends on it: every method is optional and the
- * app works identically in a plain browser. We type it in exactly one place here;
- * we do NOT build the bridge (that's Phase 4).
- */
-/**
  * The Radio voice state projected to the desktop shell's status strip + tray. A
  * flattened, transport-safe view; the shell is a read-only projection of the single
  * Radio renderer that owns the connection.
@@ -17,12 +11,39 @@ export interface RadioDesktopState {
   connected: boolean;
   channelId: string | null;
   channelName: string | null;
-  /** Resolved "callsign name" identity, never a raw account id. */
-  callsign: string | null;
   canSpeak: boolean;
   transmitting: boolean;
   muted: boolean;
   deafened: boolean;
+  /** How many people are on the channel. */
+  people: number;
+  /** What the talk area says right now, for the small window that stays over the game. */
+  talk: {
+    state: "off" | "clear" | "talking" | "on-air" | "blocked";
+    title: string;
+    detail: string;
+    /** When the current talker, or this member, started (ms). */
+    since: number | null;
+    /** What the talk button says. */
+    hint: string;
+    canTalk: boolean;
+  };
+  panics: RadioDesktopPanic[];
+}
+
+/** Someone calling for help, with what this member may do about it. */
+export interface RadioDesktopPanic {
+  id: string;
+  /** Callsign, or their name without one. */
+  who: string;
+  name: string;
+  channelName: string | null;
+  raisedAt: string;
+  answeredBy: string | null;
+  /** This member called it themselves. */
+  mine: boolean;
+  canAnswer: boolean;
+  canClear: boolean;
 }
 
 /** Commands the shell/tray send back to this (the owning) Radio renderer. */
@@ -31,7 +52,12 @@ export type RadioDesktopCommand =
   | { type: "toggle-deafen" }
   | { type: "set-muted"; value: boolean }
   | { type: "set-deafened"; value: boolean }
-  | { type: "leave" };
+  | { type: "leave" }
+  /** The talk button of the small window was pressed or let go. */
+  | { type: "talk"; value: boolean }
+  | { type: "panic" }
+  | { type: "answer-panic"; id: string }
+  | { type: "clear-panic"; id: string };
 
 export interface Open8Bridge {
   /** True when running inside the Open8 desktop shell. */
@@ -47,10 +73,10 @@ export interface Open8Bridge {
    */
   onPushToTalk?(handler: (event: { pressed: boolean }) => void): () => void;
   /**
-   * Hear whether that hook is listening right now. It isn't when it's turned off, can't
-   * load, or lacks macOS Accessibility access. Returns an unsubscribe function.
+   * Hear which key that hook is listening for, or null while it isn't: when it's turned
+   * off, can't load, or lacks macOS Accessibility access. Returns an unsubscribe function.
    */
-  onGlobalPttChange?(handler: (active: boolean) => void): () => void;
+  onGlobalPttChange?(handler: (key: string | null) => void): () => void;
   /**
    * Report this renderer's voice state to the shell (status strip + tray). Only the
    * one persistent Radio renderer calls this; safe no-op in a plain browser.
@@ -61,6 +87,10 @@ export interface Open8Bridge {
    * Returns an unsubscribe function.
    */
   onRadioCommand?(handler: (command: RadioDesktopCommand) => void): () => void;
+  /** Show or hide the small radio window that stays on top of the game. */
+  setCompactWindow?(open: boolean): void;
+  /** Hear whether it's open, now and whenever that changes. Returns an unsubscribe function. */
+  onCompactWindowChange?(handler: (open: boolean) => void): () => void;
   /** Post a native notification (quiet by default; the shell decides delivery). */
   notify?(notification: { title: string; body?: string }): void;
 }

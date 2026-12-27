@@ -12,8 +12,7 @@ import {
   Field,
   FieldControl,
   FieldLabel,
-  Input,
-  useToast
+  Input
 } from "@open8/ui";
 
 import { useRadioActions } from "../../../lib/actions";
@@ -29,7 +28,6 @@ interface CategoryFormDialogProps {
 /** Create or rename a channel category (radio.channels.manage). */
 export function CategoryFormDialog({ category, open, onOpenChange }: CategoryFormDialogProps) {
   const actions = useRadioActions();
-  const { toast } = useToast();
   const isEdit = Boolean(category);
 
   const [name, setName] = useState("");
@@ -52,10 +50,8 @@ export function CategoryFormDialog({ category, open, onOpenChange }: CategoryFor
     try {
       if (category) {
         await actions.renameCategory(category.id, trimmed);
-        toast({ title: "Category renamed", variant: "success" });
       } else {
         await actions.createCategory(trimmed);
-        toast({ title: `Created ${trimmed}`, variant: "success" });
       }
       onOpenChange(false);
     } catch (err) {

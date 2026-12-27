@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { AppTopBar } from "@open8/app-shell";
 
@@ -6,13 +5,8 @@ import { useCommunity } from "../lib/radio";
 import { env } from "../lib/env";
 import { radioLogoUrl } from "../lib/branding";
 
-interface RadioTopBarProps {
-  /** Live connection/transmit status strip. */
-  statusSlot?: ReactNode;
-}
-
 /** The Radio's binding of the shared `AppTopBar`. */
-export function RadioTopBar({ statusSlot }: RadioTopBarProps) {
+export function RadioTopBar() {
   const navigate = useNavigate();
   const community = useCommunity();
 
@@ -24,7 +18,6 @@ export function RadioTopBar({ statusSlot }: RadioTopBarProps) {
       detail={community.data}
       onHome={() => navigate("/")}
       onSignOut={() => navigate("/login", { replace: true })}
-      statusSlot={statusSlot}
     />
   );
 }

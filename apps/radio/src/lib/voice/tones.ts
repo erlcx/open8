@@ -5,6 +5,24 @@
  */
 
 let toneContext: AudioContext | null = null;
+const soundListeners = new Set<() => void>();
+
+/** Hear about the browser letting the page make sound, or not any more. */
+export function subscribeToSound(listener: () => void): () => void {
+  soundListeners.add(listener);
+  return () => soundListeners.delete(listener);
+}
+
+/** Whether the browser is waiting for a click before this page may make sound. */
+export function isSoundBlocked(): boolean {
+  return toneContext !== null && toneContext.state !== "running";
+}
+
+/** Ask to make sound. Only a click or a key press gets a yes from most browsers. */
+export function unlockSound() {
+  ctx();
+  for (const listener of soundListeners) listener();
+}
 
 function ctx(): AudioContext | null {
   if (typeof window === "undefined") return null;
@@ -12,6 +30,9 @@ function ctx(): AudioContext | null {
   if (!Ctor) return null;
   if (!toneContext) {
     toneContext = new Ctor();
+    toneContext.onstatechange = () => {
+      for (const listener of soundListeners) listener();
+    };
   }
   // Browsers suspend audio contexts until a user gesture; PTT is a keypress, so
   // resuming here is allowed.
@@ -21,12 +42,12 @@ function ctx(): AudioContext | null {
   return toneContext;
 }
 
-function beep(frequency: number, startAt: number, durationMs: number, gainValue: number) {
+function beep(frequency: number, startAt: number, durationMs: number, gainValue: number, type: OscillatorType = "sine") {
   const audio = ctx();
   if (!audio) return;
   const osc = audio.createOscillator();
   const gain = audio.createGain();
-  osc.type = "sine";
+  osc.type = type;
   osc.frequency.value = frequency;
   // Short attack/decay envelope so the blip never clicks.
   const t0 = audio.currentTime + startAt;
@@ -57,4 +78,17 @@ export function playEndTone() {
 export function playBusyTone() {
   beep(300, 0, 90, 0.05);
   beep(300, 0.12, 90, 0.05);
+}
+
+/**
+ * Someone needs help: three hard, high double beeps. Nothing else on the radio is this
+ * loud or uses this shape. `volume` is the listener's own, 0 to 1.
+ */
+export function playPanicTone(volume: number) {
+  // Even turned right down, a call for help can be heard.
+  const loudness = 0.12 * Math.max(0.25, volume);
+  for (const at of [0, 0.32, 0.64]) {
+    beep(1480, at, 110, loudness, "square");
+    beep(1110, at + 0.13, 110, loudness, "square");
+  }
 }

@@ -11,12 +11,12 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  PersonAvatar,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue,
-  useToast
+  SelectValue
 } from "@open8/ui";
 import type { RadioParticipant } from "@open8/types";
 
@@ -24,7 +24,6 @@ import { useRadioActions } from "../../../lib/actions";
 import { errorMessage } from "@open8/api-client";
 import type { RadioChannelNode } from "../../../lib/api";
 import { usePresence } from "../presence-context";
-import { ParticipantAvatar } from "../participant";
 
 interface MoveMemberDialogProps {
   participant: RadioParticipant;
@@ -36,7 +35,6 @@ interface MoveMemberDialogProps {
 /** Move a connected member to another channel (radio.members.moderate). */
 export function MoveMemberDialog({ participant, channels, open, onOpenChange }: MoveMemberDialogProps) {
   const actions = useRadioActions();
-  const { toast } = useToast();
   const { byChannel } = usePresence();
   const [target, setTarget] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -56,7 +54,6 @@ export function MoveMemberDialog({ participant, channels, open, onOpenChange }: 
     setError(null);
     try {
       await actions.moveMember(participant.membershipId, participant.channelId, target);
-      toast({ title: `Moved ${participant.displayName}`, variant: "success" });
       onOpenChange(false);
     } catch (err) {
       setError(errorMessage(err));
@@ -83,7 +80,7 @@ export function MoveMemberDialog({ participant, channels, open, onOpenChange }: 
           ) : null}
 
           <div className="flex items-center gap-3 text-sm">
-            <ParticipantAvatar participant={participant} isSpeaking={false} size="md" />
+            <PersonAvatar name={participant.name} src={participant.avatarUrl} size="md" />
             {participant.callsign ? (
               <span className="text-callsign shrink-0">{participant.callsign}</span>
             ) : null}

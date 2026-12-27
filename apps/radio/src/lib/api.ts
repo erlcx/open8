@@ -183,6 +183,16 @@ export const api = {
   join: (channelId: string) =>
     request<JoinResponse>(`/v1/radio/channels/${channelId}/join`, { method: "POST" }),
 
+  // --- panic -----------------------------------------------------------------
+
+  raisePanic: () => request<{ ok: true }>("/v1/panic", { method: "POST" }),
+
+  answerPanic: (panicId: string) =>
+    request<{ ok: true }>(`/v1/panic/${panicId}/acknowledge`, { method: "POST" }),
+
+  clearPanic: (panicId: string) =>
+    request<{ ok: true }>(`/v1/panic/${panicId}/clear`, { method: "POST" }),
+
   // --- category management (radio.channels.manage) --------------------------
 
   createCategory: (body: { name: string; position?: number }) =>

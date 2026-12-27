@@ -27,8 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
   Switch,
-  Textarea,
-  useToast
+  Textarea
 } from "@open8/ui";
 
 import { useRadioActions } from "../../../lib/actions";
@@ -56,7 +55,6 @@ export function ChannelFormDialog({
   onOpenChange
 }: ChannelFormDialogProps) {
   const actions = useRadioActions();
-  const { toast } = useToast();
   const isEdit = Boolean(channel);
 
   const [name, setName] = useState("");
@@ -95,7 +93,7 @@ export function ChannelFormDialog({
     const nextCategoryId = categoryId === NO_CATEGORY ? null : categoryId;
     try {
       if (!channel) {
-        const created = await actions.createChannel({
+        await actions.createChannel({
           name: trimmedName,
           description: description.trim() || null,
           categoryId: nextCategoryId,
@@ -104,7 +102,6 @@ export function ChannelFormDialog({
           transmitMode,
           isDefault
         });
-        toast({ title: `Created ${created.name}`, variant: "success" });
       } else {
         await actions.updateChannel(channel.id, {
           name: trimmedName,
@@ -119,7 +116,6 @@ export function ChannelFormDialog({
         if (channel.locked !== locked) {
           await actions.setLocked(channel.id, locked);
         }
-        toast({ title: "Channel updated", variant: "success" });
       }
       onOpenChange(false);
     } catch (err) {
