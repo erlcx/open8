@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Plus, UserRound } from "lucide-react";
 import {
   Alert,
   AlertDescription,
@@ -9,7 +8,6 @@ import {
   Combobox,
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -18,6 +16,7 @@ import {
   FieldControl,
   FieldLabel,
   Input,
+  PersonAvatar,
   Stack,
   useToast
 } from "@open8/ui";
@@ -48,7 +47,6 @@ export function CharacterFormDialog({ trigger, ...form }: CharacterFormDialogPro
       <DialogTrigger asChild>
         {trigger ?? (
           <Button>
-            <Plus aria-hidden />
             Register character
           </Button>
         )}
@@ -95,7 +93,13 @@ function CharacterForm({
       (members.data ?? []).map((member) => ({
         value: member.id,
         label: member.displayName ?? member.account.displayName,
-        iconUrl: member.account.imageUrl
+        icon: (
+          <PersonAvatar
+            size="sm"
+            name={member.displayName ?? member.account.displayName}
+            src={member.account.imageUrl}
+          />
+        )
       })),
     [members.data]
   );
@@ -137,24 +141,19 @@ function CharacterForm({
     <form onSubmit={handleSubmit} noValidate>
       <Stack gap="md">
         <DialogHeader>
-          <DialogTitle>{isEdit ? "Edit character" : "Register a character"}</DialogTitle>
-          <DialogDescription>
-            {isEdit
-              ? "Update this character's details."
-              : "Register an in-character person into this community."}
-          </DialogDescription>
+          <DialogTitle>{isEdit ? "Edit character" : "Register character"}</DialogTitle>
         </DialogHeader>
 
         {mutation.isError ? (
           <Alert variant="destructive">
-            <AlertTitle>Couldn't save character</AlertTitle>
+            <AlertTitle>Couldn't save the character</AlertTitle>
             <AlertDescription>{errorMessage(mutation.error)}</AlertDescription>
           </Alert>
         ) : null}
 
         {showOwnerPicker ? (
           <Field required>
-            <FieldLabel>Owner</FieldLabel>
+            <FieldLabel>Played by</FieldLabel>
             <Combobox
               options={ownerOptions}
               value={membershipId}
@@ -163,18 +162,18 @@ function CharacterForm({
               searchPlaceholder="Search members"
               emptyText="No members"
               disabled={members.isPending}
-              aria-label="Character owner"
+              aria-label="Played by"
             />
           </Field>
         ) : null}
 
         <Field required>
-          <FieldLabel>Display name</FieldLabel>
+          <FieldLabel>Name</FieldLabel>
           <FieldControl>
             <Input
               value={displayName}
               onChange={(event) => setDisplayName(event.target.value)}
-              placeholder="John Doe"
+              placeholder="Rosa Lindgren"
               maxLength={120}
               required
             />
@@ -200,7 +199,6 @@ function CharacterForm({
               disabled={!membershipId}
               onClick={() => robloxAvatar.mutate(membershipId)}
             >
-              {!robloxAvatar.isPending ? <UserRound aria-hidden /> : null}
               Use Roblox avatar
             </Button>
           </div>

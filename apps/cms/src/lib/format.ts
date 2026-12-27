@@ -38,6 +38,8 @@ export function formatMonthYear(value: string | Date | null | undefined): string
 
 function toDate(value: string | Date | null | undefined): Date | null {
   if (!value) return null;
-  const date = value instanceof Date ? value : new Date(value);
+  // "2008-09-26" alone means midnight UTC, which is still the 25th in America.
+  const date =
+    value instanceof Date ? value : new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00` : value);
   return Number.isNaN(date.getTime()) ? null : date;
 }

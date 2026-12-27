@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Search } from "lucide-react";
 import {
   Card,
   EmptyState,
@@ -22,15 +21,13 @@ import {
 import type { Character, FieldDefinition } from "../../lib/api";
 import { useCharacters } from "../../lib/characters";
 import { errorMessage, isForbidden } from "@open8/api-client";
-import { formatDate } from "../../lib/format";
 import { MemberLink } from "../../components/member-link";
 import { useCommunityContext } from "../communities/community-layout";
-import { MemberAvatar } from "../members/member-avatar";
 import { CharacterFormDialog } from "./character-form-dialog";
-import { customFieldSummary } from "./custom-fields";
+import { columnFields, FieldCells, FieldHeads, FieldLine } from "./custom-fields";
 
 export function CharactersPage() {
-  const { community, viewer, membership } = useCommunityContext();
+  const { viewer, membership } = useCommunityContext();
   const canSeeAll = viewer.canReadRecords;
 
   const [searchInput, setSearchInput] = useState("");
@@ -43,43 +40,40 @@ export function CharactersPage() {
   }, [searchInput]);
 
   const query = useCharacters({ search: search || undefined });
-
-
   const fields = query.data?.fields ?? [];
+  const characters = query.data?.characters ?? [];
+  const columns = columnFields(fields, characters, 3);
+
+  const register = (
+    <CharacterFormDialog
+      fields={fields}
+      canManageRecords={viewer.canManageRecords}
+      viewerMembershipId={membership.id}
+    />
+  );
+  const isEmpty = query.data !== undefined && characters.length === 0 && !search;
 
   return (
     <Stack gap="lg">
       <PageHeader
         title={canSeeAll ? "Civilians" : "My characters"}
-        description={
-          canSeeAll
-            ? "Characters registered across your community."
-            : "The in-character people you've registered."
-        }
+        count={query.data ? characters.length : undefined}
         actions={
-          query.data ? (
-            <CharacterFormDialog
-              fields={fields}
-              canManageRecords={viewer.canManageRecords}
-              viewerMembershipId={membership.id}
-            />
-          ) : null
+          isEmpty ? null : (
+            <>
+              <Input
+                type="search"
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
+                placeholder="Character name"
+                className="w-56"
+                aria-label="Search characters"
+              />
+              {query.data ? register : null}
+            </>
+          )
         }
       />
-
-      <div className="relative w-full sm:max-w-sm">
-        <Search
-          className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-          aria-hidden
-        />
-        <Input
-          value={searchInput}
-          onChange={(event) => setSearchInput(event.target.value)}
-          placeholder="Search by name"
-          className="pl-9"
-          aria-label="Search characters"
-        />
-      </div>
 
       {query.isPending ? (
         <LoadingState label="Loading characters…" />
@@ -89,45 +83,35 @@ export function CharactersPage() {
         ) : (
           <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
         )
-      ) : query.data.characters.length === 0 ? (
-        <EmptyState
-          title={search ? "No characters match your search" : "No characters yet"}
-          description={
-            search
-              ? "Try a different name."
-              : canSeeAll
-                ? "No one has registered a character yet."
-                : "Register your first character to start playing in this community."
-          }
-        />
+      ) : characters.length === 0 ? (
+        search ? (
+          <EmptyState title={`Nobody called “${search}”`} />
+        ) : (
+          <EmptyState
+            title="No characters yet"
+            description="A character is who you play when you're not on duty."
+            action={register}
+          />
+        )
       ) : (
-        <Card className="overflow-hidden p-0">
+        <Card>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Character</TableHead>
-                {canSeeAll ? <TableHead>Owner</TableHead> : null}
-                <TableHead>Details</TableHead>
-                <TableHead>Registered</TableHead>
+                <TableHead>Name</TableHead>
+                <FieldHeads columns={columns} />
+                {canSeeAll ? <TableHead className="hidden sm:table-cell">Played by</TableHead> : null}
               </TableRow>
             </TableHeader>
             <TableBody>
-              {query.data.characters.map((character) => {
-                // The API embeds the owner, so this no longer costs a full roster
-                // fetch — or silently blanks out for anyone without `members.read`.
-                const owner = character.owner;
-                const isYou = character.membershipId === membership.id;
-                return (
-                  <CharacterRow
-                    key={character.id}
-                    character={character}
-                    fields={fields}
-                    showOwner={canSeeAll}
-                    ownerLabel={isYou ? "You" : owner?.displayName ?? null}
-                    ownerImageUrl={owner?.imageUrl ?? null}
-                  />
-                );
-              })}
+              {characters.map((character) => (
+                <CharacterRow
+                  key={character.id}
+                  character={character}
+                  columns={columns}
+                  showOwner={canSeeAll}
+                />
+              ))}
             </TableBody>
           </Table>
         </Card>
@@ -136,54 +120,36 @@ export function CharactersPage() {
   );
 }
 
-interface CharacterRowProps {
-  character: Character;
-  fields: FieldDefinition[];
-  showOwner: boolean;
-  ownerLabel: string | null;
-  ownerImageUrl: string | null;
-}
-
 function CharacterRow({
   character,
-  fields,
-  showOwner,
-  ownerLabel,
-  ownerImageUrl
-}: CharacterRowProps) {
-  const summary = customFieldSummary(fields, character.values);
+  columns,
+  showOwner
+}: {
+  character: Character;
+  columns: FieldDefinition[];
+  showOwner: boolean;
+}) {
+  const { owner } = character;
   return (
     <TableRow>
       <TableCell>
         <Link
           to={`/civilians/${character.id}`}
-          className="flex items-center gap-3 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="group flex items-center gap-3 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <PersonAvatar name={character.displayName} src={character.idPhotoUrl} />
-          <span className="truncate font-medium text-foreground hover:underline">
-            {character.displayName}
+          <span className="min-w-0">
+            <span className="block font-semibold group-hover:underline">{character.displayName}</span>
+            <FieldLine columns={columns} values={character.values} />
           </span>
         </Link>
       </TableCell>
+      <FieldCells columns={columns} values={character.values} />
       {showOwner ? (
-        <TableCell className="text-sm">
-          {ownerLabel ? (
-            <MemberLink
-              slug={character.membershipId}
-              className="flex items-center gap-2 text-muted-foreground"
-            >
-              <MemberAvatar account={{ imageUrl: ownerImageUrl }} name={ownerLabel} size="sm" />
-              <span className="truncate">{ownerLabel}</span>
-            </MemberLink>
-          ) : (
-            <span className="text-muted-foreground">—</span>
-          )}
+        <TableCell className="hidden text-muted-foreground sm:table-cell">
+          {owner ? <MemberLink slug={owner.slug ?? owner.membershipId}>{owner.displayName}</MemberLink> : null}
         </TableCell>
       ) : null}
-      <TableCell className="max-w-xs">
-        <span className="block truncate text-sm text-muted-foreground">{summary || "—"}</span>
-      </TableCell>
-      <TableCell className="text-sm text-muted-foreground">{formatDate(character.createdAt)}</TableCell>
     </TableRow>
   );
 }

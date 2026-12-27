@@ -1,11 +1,10 @@
 import { useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Pencil, Sparkles, Trash2 } from "lucide-react";
+import { useNavigate, useParams } from "react-router-dom";
+import { Pencil, Trash2 } from "lucide-react";
 import {
   Alert,
   AlertDescription,
   AlertTitle,
-  Button,
   Card,
   EmptyState,
   ErrorState,
@@ -19,6 +18,7 @@ import {
   LoadingState,
   PageHeader,
   Pagination,
+  SaveBar,
   Select,
   SelectContent,
   SelectItem,
@@ -36,18 +36,21 @@ import {
   TabsList,
   TabsTrigger,
   Textarea,
+  cn,
   useToast
 } from "@open8/ui";
 
 import type { DatasetDetail } from "../../lib/api";
 import { useDataset, useDatasets, useDeleteDataset, useDeleteDatasetEntry, useUpdateDataset } from "../../lib/datasets";
 import { errorMessage, isForbidden } from "@open8/api-client";
+import { BackLink } from "../../components/back-link";
+import { DeleteSection } from "../../components/delete-section";
 import { useConfirm } from "../../lib/use-confirm";
 import { useDraft } from "../../lib/use-draft";
 import { usePageTitle } from "../../lib/use-page-title";
 import { alreadySaved, useUnsavedChanges } from "../../lib/use-unsaved-changes";
+import { FieldLine } from "../civilians/custom-fields";
 import { useCommunityContext } from "../communities/community-layout";
-import { DATASET_KIND_LABELS } from "./dataset-meta";
 import { entryLabel } from "./entry-label";
 import { EntryFormDialog } from "./entry-form-dialog";
 import { FieldsEditor } from "./fields-editor";
@@ -69,7 +72,6 @@ export function DatasetDetailPage() {
   if (!viewer.canReadDatasets) {
     return (
       <Forbidden
-        requiredPermission="cms.records.datasets.read"
         description="You don't have permission to view this community's datasets."
       />
     );
@@ -77,28 +79,19 @@ export function DatasetDetailPage() {
 
   return (
     <Stack gap="lg">
-      <div>
-        <Link
-          to="/records/datasets"
-          className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft aria-hidden className="size-4" />
-          Datasets
-        </Link>
-        {query.data ? (
-          <PageHeader
-            breadcrumb={DATASET_KIND_LABELS[query.data.kind]}
-            title={query.data.name}
-            description={query.data.description ?? undefined}
-          />
-        ) : null}
-      </div>
+      {query.data ? (
+        <PageHeader
+          breadcrumb={<BackLink to="/records/datasets">Datasets</BackLink>}
+          title={query.data.name}
+          description={query.data.description}
+        />
+      ) : null}
 
       {query.isPending ? (
         <LoadingState label="Loading dataset…" />
       ) : query.isError ? (
         isForbidden(query.error) ? (
-          <Forbidden requiredPermission="cms.records.datasets.read" />
+          <Forbidden />
         ) : (
           <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
         )
@@ -172,12 +165,8 @@ function EntriesTab({
   if (fields.length === 0) {
     return (
       <EmptyState
-        title="No fields defined yet"
-        description={
-          canManage
-            ? "Add fields in the Fields tab before populating entries."
-            : "This dataset has no fields configured yet."
-        }
+        title="No fields yet"
+        description={canManage ? "Choose what each entry holds in the Fields tab first." : undefined}
       />
     );
   }
@@ -185,56 +174,58 @@ function EntriesTab({
   // Errors propagate: the confirm dialog keeps itself open and reports them.
   async function handleDelete(entryId: string) {
     await remove.mutateAsync(entryId);
-    toast({ title: "Entry removed", variant: "success" });
+    toast({ title: "Entry deleted", variant: "success" });
   }
+
+  const add = canManage ? (
+    <div className="flex flex-wrap gap-3">
+      {dataset.kind !== "custom" ? (
+        <TemplatePickerDialog category="dataset" datasetKind={dataset.kind} />
+      ) : null}
+      <EntryFormDialog datasetRef={datasetRef} fields={fields} />
+    </div>
+  ) : undefined;
+
+  if (dataset.entries.length === 0) return <EmptyState title="No entries yet" action={add} />;
+
+  // Two columns fit a phone. The rest of an entry goes under its second one.
+  const wide = "hidden md:table-cell";
+  const extra = fields.slice(2);
 
   return (
     <Stack gap="md">
-      {canManage ? (
-        <div className="flex justify-end gap-2">
-          {dataset.kind !== "custom" ? (
-            <TemplatePickerDialog
-              category="dataset"
-              datasetKind={dataset.kind}
-              trigger={
-                <Button variant="outline">
-                  <Sparkles aria-hidden />
-                  Seed from template
-                </Button>
-              }
-            />
-          ) : null}
-          <EntryFormDialog datasetRef={datasetRef} fields={fields} />
-        </div>
-      ) : null}
-
-      {dataset.entries.length > 0 ? (
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Input
+          type="search"
           value={search}
           onChange={(event) => {
             setSearch(event.target.value);
             setPage(1);
           }}
-          placeholder="Search entries"
+          placeholder={entryLabel(dataset.entries[0], fields, dataset.labelFieldKey)}
           aria-label="Search entries"
-          className="sm:max-w-xs"
+          className="w-full sm:w-64"
         />
-      ) : null}
+        {add}
+      </div>
 
-      {dataset.entries.length === 0 ? (
-        <EmptyState
-          title="No entries yet"
-          description={canManage ? "Add the first entry to this dataset." : "Entries will appear here once added."}
-        />
+      {matches.length === 0 ? (
+        <EmptyState title={`Nothing matches “${search.trim()}”`} />
       ) : (
-        <Card className="overflow-hidden p-0">
+        <Card>
           <Table>
             <TableHeader>
               <TableRow>
-                {fields.map((field) => (
-                  <TableHead key={field.id}>{field.label}</TableHead>
+                {fields.map((field, index) => (
+                  <TableHead key={field.id} className={index > 1 ? wide : undefined}>
+                    {field.label}
+                  </TableHead>
                 ))}
-                {canManage ? <TableHead className="w-px text-right">Actions</TableHead> : null}
+                {canManage ? (
+                  <TableHead className="w-px">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                ) : null}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -242,9 +233,16 @@ function EntriesTab({
                 const name = entryLabel(entry, fields, dataset.labelFieldKey);
                 return (
                   <TableRow key={entry.id}>
-                    {fields.map((field) => (
-                      <TableCell key={field.id}>
+                    {fields.map((field, index) => (
+                      <TableCell
+                        key={field.id}
+                        className={cn(
+                          index === 0 ? "min-w-20 font-semibold" : index > 1 && "text-muted-foreground",
+                          index > 1 && wide
+                        )}
+                      >
                         <FieldValueDisplay field={field} value={entry.values[field.key]} />
+                        {index === 1 ? <FieldLine columns={extra} values={entry.values} /> : null}
                       </TableCell>
                     ))}
                     {canManage ? (
@@ -266,8 +264,8 @@ function EntriesTab({
                             label={`Delete ${name}`}
                             onClick={() =>
                               confirm({
-                                title: "Delete entry?",
-                                description: "This permanently removes the entry from the dataset.",
+                                title: `Delete ${name}?`,
+                                description: "Records keep what was filled in from it.",
                                 confirmLabel: "Delete entry",
                                 destructive: true,
                                 onConfirm: () => handleDelete(entry.id)
@@ -286,13 +284,6 @@ function EntriesTab({
           </Table>
         </Card>
       )}
-
-      {matches.length === 0 && dataset.entries.length > 0 ? (
-        <EmptyState
-          title="No matching entries"
-          description={`Nothing in this dataset matches “${search.trim()}”.`}
-        />
-      ) : null}
 
       {pageCount > 1 ? (
         <Pagination
@@ -316,12 +307,11 @@ function DatasetSettingsTab({
   dataset: DatasetDetail;
 }) {
   const { toast } = useToast();
-  const { confirm, dialog } = useConfirm();
   const navigate = useNavigate();
   const update = useUpdateDataset(datasetRef);
   const remove = useDeleteDataset(datasetRef);
 
-  const { draft, edit, dirty } = useDraft({
+  const { draft, edit, discard, dirty } = useDraft({
     name: dataset.name,
     description: dataset.description ?? "",
     labelFieldKey: dataset.labelFieldKey ?? ""
@@ -349,102 +339,76 @@ function DatasetSettingsTab({
   }
 
   return (
-    <Stack gap="lg">
-      <Card>
-        <form onSubmit={handleSave} className="p-5">
-          <Stack gap="md">
-            {update.isError ? (
-              <Alert variant="destructive">
-                <AlertTitle>Couldn't save dataset</AlertTitle>
-                <AlertDescription>{errorMessage(update.error)}</AlertDescription>
-              </Alert>
-            ) : null}
-            <Field required>
-              <FieldLabel>Name</FieldLabel>
+    <Stack gap="lg" className="max-w-2xl">
+      <form onSubmit={handleSave} className="flex flex-col gap-4">
+        {update.isError ? (
+          <Alert variant="destructive">
+            <AlertTitle>Couldn't save the dataset</AlertTitle>
+            <AlertDescription>{errorMessage(update.error)}</AlertDescription>
+          </Alert>
+        ) : null}
+        <Card className="flex flex-col gap-4 p-5">
+          <Field required>
+            <FieldLabel>Name</FieldLabel>
+            <FieldControl>
+              <Input
+                value={draft.name}
+                onChange={(event) => edit({ name: event.target.value })}
+                maxLength={120}
+                required
+              />
+            </FieldControl>
+          </Field>
+          <Field>
+            <FieldLabel>Description</FieldLabel>
+            <FieldControl>
+              <Textarea
+                value={draft.description}
+                onChange={(event) => edit({ description: event.target.value })}
+                rows={2}
+                maxLength={1000}
+              />
+            </FieldControl>
+          </Field>
+          <Field>
+            <FieldLabel>Name entries by</FieldLabel>
+            <Select
+              value={draft.labelFieldKey || LABEL_FIELD_AUTO}
+              onValueChange={(value) => edit({ labelFieldKey: value === LABEL_FIELD_AUTO ? "" : value })}
+            >
               <FieldControl>
-                <Input
-                  value={draft.name}
-                  onChange={(event) => edit({ name: event.target.value })}
-                  maxLength={120}
-                  required
-                />
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
               </FieldControl>
-            </Field>
-            <Field>
-              <FieldLabel>Description</FieldLabel>
-              <FieldControl>
-                <Textarea
-                  value={draft.description}
-                  onChange={(event) => edit({ description: event.target.value })}
-                  rows={2}
-                  maxLength={1000}
-                />
-              </FieldControl>
-            </Field>
-            <Field>
-              <FieldLabel>Dropdown label</FieldLabel>
-              <FieldControl>
-                <Select
-                  value={draft.labelFieldKey || LABEL_FIELD_AUTO}
-                  onValueChange={(value) =>
-                    edit({ labelFieldKey: value === LABEL_FIELD_AUTO ? "" : value })
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={LABEL_FIELD_AUTO}>First filled field</SelectItem>
-                    {dataset.fields.map((field) => (
-                      <SelectItem key={field.id} value={field.key}>
-                        {field.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </FieldControl>
-              <FieldDescription>
-                Which field identifies an entry wherever this dataset is picked from — a
-                lookup field's dropdown, for one. Pick the column a person would read out.
-              </FieldDescription>
-            </Field>
-            <div className="flex justify-end">
-              <Button type="submit" loading={update.isPending} disabled={!dirty}>
-                Save changes
-              </Button>
-            </div>
-          </Stack>
-        </form>
-      </Card>
+              <SelectContent>
+                <SelectItem value={LABEL_FIELD_AUTO}>The first field that's filled in</SelectItem>
+                {dataset.fields.map((field) => (
+                  <SelectItem key={field.id} value={field.key}>
+                    {field.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <FieldDescription>What you see when picking an entry on a citation or arrest.</FieldDescription>
+          </Field>
+        </Card>
+        <SaveBar
+          dirty={dirty}
+          saving={update.isPending}
+          onDiscard={discard}
+          problem={draft.name.trim().length < 2 ? "Enter a name" : null}
+        />
+      </form>
 
       {dataset.kind === "custom" ? (
-        <Card className="border-destructive/40">
-          <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="text-sm font-medium text-foreground">Delete this dataset</p>
-              <p className="text-sm text-muted-foreground">Removes the dataset and all its entries.</p>
-            </div>
-            <Button
-              variant="destructive"
-              className="sm:shrink-0"
-              onClick={() =>
-                confirm({
-                  title: `Delete ${dataset.name}?`,
-                  description: "This permanently removes the dataset, its fields, and every entry.",
-                  confirmLabel: "Delete dataset",
-                  destructive: true,
-                  onConfirm: handleDelete
-                })
-              }
-            >
-              <Trash2 aria-hidden />
-              Delete dataset
-            </Button>
-          </div>
-        </Card>
+        <DeleteSection
+          name={dataset.name}
+          noun="dataset"
+          consequence="Its fields and every entry go with it."
+          onDelete={handleDelete}
+        />
       ) : null}
-
-      {dialog}
     </Stack>
   );
 }

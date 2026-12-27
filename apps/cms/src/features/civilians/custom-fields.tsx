@@ -1,26 +1,18 @@
-import { DescriptionList } from "@open8/ui";
+import { DescriptionList, TableCell, TableHead } from "@open8/ui";
 
 import type { FieldDefinition } from "../../lib/api";
-import { FieldValueDisplay } from "../records/field-value-display";
+import { FieldValueDisplay, formatFieldValue, isReadable } from "../records/field-value-display";
 
-interface CustomFieldListProps {
-  fields: FieldDefinition[];
-  values: Record<string, unknown>;
-  columns?: 1 | 2;
-}
+type Values = Record<string, unknown>;
 
-/**
- * Read-only display of a record instance's custom field values, ordered by the
- * schema. Renders nothing when the schema has no fields.
- */
-export function CustomFieldList({ fields, values, columns = 2 }: CustomFieldListProps) {
-  const ordered = [...fields].sort((a, b) => a.position - b.position);
-  if (ordered.length === 0) return null;
+const inOrder = (fields: FieldDefinition[]) => [...fields].sort((a, b) => a.position - b.position);
 
+/** Everything a record holds, in the order of its form. */
+export function CustomFieldList({ fields, values }: { fields: FieldDefinition[]; values: Values }) {
   return (
     <DescriptionList
-      columns={columns}
-      items={ordered.map((field) => ({
+      columns={2}
+      items={inOrder(fields).map((field) => ({
         key: field.id,
         term: field.label,
         description: <FieldValueDisplay field={field} value={values[field.key]} />
@@ -29,24 +21,32 @@ export function CustomFieldList({ fields, values, columns = 2 }: CustomFieldList
   );
 }
 
-/** A one-line summary of the first couple of filled custom fields, for table rows. */
-export function customFieldSummary(fields: FieldDefinition[], values: Record<string, unknown>): string {
-  const ordered = [...fields].sort((a, b) => a.position - b.position);
-  const parts: string[] = [];
-  for (const field of ordered) {
-    // Image URLs and lookup ids don't read well inline; skip them in summaries.
-    if (field.type === "image" || field.type === "lookup") continue;
-    const value = values[field.key];
-    if (value === undefined || value === null || value === "") continue;
-    if (Array.isArray(value)) {
-      if (value.length === 0) continue;
-      parts.push(`${field.label}: ${value.length} selected`);
-    } else if (typeof value === "boolean") {
-      parts.push(`${field.label}: ${value ? "Yes" : "No"}`);
-    } else {
-      parts.push(`${field.label}: ${String(value)}`);
-    }
-    if (parts.length === 2) break;
-  }
-  return parts.join(" · ");
+/** The first fields that say something about these rows. They become the table's columns. */
+export function columnFields(fields: FieldDefinition[], rows: { values: Values }[], count: number) {
+  return inOrder(fields)
+    .filter(isReadable)
+    .filter((field) => rows.some((row) => formatFieldValue(field, row.values[field.key]) !== null))
+    .slice(0, count);
+}
+
+export function FieldHeads({ columns }: { columns: FieldDefinition[] }) {
+  return columns.map((field) => (
+    <TableHead key={field.id} className="hidden md:table-cell">
+      {field.label}
+    </TableHead>
+  ));
+}
+
+export function FieldCells({ columns, values }: { columns: FieldDefinition[]; values: Values }) {
+  return columns.map((field) => (
+    <TableCell key={field.id} className="hidden max-w-xs truncate text-muted-foreground md:table-cell">
+      {formatFieldValue(field, values[field.key])}
+    </TableCell>
+  ));
+}
+
+/** The same columns in one line, under the row's name on a phone. */
+export function FieldLine({ columns, values }: { columns: FieldDefinition[]; values: Values }) {
+  const line = columns.flatMap((field) => formatFieldValue(field, values[field.key]) ?? []).join(" · ");
+  return line ? <span className="block text-sm text-muted-foreground md:hidden">{line}</span> : null;
 }

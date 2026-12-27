@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Plus } from "lucide-react";
 import {
   Alert,
   AlertDescription,
@@ -7,7 +6,6 @@ import {
   Button,
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -41,7 +39,6 @@ export function VehicleFormDialog({ trigger, ...form }: VehicleFormDialogProps) 
       <DialogTrigger asChild>
         {trigger ?? (
           <Button>
-            <Plus aria-hidden />
             Register vehicle
           </Button>
         )}
@@ -101,13 +98,12 @@ function VehicleForm({
     <form onSubmit={handleSubmit} noValidate>
       <Stack gap="md">
         <DialogHeader>
-          <DialogTitle>{isEdit ? "Edit vehicle" : "Register a vehicle"}</DialogTitle>
-          <DialogDescription>Registered to this character.</DialogDescription>
+          <DialogTitle>{isEdit ? "Edit vehicle" : "Register vehicle"}</DialogTitle>
         </DialogHeader>
 
         {mutation.isError ? (
           <Alert variant="destructive">
-            <AlertTitle>Couldn't save vehicle</AlertTitle>
+            <AlertTitle>Couldn't save the vehicle</AlertTitle>
             <AlertDescription>{errorMessage(mutation.error)}</AlertDescription>
           </Alert>
         ) : null}

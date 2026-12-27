@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus } from "lucide-react";
 import {
   Alert,
   AlertDescription,
@@ -25,11 +24,8 @@ import {
 import { useCreateDataset } from "../../lib/datasets";
 import { errorMessage } from "@open8/api-client";
 
-interface DatasetFormDialogProps {
-}
-
 /** Create a custom dataset. The penal code and 10-codes datasets are built in. */
-export function DatasetFormDialog({}: DatasetFormDialogProps) {
+export function DatasetFormDialog() {
   const { toast } = useToast();
   const navigate = useNavigate();
   const create = useCreateDataset();
@@ -55,7 +51,7 @@ export function DatasetFormDialog({}: DatasetFormDialogProps) {
     event.preventDefault();
     const trimmed = name.trim();
     if (trimmed.length < 2) {
-      setNameError("Enter a dataset name.");
+      setNameError("Enter a name.");
       return;
     }
     setNameError(undefined);
@@ -76,7 +72,6 @@ export function DatasetFormDialog({}: DatasetFormDialogProps) {
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button>
-          <Plus aria-hidden />
           New dataset
         </Button>
       </DialogTrigger>
@@ -85,12 +80,12 @@ export function DatasetFormDialog({}: DatasetFormDialogProps) {
           <Stack gap="md">
             <DialogHeader>
               <DialogTitle>New dataset</DialogTitle>
-              <DialogDescription>Add a reference table, then define its fields and entries.</DialogDescription>
+              <DialogDescription>A list your staff look things up in. Next you choose its fields.</DialogDescription>
             </DialogHeader>
 
             {create.isError ? (
               <Alert variant="destructive">
-                <AlertTitle>Couldn't create dataset</AlertTitle>
+                <AlertTitle>Couldn't create the dataset</AlertTitle>
                 <AlertDescription>{errorMessage(create.error)}</AlertDescription>
               </Alert>
             ) : null}

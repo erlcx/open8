@@ -3,35 +3,29 @@ import type { FirstClassRecordType } from "@open8/types";
 export interface RecordTypeMeta {
   type: FirstClassRecordType;
   label: string;
-  description: string;
 }
 
 /** The five first-class record types owners configure custom fields for. */
 export const RECORD_TYPES: RecordTypeMeta[] = [
   {
     type: "character",
-    label: "Character",
-    description: "The in-character person a member registers and plays."
+    label: "Character"
   },
   {
     type: "vehicle",
-    label: "Vehicle",
-    description: "A vehicle owned by a character."
+    label: "Vehicle"
   },
   {
     type: "citation",
-    label: "Citation",
-    description: "A citation issued against a character."
+    label: "Citation"
   },
   {
     type: "warrant",
-    label: "Warrant",
-    description: "A warrant against a character."
+    label: "Warrant"
   },
   {
     type: "arrest",
-    label: "Arrest",
-    description: "An arrest record against a character."
+    label: "Arrest"
   }
 ];
 

@@ -16,7 +16,6 @@ import {
 } from "@open8/ui";
 
 import type { LicenseType } from "../../lib/api";
-import { formatDate } from "../../lib/format";
 import { useLicenseTypes } from "../../lib/licenses";
 import { errorMessage, isForbidden } from "@open8/api-client";
 import { useCommunityContext } from "../communities/community-layout";
@@ -24,14 +23,13 @@ import { TemplatePickerDialog } from "../records/template-picker-dialog";
 import { LicenseTypeFormDialog } from "./license-type-form-dialog";
 
 export function LicenseTypesPage() {
-  const { community, viewer } = useCommunityContext();
+  const { viewer } = useCommunityContext();
   const navigate = useNavigate();
   const query = useLicenseTypes();
 
   if (!viewer.canReadSchemas) {
     return (
       <Forbidden
-        requiredPermission="cms.records.schema.read"
         description="You don't have permission to view this community's license types."
       />
     );
@@ -41,10 +39,10 @@ export function LicenseTypesPage() {
     <Stack gap="lg">
       <PageHeader
         title="License types"
-        description="Define the licenses your community issues, like a Driver's License or CCW."
+        count={query.data?.length}
         actions={
           viewer.canManageSchemas ? (
-            <div className="flex flex-wrap gap-2">
+            <>
               <TemplatePickerDialog
                 category="license_type"
                 onApplied={(result) => {
@@ -54,7 +52,7 @@ export function LicenseTypesPage() {
                 }}
               />
               <LicenseTypeFormDialog />
-            </div>
+            </>
           ) : null
         }
       />
@@ -63,27 +61,19 @@ export function LicenseTypesPage() {
         <LoadingState label="Loading license types…" />
       ) : query.isError ? (
         isForbidden(query.error) ? (
-          <Forbidden requiredPermission="cms.records.schema.read" />
+          <Forbidden />
         ) : (
           <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
         )
       ) : query.data.length === 0 ? (
-        <EmptyState
-          title="No license types yet"
-          description={
-            viewer.canManageSchemas
-              ? "Create a license type, then define the fields it captures."
-              : "License types will appear here once defined."
-          }
-        />
+        <EmptyState title="No license types yet" />
       ) : (
-        <Card className="overflow-hidden p-0">
+        <Card>
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>License type</TableHead>
-                <TableHead className="w-px whitespace-nowrap">Fields</TableHead>
-                <TableHead className="w-px whitespace-nowrap">Created</TableHead>
+                <TableHead className="w-32">Fields</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -98,25 +88,22 @@ export function LicenseTypesPage() {
   );
 }
 
-function LicenseTypeRow({ licenseType }: { licenseType: LicenseType; }) {
+function LicenseTypeRow({ licenseType }: { licenseType: LicenseType }) {
   return (
     <TableRow>
       <TableCell>
         <Link
           to={`/records/license-types/${licenseType.slug}`}
-          className="min-w-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="group block rounded-sm py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <span className="font-medium text-foreground hover:underline">{licenseType.name}</span>
+          <span className="font-semibold group-hover:underline">{licenseType.name}</span>
           {licenseType.description ? (
-            <span className="block truncate text-xs text-muted-foreground">{licenseType.description}</span>
+            <span className="block text-[13px] text-muted-foreground">{licenseType.description}</span>
           ) : null}
         </Link>
       </TableCell>
       <TableCell className="whitespace-nowrap tabular-nums text-muted-foreground">
         {licenseType.fieldCount ?? 0}
-      </TableCell>
-      <TableCell className="whitespace-nowrap text-muted-foreground">
-        {formatDate(licenseType.createdAt)}
       </TableCell>
     </TableRow>
   );

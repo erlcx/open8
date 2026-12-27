@@ -1,8 +1,7 @@
+import type { StatusTone } from "@open8/ui";
 import type { LicenseStatus } from "@open8/types";
 
 import type { CivilianRecordType } from "../../lib/api";
-
-type BadgeVariant = "success" | "warning" | "info" | "neutral" | "destructive";
 
 export const licenseStatusLabel: Record<LicenseStatus, string> = {
   active: "Active",
@@ -11,26 +10,30 @@ export const licenseStatusLabel: Record<LicenseStatus, string> = {
   expired: "Expired"
 };
 
-export const licenseStatusVariant: Record<LicenseStatus, BadgeVariant> = {
-  active: "success",
-  suspended: "warning",
-  revoked: "destructive",
+/** A valid license says nothing, so there is no tone for it. */
+export const licenseStatusTone: Record<Exclude<LicenseStatus, "active">, StatusTone> = {
+  suspended: "away",
+  revoked: "error",
   expired: "neutral"
 };
 
-/** Label + badge variant for a citation/warrant status value (arrests have none). */
-const recordStatusMeta: Record<string, { label: string; variant: BadgeVariant }> = {
-  issued: { label: "Issued", variant: "info" },
-  paid: { label: "Paid", variant: "success" },
-  voided: { label: "Voided", variant: "neutral" },
-  active: { label: "Active", variant: "warning" },
-  served: { label: "Served", variant: "success" },
-  expired: { label: "Expired", variant: "neutral" }
+interface RecordStatus {
+  label: string;
+  tone: StatusTone;
+}
+
+/** What a citation or warrant can be. Arrests have no status. */
+const recordStatuses: Record<string, RecordStatus> = {
+  issued: { label: "Issued", tone: "away" },
+  paid: { label: "Paid", tone: "online" },
+  voided: { label: "Voided", tone: "offline" },
+  active: { label: "Active", tone: "error" },
+  served: { label: "Served", tone: "online" },
+  expired: { label: "Expired", tone: "offline" }
 };
 
-export function recordStatus(status: string | null): { label: string; variant: BadgeVariant } | null {
-  if (!status) return null;
-  return recordStatusMeta[status] ?? { label: status, variant: "neutral" };
+export function recordStatus(status: string | null): RecordStatus | null {
+  return status ? recordStatuses[status] ?? { label: status, tone: "neutral" } : null;
 }
 
 export interface RecordTypeMeta {

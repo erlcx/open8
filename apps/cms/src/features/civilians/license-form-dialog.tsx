@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Plus } from "lucide-react";
 import {
   Alert,
   AlertDescription,
@@ -58,7 +57,6 @@ export function LicenseFormDialog({ trigger, ...form }: LicenseFormDialogProps) 
       <DialogTrigger asChild>
         {trigger ?? (
           <Button>
-            <Plus aria-hidden />
             Issue license
           </Button>
         )}
@@ -138,25 +136,23 @@ function LicenseForm({
     <form onSubmit={handleSubmit} noValidate>
       <Stack gap="md">
         <DialogHeader>
-          <DialogTitle>{isEdit ? "Edit license" : "Issue a license"}</DialogTitle>
-          <DialogDescription>
-            {isEdit ? license?.licenseTypeName : "Issued to this character against a license type."}
-          </DialogDescription>
+          <DialogTitle>{isEdit ? "Edit license" : "Issue license"}</DialogTitle>
+          {license ? <DialogDescription>{license.licenseTypeName}</DialogDescription> : null}
         </DialogHeader>
 
         {mutation.isError ? (
           <Alert variant="destructive">
-            <AlertTitle>Couldn't save license</AlertTitle>
+            <AlertTitle>Couldn't save the license</AlertTitle>
             <AlertDescription>{errorMessage(mutation.error)}</AlertDescription>
           </Alert>
         ) : null}
 
         {!isEdit ? (
           <Field required>
-            <FieldLabel>License type</FieldLabel>
+            <FieldLabel>License</FieldLabel>
             <Select value={licenseTypeId} onValueChange={handleTypeChange}>
               <SelectTrigger>
-                <SelectValue placeholder="Choose a license type…" />
+                <SelectValue placeholder="Choose a license" />
               </SelectTrigger>
               <SelectContent>
                 {licenseTypes.map((type) => (

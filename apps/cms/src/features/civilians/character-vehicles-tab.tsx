@@ -19,7 +19,7 @@ import type { FieldDefinition, Vehicle } from "../../lib/api";
 import { useDeleteVehicle, useVehicles } from "../../lib/vehicles";
 import { errorMessage } from "@open8/api-client";
 import { useConfirm } from "../../lib/use-confirm";
-import { customFieldSummary } from "./custom-fields";
+import { columnFields, FieldCells, FieldHeads, FieldLine } from "./custom-fields";
 import { VehicleFormDialog } from "./vehicle-form-dialog";
 
 interface CharacterVehiclesTabProps {
@@ -39,32 +39,27 @@ export function CharacterVehiclesTab({ characterId, canEdit }: CharacterVehicles
   }
 
   const vehicles = query.data.vehicles;
+  const columns = columnFields(fields, vehicles, 5);
+  const register = <VehicleFormDialog characterId={characterId} fields={fields} />;
 
   return (
     <Stack gap="md">
-      {canEdit ? (
-        <div className="flex justify-end">
-          <VehicleFormDialog characterId={characterId} fields={fields} />
-        </div>
-      ) : null}
+      {canEdit && vehicles.length > 0 ? <div className="flex justify-end">{register}</div> : null}
 
       {vehicles.length === 0 ? (
-        <EmptyState
-          title="No vehicles registered"
-          description={
-            canEdit
-              ? "Register a vehicle to this character."
-              : "This character has no registered vehicles."
-          }
-        />
+        <EmptyState title="No vehicles registered" action={canEdit ? register : undefined} />
       ) : (
-        <Card className="overflow-hidden p-0">
+        <Card>
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Plate</TableHead>
-                <TableHead>Details</TableHead>
-                {canEdit ? <TableHead className="w-px text-right">Actions</TableHead> : null}
+                <FieldHeads columns={columns} />
+                {canEdit ? (
+                  <TableHead className="w-px">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                ) : null}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -74,6 +69,7 @@ export function CharacterVehiclesTab({ characterId, canEdit }: CharacterVehicles
                   vehicle={vehicle}
                   characterId={characterId}
                   fields={fields}
+                  columns={columns}
                   canEdit={canEdit}
                 />
               ))}
@@ -89,14 +85,14 @@ interface VehicleRowProps {
   vehicle: Vehicle;
   characterId: string;
   fields: FieldDefinition[];
+  columns: FieldDefinition[];
   canEdit: boolean;
 }
 
-function VehicleRow({ vehicle, characterId, fields, canEdit }: VehicleRowProps) {
+function VehicleRow({ vehicle, characterId, fields, columns, canEdit }: VehicleRowProps) {
   const { toast } = useToast();
   const { confirm, dialog } = useConfirm();
   const remove = useDeleteVehicle(vehicle.id);
-  const summary = customFieldSummary(fields, vehicle.values);
 
   // Errors propagate: the confirm dialog keeps itself open and reports them.
   async function handleDelete() {
@@ -106,10 +102,11 @@ function VehicleRow({ vehicle, characterId, fields, canEdit }: VehicleRowProps) 
 
   return (
     <TableRow>
-      <TableCell className="font-mono font-medium text-foreground">{vehicle.plate}</TableCell>
-      <TableCell className="max-w-md">
-        <span className="block truncate text-sm text-muted-foreground">{summary || "—"}</span>
+      <TableCell>
+        <span className="text-callsign">{vehicle.plate}</span>
+        <FieldLine columns={columns} values={vehicle.values} />
       </TableCell>
+      <FieldCells columns={columns} values={vehicle.values} />
       {canEdit ? (
         <TableCell>
           <div className="flex items-center justify-end gap-1">
@@ -130,7 +127,7 @@ function VehicleRow({ vehicle, characterId, fields, canEdit }: VehicleRowProps) 
               onClick={() =>
                 confirm({
                   title: `Remove ${vehicle.plate}?`,
-                  description: "This removes the vehicle from this character.",
+                  description: "It stops showing up in plate searches.",
                   confirmLabel: "Remove vehicle",
                   destructive: true,
                   onConfirm: handleDelete

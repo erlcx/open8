@@ -1,6 +1,5 @@
-import { ChevronDown, ChevronUp, ListPlus, Pencil, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Pencil, Trash2 } from "lucide-react";
 import {
-  Badge,
   Button,
   Card,
   EmptyState,
@@ -73,7 +72,6 @@ export function FieldsEditor({
     return (
       <EmptyState
         title={words.emptyTitle}
-        description={canManage ? words.emptyDescription : words.emptyReadOnly}
         action={
           canManage ? (
             <FieldFormDialog
@@ -88,38 +86,35 @@ export function FieldsEditor({
   }
 
   return (
-    <Card className="overflow-hidden p-0">
+    <Card>
       <Table>
         <TableHeader>
           <TableRow>
             <TableHead>{words.one}</TableHead>
-            <TableHead>Type</TableHead>
-            <TableHead>Help</TableHead>
-            {canManage ? <TableHead className="w-px text-right">Actions</TableHead> : null}
+            <TableHead className="hidden sm:table-cell">Type</TableHead>
+            {canManage ? (
+              <TableHead className="w-px">
+                <span className="sr-only">Actions</span>
+              </TableHead>
+            ) : null}
           </TableRow>
         </TableHeader>
         <TableBody>
           {ordered.map((field, index) => {
-            const summary = configSummary(field, datasets);
+            const type = [FIELD_TYPE_LABELS[field.type], configSummary(field, datasets)]
+              .filter(Boolean)
+              .join(", ");
             return (
               <TableRow key={field.id}>
                 <TableCell>
-                  <span className="flex items-center gap-2">
-                    <span className="font-medium text-foreground">{field.label}</span>
-                    {field.required ? <span className="text-destructive" aria-label="Required">*</span> : null}
-                    {field.system ? <Badge variant="info">Built-in</Badge> : null}
-                  </span>
-                  <span className="block font-mono text-xs text-muted-foreground">{field.key}</span>
+                  <span className="font-semibold">{field.label}</span>
+                  {field.required ? <span className="ml-2 text-muted-foreground">Required</span> : null}
+                  <span className="block text-muted-foreground sm:hidden">{type}</span>
+                  {field.helpText ? (
+                    <span className="block text-[13px] text-muted-foreground">{field.helpText}</span>
+                  ) : null}
                 </TableCell>
-                <TableCell>
-                  <span className="flex items-center gap-2">
-                    <Badge variant="neutral">{FIELD_TYPE_LABELS[field.type]}</Badge>
-                    {summary ? <span className="text-xs text-muted-foreground">{summary}</span> : null}
-                  </span>
-                </TableCell>
-                <TableCell className="max-w-xs">
-                  <span className="block truncate text-xs text-muted-foreground">{field.helpText ?? "—"}</span>
-                </TableCell>
+                <TableCell className="hidden text-muted-foreground sm:table-cell">{type}</TableCell>
                 {canManage ? (
                   <TableCell>
                     <div className="flex items-center justify-end gap-1">
@@ -160,7 +155,7 @@ export function FieldsEditor({
                           onClick={() =>
                             confirm({
                               title: `Delete ${field.label}?`,
-                              description: "Values stored against this field stop showing.",
+                              description: "What people already filled in for it stops showing.",
                               confirmLabel: `Delete ${field.label}`,
                               destructive: true,
                               onConfirm: () => handleDelete(field)
@@ -179,14 +174,13 @@ export function FieldsEditor({
         </TableBody>
       </Table>
       {canManage ? (
-        <div className="border-t border-border p-3">
+        <div className="border-t border-border px-5 py-3">
           <FieldFormDialog
             scope={scope}
             existingFields={fields}
             noun={noun}
             trigger={
               <Button size="sm" variant="outline">
-                <ListPlus aria-hidden />
                 {words.add}
               </Button>
             }

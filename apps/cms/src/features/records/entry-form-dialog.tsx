@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Plus } from "lucide-react";
 import {
   Alert,
   AlertDescription,
@@ -7,7 +6,6 @@ import {
   Button,
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -37,7 +35,6 @@ export function EntryFormDialog({ trigger, ...form }: EntryFormDialogProps) {
       <DialogTrigger asChild>
         {trigger ?? (
           <Button>
-            <Plus aria-hidden />
             Add entry
           </Button>
         )}
@@ -90,13 +87,12 @@ function EntryForm({
     <form onSubmit={handleSubmit} noValidate>
       <Stack gap="md">
         <DialogHeader>
-          <DialogTitle>{isEdit ? "Edit entry" : "Add an entry"}</DialogTitle>
-          <DialogDescription>Filled in against this dataset's fields.</DialogDescription>
+          <DialogTitle>{isEdit ? "Edit entry" : "Add entry"}</DialogTitle>
         </DialogHeader>
 
         {mutation.isError ? (
           <Alert variant="destructive">
-            <AlertTitle>Couldn't save entry</AlertTitle>
+            <AlertTitle>Couldn't save the entry</AlertTitle>
             <AlertDescription>{errorMessage(mutation.error)}</AlertDescription>
           </Alert>
         ) : null}

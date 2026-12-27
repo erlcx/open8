@@ -1,7 +1,6 @@
 import { Link } from "react-router-dom";
 import { Ban, Pencil } from "lucide-react";
 import {
-  Badge,
   Button,
   Card,
   EmptyState,
@@ -9,6 +8,7 @@ import {
   IconButton,
   LoadingState,
   Stack,
+  StatusIndicator,
   Table,
   TableBody,
   TableCell,
@@ -25,7 +25,7 @@ import { formatDate } from "../../lib/format";
 import { useConfirm } from "../../lib/use-confirm";
 import { useCommunityContext } from "../communities/community-layout";
 import { LicenseFormDialog } from "./license-form-dialog";
-import { licenseStatusLabel, licenseStatusVariant } from "./record-status";
+import { licenseStatusLabel, licenseStatusTone } from "./record-status";
 
 interface CharacterLicensesTabProps {
   characterId: string;
@@ -50,16 +50,14 @@ export function CharacterLicensesTab({ characterId, canManage }: CharacterLicens
   const licenses = query.data;
   const noTypes = canManage && typesQuery.data?.length === 0 && licenses.length === 0;
 
+  const issue =
+    canManage && licenseTypes.length > 0 ? (
+      <LicenseFormDialog characterId={characterId} licenseTypes={licenseTypes} />
+    ) : undefined;
+
   return (
     <Stack gap="md">
-      {canManage && licenseTypes.length > 0 ? (
-        <div className="flex justify-end">
-          <LicenseFormDialog
-            characterId={characterId}
-            licenseTypes={licenseTypes}
-          />
-        </div>
-      ) : null}
+      {issue && licenses.length > 0 ? <div className="flex justify-end">{issue}</div> : null}
 
       {typesQuery.isError ? (
         <p className="text-sm text-destructive">
@@ -69,31 +67,34 @@ export function CharacterLicensesTab({ characterId, canManage }: CharacterLicens
 
       {noTypes ? (
         <EmptyState
-          title="No license types defined yet"
-          description="Define a license type (like a Driver's License) before issuing licenses."
+          title="There are no licenses to issue yet"
+          description="Add one, like a driver's license, under License types."
           action={
             viewer.canReadSchemas ? (
               <Button asChild>
-                <Link to="/records/license-types">Manage license types</Link>
+                <Link to="/records/license-types">Open license types</Link>
               </Button>
             ) : null
           }
         />
       ) : licenses.length === 0 ? (
-        <EmptyState
-          title="No licenses"
-          description={canManage ? "Issue a license to this character." : "This character holds no licenses."}
-        />
+        <EmptyState title="No licenses" action={issue} />
       ) : (
-        <Card className="overflow-hidden p-0">
+        <Card>
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>License</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Issued</TableHead>
+                <TableHead className="hidden sm:table-cell">Issued</TableHead>
                 <TableHead>Expires</TableHead>
-                {canManage ? <TableHead className="w-px text-right">Actions</TableHead> : null}
+                <TableHead>
+                  <span className="sr-only">Status</span>
+                </TableHead>
+                {canManage ? (
+                  <TableHead className="w-px">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                ) : null}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -135,12 +136,20 @@ function LicenseRow({ license, characterId, licenseTypes, canManage }: LicenseRo
 
   return (
     <TableRow>
-      <TableCell className="font-medium text-foreground">{license.licenseTypeName}</TableCell>
-      <TableCell>
-        <Badge variant={licenseStatusVariant[license.status]}>{licenseStatusLabel[license.status]}</Badge>
+      <TableCell className="font-semibold">{license.licenseTypeName}</TableCell>
+      <TableCell className="hidden text-muted-foreground sm:table-cell">{formatDate(license.issuedAt)}</TableCell>
+      <TableCell className="text-muted-foreground">
+        {license.expiresAt ? formatDate(license.expiresAt) : "Never"}
       </TableCell>
-      <TableCell className="text-sm text-muted-foreground">{formatDate(license.issuedAt)}</TableCell>
-      <TableCell className="text-sm text-muted-foreground">{formatDate(license.expiresAt)}</TableCell>
+      <TableCell>
+        {license.status === "active" ? null : (
+          <StatusIndicator
+            tone={licenseStatusTone[license.status]}
+            label={licenseStatusLabel[license.status]}
+            className="font-normal"
+          />
+        )}
+      </TableCell>
       {canManage ? (
         <TableCell>
           <div className="flex items-center justify-end gap-1">
@@ -163,8 +172,8 @@ function LicenseRow({ license, characterId, licenseTypes, canManage }: LicenseRo
                   onClick={() =>
                     confirm({
                       title: `Revoke ${license.licenseTypeName}?`,
-                      description: "The license is marked revoked. This can't be undone.",
-                      confirmLabel: "Revoke",
+                      description: "This can't be undone, but you can issue a new one.",
+                      confirmLabel: "Revoke license",
                       destructive: true,
                       onConfirm: handleRevoke
                     })

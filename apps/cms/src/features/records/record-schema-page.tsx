@@ -1,11 +1,11 @@
-import { Link, useParams } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { useParams } from "react-router-dom";
 import { ErrorState, Forbidden, LoadingState, PageHeader, Stack } from "@open8/ui";
 
 import { useDatasets } from "../../lib/datasets";
 import { useRecordFields } from "../../lib/record-schemas";
 import { errorMessage, isForbidden } from "@open8/api-client";
 import { usePageTitle } from "../../lib/use-page-title";
+import { BackLink } from "../../components/back-link";
 import { useCommunityContext } from "../communities/community-layout";
 import { FieldsEditor } from "./fields-editor";
 import { RECORD_TYPE_BY_KEY, isFirstClassRecordType } from "./record-types";
@@ -30,7 +30,6 @@ export function RecordSchemaPage() {
   if (!viewer.canReadSchemas) {
     return (
       <Forbidden
-        requiredPermission="cms.records.schema.read"
         description="You don't have permission to view this community's record schemas."
       />
     );
@@ -38,31 +37,21 @@ export function RecordSchemaPage() {
 
   return (
     <Stack gap="lg">
-      <div>
-        <Link
-          to="/records/schemas"
-          className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft aria-hidden className="size-4" />
-          Record schemas
-        </Link>
-        <PageHeader
-          breadcrumb={meta.label}
-          title={`${meta.label} fields`}
-          description={meta.description}
-          actions={
-            viewer.canManageSchemas ? (
-              <TemplatePickerDialog category="record_fields" recordType={recordType} />
-            ) : null
-          }
-        />
-      </div>
+      <PageHeader
+        breadcrumb={<BackLink to="/records/schemas">Record schemas</BackLink>}
+        title={`${meta.label} fields`}
+        actions={
+          viewer.canManageSchemas ? (
+            <TemplatePickerDialog category="record_fields" recordType={recordType} />
+          ) : null
+        }
+      />
 
       {fields.isPending ? (
         <LoadingState label="Loading fields…" />
       ) : fields.isError ? (
         isForbidden(fields.error) ? (
-          <Forbidden requiredPermission="cms.records.schema.read" />
+          <Forbidden />
         ) : (
           <ErrorState description={errorMessage(fields.error)} onRetry={() => fields.refetch()} />
         )

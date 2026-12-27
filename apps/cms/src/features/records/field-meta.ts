@@ -20,33 +20,27 @@ export const FIELD_NOUNS: Record<
     editTitle: string;
     /** The text input people type the wording into. */
     labelField: string;
+    placeholder: string;
     emptyTitle: string;
-    emptyDescription: string;
-    emptyReadOnly: string;
-    addDescription: string;
   }
 > = {
   field: {
     one: "Field",
     add: "Add field",
-    addTitle: "Add a field",
+    addTitle: "Add field",
     editTitle: "Edit field",
     labelField: "Label",
-    emptyTitle: "No custom fields yet",
-    emptyDescription: "Add fields to capture the information your community cares about.",
-    emptyReadOnly: "Custom fields configured for this record will appear here.",
-    addDescription: "Add a custom field."
+    placeholder: "Date of birth",
+    emptyTitle: "No fields yet"
   },
   question: {
     one: "Question",
     add: "Add question",
-    addTitle: "Add a question",
+    addTitle: "Add question",
     editTitle: "Edit question",
     labelField: "Question",
-    emptyTitle: "No questions yet",
-    emptyDescription: "Add the questions applicants should answer.",
-    emptyReadOnly: "Questions configured for this form will appear here.",
-    addDescription: "Add a question for applicants to answer."
+    placeholder: "Why do you want to join?",
+    emptyTitle: "No questions yet"
   }
 };
 
@@ -56,20 +50,20 @@ export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
   money: "Money",
   date: "Date",
   boolean: "Yes / No",
-  select: "Select",
-  lookup: "Lookup",
+  select: "Choice",
+  lookup: "Dataset entry",
   image: "Image"
 };
 
 export const FIELD_TYPE_OPTIONS: { value: FieldType; label: string; description: string }[] = [
-  { value: "text", label: "Text", description: "Short or long text." },
-  { value: "number", label: "Number", description: "A numeric value." },
-  { value: "money", label: "Money", description: "A currency amount, like a fine." },
+  { value: "text", label: "Text", description: "A line or a longer note." },
+  { value: "number", label: "Number", description: "A number, like a weight." },
+  { value: "money", label: "Money", description: "An amount, like a fine." },
   { value: "date", label: "Date", description: "A date, optionally with a time." },
-  { value: "boolean", label: "Yes / No", description: "A true / false toggle." },
-  { value: "select", label: "Select", description: "Choose from a fixed option list." },
-  { value: "lookup", label: "Lookup", description: "Reference an entry in a dataset." },
-  { value: "image", label: "Image", description: "An uploaded image." }
+  { value: "boolean", label: "Yes / No", description: "A switch." },
+  { value: "select", label: "Choice", description: "One or more from a list you write." },
+  { value: "lookup", label: "Dataset entry", description: "One entry from a dataset, like an offense from the penal code." },
+  { value: "image", label: "Image", description: "An uploaded picture." }
 ];
 
 export function getSelectOptions(config: Record<string, unknown>): SelectOption[] {
@@ -97,19 +91,19 @@ export function configSummary(field: FieldDefinition, datasets: DatasetListItem[
       return typeof field.config.currency === "string" ? field.config.currency : null;
     case "select": {
       const count = getSelectOptions(field.config).length;
-      const multiple = field.config.multiple === true ? ", multiple" : "";
+      const multiple = field.config.multiple === true ? ", pick several" : "";
       return `${count} option${count === 1 ? "" : "s"}${multiple}`;
     }
     case "lookup": {
       const dataset = datasets.find((entry) => entry.id === field.config.datasetId);
-      const name = dataset?.name ?? "Unbound dataset";
+      const name = dataset?.name ?? "No dataset chosen";
       const rules = getAutoFillRules(field.config).length;
-      return rules > 0 ? `${name} · ${rules} auto-fill` : name;
+      return rules > 0 ? `${name}, fills in ${rules} more` : name;
     }
     case "text":
-      return field.config.multiline === true ? "Multi-line" : null;
+      return field.config.multiline === true ? "several lines" : null;
     case "date":
-      return field.config.includeTime === true ? "With time" : null;
+      return field.config.includeTime === true ? "with a time" : null;
     default:
       return null;
   }

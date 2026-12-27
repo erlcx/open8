@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus } from "lucide-react";
 import {
   Alert,
   AlertDescription,
@@ -25,11 +24,8 @@ import {
 import { useCreateLicenseType } from "../../lib/licenses";
 import { errorMessage } from "@open8/api-client";
 
-interface LicenseTypeFormDialogProps {
-}
-
 /** Create an owner-defined license type, then configure its fields on the detail page. */
-export function LicenseTypeFormDialog({}: LicenseTypeFormDialogProps) {
+export function LicenseTypeFormDialog() {
   const { toast } = useToast();
   const navigate = useNavigate();
   const create = useCreateLicenseType();
@@ -55,7 +51,7 @@ export function LicenseTypeFormDialog({}: LicenseTypeFormDialogProps) {
     event.preventDefault();
     const trimmed = name.trim();
     if (trimmed.length < 2) {
-      setNameError("Enter a license type name.");
+      setNameError("Enter a name.");
       return;
     }
     setNameError(undefined);
@@ -76,7 +72,6 @@ export function LicenseTypeFormDialog({}: LicenseTypeFormDialogProps) {
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button>
-          <Plus aria-hidden />
           New license type
         </Button>
       </DialogTrigger>
@@ -85,12 +80,12 @@ export function LicenseTypeFormDialog({}: LicenseTypeFormDialogProps) {
           <Stack gap="md">
             <DialogHeader>
               <DialogTitle>New license type</DialogTitle>
-              <DialogDescription>Add a license type, then define the fields it captures.</DialogDescription>
+              <DialogDescription>Next you choose what's written on it.</DialogDescription>
             </DialogHeader>
 
             {create.isError ? (
               <Alert variant="destructive">
-                <AlertTitle>Couldn't create license type</AlertTitle>
+                <AlertTitle>Couldn't create the license type</AlertTitle>
                 <AlertDescription>{errorMessage(create.error)}</AlertDescription>
               </Alert>
             ) : null}

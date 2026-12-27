@@ -1,10 +1,7 @@
 import { useState } from "react";
-import { Sparkles } from "lucide-react";
 import type { BuiltInDatasetKind, FirstClassRecordType } from "@open8/types";
 import {
-  Badge,
   Button,
-  Card,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -18,16 +15,9 @@ import {
   useToast
 } from "@open8/ui";
 
-import type {
-  ApplyTemplateResult,
-  Template,
-  TemplateCategory,
-  TemplateFieldPreview
-} from "../../lib/api";
+import type { ApplyTemplateResult, Template, TemplateCategory } from "../../lib/api";
 import { errorMessage, isForbidden } from "@open8/api-client";
 import { useApplyTemplate, useTemplates } from "../../lib/templates";
-import { DATASET_KIND_LABELS } from "./dataset-meta";
-import { FIELD_TYPE_LABELS } from "./field-meta";
 
 interface TemplatePickerDialogProps {
   category: TemplateCategory;
@@ -35,42 +25,26 @@ interface TemplatePickerDialogProps {
   recordType?: FirstClassRecordType;
   /** Restrict dataset templates to one built-in kind. */
   datasetKind?: BuiltInDatasetKind;
-  trigger?: React.ReactNode;
   /** Runs after a successful apply (e.g. navigate to a created license type). */
   onApplied?: (result: ApplyTemplateResult) => void;
 }
 
-const CATEGORY_COPY: Record<TemplateCategory, { title: string; description: string }> = {
-  record_fields: {
-    title: "Start from a template",
-    description:
-      "Templates add editable starter fields you can customize or remove. Starting from empty stays available, and applying never overwrites fields you've already added."
-  },
-  license_type: {
-    title: "New from a template",
-    description:
-      "Each template creates a license type with editable starter fields you can customize or remove. You can also build one from scratch."
-  },
-  dataset: {
-    title: "Seed from a template",
-    description:
-      "Templates add editable starter entries you can customize or remove. Applying skips any entry already present, so it never overwrites your edits."
-  }
+const DESCRIPTIONS: Record<TemplateCategory, string> = {
+  record_fields: "Adds the fields below. Fields you already have stay as they are.",
+  license_type: "Makes a new license type with these fields. You can change them after.",
+  dataset: "Adds the entries below. Entries you already have stay as they are."
 };
 
 export function TemplatePickerDialog({
   category,
   recordType,
   datasetKind,
-  trigger,
   onApplied
 }: TemplatePickerDialogProps) {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const query = useTemplates({ enabled: open });
   const apply = useApplyTemplate();
-
-  const copy = CATEGORY_COPY[category];
 
   const templates = (query.data ?? []).filter((template) => {
     if (template.category !== category) return false;
@@ -82,11 +56,11 @@ export function TemplatePickerDialog({
   function handleApply(template: Template) {
     apply.mutate(template.key, {
       onSuccess: (result) => {
-        const detail =
-          result.skipped > 0
-            ? `Added ${result.seeded}, skipped ${result.skipped} already present`
-            : `Added ${result.seeded}`;
-        toast({ title: `Applied ${template.name} — ${detail.toLowerCase()}`, variant: "success" });
+        toast({
+          title: `Added ${result.seeded} from ${template.name}`,
+          description: result.skipped > 0 ? `You already had the other ${result.skipped}.` : undefined,
+          variant: "success"
+        });
         setOpen(false);
         onApplied?.(result);
       },
@@ -97,18 +71,13 @@ export function TemplatePickerDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        {trigger ?? (
-          <Button variant="outline">
-            <Sparkles aria-hidden />
-            {category === "license_type" ? "New from template" : "Use a template"}
-          </Button>
-        )}
+        <Button variant="outline">Use a template</Button>
       </DialogTrigger>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
         <Stack gap="md">
           <DialogHeader>
-            <DialogTitle>{copy.title}</DialogTitle>
-            <DialogDescription>{copy.description}</DialogDescription>
+            <DialogTitle>Use a template</DialogTitle>
+            <DialogDescription>{DESCRIPTIONS[category]}</DialogDescription>
           </DialogHeader>
 
           {query.isPending ? (
@@ -120,14 +89,11 @@ export function TemplatePickerDialog({
               <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
             )
           ) : templates.length === 0 ? (
-            <EmptyState
-              title="No templates available"
-              description="There are no starter templates for this yet."
-            />
+            <EmptyState title="There's no template for this" />
           ) : (
-            <Stack gap="sm">
+            <div className="divide-y divide-border">
               {templates.map((template) => (
-                <TemplateCard
+                <TemplateRow
                   key={template.key}
                   template={template}
                   applying={apply.isPending && apply.variables === template.key}
@@ -135,7 +101,7 @@ export function TemplatePickerDialog({
                   onApply={() => handleApply(template)}
                 />
               ))}
-            </Stack>
+            </div>
           )}
         </Stack>
       </DialogContent>
@@ -143,7 +109,7 @@ export function TemplatePickerDialog({
   );
 }
 
-function TemplateCard({
+function TemplateRow({
   template,
   applying,
   disabled,
@@ -155,77 +121,31 @@ function TemplateCard({
   onApply: () => void;
 }) {
   return (
-    <Card className="p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="font-medium text-foreground">{template.name}</p>
-          <p className="mt-0.5 text-sm text-muted-foreground">{template.description}</p>
-        </div>
-        <Button size="sm" onClick={onApply} loading={applying} disabled={disabled && !applying}>
-          Apply
-        </Button>
+    <div className="flex items-start justify-between gap-4 py-4 last:pb-0">
+      <div className="min-w-0">
+        <p className="font-semibold">{template.name}</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {template.category === "dataset"
+            ? `${template.entries.length} entries, like ${sampleEntries(template)}`
+            : template.fields.map((field) => field.label).join(", ")}
+        </p>
       </div>
-      <div className="mt-3">
-        {template.category === "dataset" ? (
-          <DatasetPreview template={template} />
-        ) : (
-          <FieldPreview fields={template.fields} />
-        )}
-      </div>
-    </Card>
-  );
-}
-
-function FieldPreview({ fields }: { fields: TemplateFieldPreview[] }) {
-  if (fields.length === 0) {
-    return <p className="text-xs text-muted-foreground">No fields.</p>;
-  }
-  return (
-    <div className="flex flex-wrap gap-1.5">
-      {fields.map((field) => (
-        <span
-          key={field.key}
-          className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs"
-        >
-          <span className="text-foreground">{field.label}</span>
-          {field.required ? (
-            <span className="text-destructive" aria-label="Required">
-              *
-            </span>
-          ) : null}
-          <span className="text-muted-foreground">
-            {FIELD_TYPE_LABELS[field.type]}
-            {field.lookup ? ` → ${DATASET_KIND_LABELS[field.lookup.datasetKind]}` : ""}
-          </span>
-        </span>
-      ))}
+      <Button size="sm" variant="secondary" onClick={onApply} loading={applying} disabled={disabled && !applying}>
+        Use
+      </Button>
     </div>
   );
 }
 
-function DatasetPreview({ template }: { template: Extract<Template, { category: "dataset" }> }) {
-  const sample = template.entries
-    .slice(0, 4)
+/** "PC 1001 Speeding, PC 1002 Reckless Driving". */
+function sampleEntries(template: Extract<Template, { category: "dataset" }>) {
+  return template.entries
+    .slice(0, 3)
     .map((entry) => {
-      const code = entry[template.dedupeKey];
-      const secondary = Object.entries(entry).find(
+      const name = Object.entries(entry).find(
         ([key, value]) => key !== template.dedupeKey && typeof value === "string"
       )?.[1];
-      return [code, secondary].filter(Boolean).join(" — ");
+      return [entry[template.dedupeKey], name].filter(Boolean).join(" ");
     })
-    .filter(Boolean);
-
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Badge variant="neutral">
-        {template.entries.length} {template.entries.length === 1 ? "entry" : "entries"}
-      </Badge>
-      {sample.length > 0 ? (
-        <span className="text-xs text-muted-foreground">
-          {sample.join(", ")}
-          {template.entries.length > sample.length ? ", …" : ""}
-        </span>
-      ) : null}
-    </div>
-  );
+    .join(", ");
 }

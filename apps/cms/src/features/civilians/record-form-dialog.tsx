@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Plus } from "lucide-react";
 import {
   Alert,
   AlertDescription,
@@ -7,7 +6,6 @@ import {
   Button,
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -69,8 +67,7 @@ export function RecordFormDialog({ trigger, ...form }: RecordFormDialogProps) {
       <DialogTrigger asChild>
         {trigger ?? (
           <Button>
-            <Plus aria-hidden />
-            New {form.recordTypeMeta.label.toLowerCase()}
+            Add {form.recordTypeMeta.label.toLowerCase()}
           </Button>
         )}
       </DialogTrigger>
@@ -121,7 +118,7 @@ function RecordForm({
         { characterId, ...input },
         {
           onSuccess: () => {
-            toast({ title: `${recordTypeMeta.label} created`, variant: "success" });
+            toast({ title: `${recordTypeMeta.label} added`, variant: "success" });
             onClose();
           }
         }
@@ -134,14 +131,13 @@ function RecordForm({
       <Stack gap="md">
         <DialogHeader>
           <DialogTitle>
-            {isEdit ? `Edit ${recordTypeMeta.label.toLowerCase()}` : `New ${recordTypeMeta.label.toLowerCase()}`}
+            {isEdit ? `Edit ${recordTypeMeta.label.toLowerCase()}` : `Add ${recordTypeMeta.label.toLowerCase()}`}
           </DialogTitle>
-          <DialogDescription>Recorded against this character.</DialogDescription>
         </DialogHeader>
 
         {mutation.isError ? (
           <Alert variant="destructive">
-            <AlertTitle>Couldn't save record</AlertTitle>
+            <AlertTitle>{`Couldn't save the ${recordTypeMeta.label.toLowerCase()}`}</AlertTitle>
             <AlertDescription>{errorMessage(mutation.error)}</AlertDescription>
           </Alert>
         ) : null}
@@ -165,7 +161,7 @@ function RecordForm({
         ) : null}
 
         <Field>
-          <FieldLabel>Occurred at</FieldLabel>
+          <FieldLabel>When it happened</FieldLabel>
           <FieldControl>
             <Input
               type="datetime-local"
@@ -192,7 +188,7 @@ function RecordForm({
             Cancel
           </Button>
           <Button type="submit" loading={mutation.isPending}>
-            {isEdit ? "Save changes" : `Create ${recordTypeMeta.label.toLowerCase()}`}
+            {isEdit ? "Save changes" : `Add ${recordTypeMeta.label.toLowerCase()}`}
           </Button>
         </DialogFooter>
       </Stack>

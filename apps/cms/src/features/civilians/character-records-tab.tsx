@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Pencil } from "lucide-react";
 import {
-  Badge,
   Card,
   EmptyState,
   ErrorState,
@@ -10,6 +9,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
   Stack,
+  StatusIndicator,
   Table,
   TableBody,
   TableCell,
@@ -21,7 +21,7 @@ import {
 import type { CivilianRecord, FieldDefinition } from "../../lib/api";
 import { useRecords } from "../../lib/records";
 import { errorMessage } from "@open8/api-client";
-import { customFieldSummary } from "./custom-fields";
+import { columnFields, FieldCells, FieldHeads, FieldLine } from "./custom-fields";
 import { CIVILIAN_RECORD_TYPES, recordStatus, type RecordTypeMeta } from "./record-status";
 import { RecordFormDialog } from "./record-form-dialog";
 import { formatDateTime } from "../../lib/format";
@@ -38,6 +38,7 @@ export function CharacterRecordsTab({ characterId, canManage }: CharacterRecords
   return (
     <Stack gap="md">
       <SegmentedControl
+        className="self-start"
         value={activeType.type}
         onValueChange={(value) => {
           const next = CIVILIAN_RECORD_TYPES.find((meta) => meta.type === value);
@@ -81,37 +82,33 @@ function RecordsList({ characterId, recordTypeMeta, canManage }: RecordsListProp
   }
 
   const records = query.data.records;
+  const columns = columnFields(fields, records, 3);
+  const add = (
+    <RecordFormDialog characterId={characterId} recordTypeMeta={recordTypeMeta} fields={fields} />
+  );
 
   return (
     <Stack gap="md">
-      {canManage ? (
-        <div className="flex justify-end">
-          <RecordFormDialog
-            characterId={characterId}
-            recordTypeMeta={recordTypeMeta}
-            fields={fields}
-          />
-        </div>
-      ) : null}
+      {canManage && records.length > 0 ? <div className="flex justify-end">{add}</div> : null}
 
       {records.length === 0 ? (
         <EmptyState
           title={`No ${recordTypeMeta.plural.toLowerCase()}`}
-          description={
-            canManage
-              ? `This character has no ${recordTypeMeta.plural.toLowerCase()} on record.`
-              : `You have no ${recordTypeMeta.plural.toLowerCase()} on record.`
-          }
+          action={canManage ? add : undefined}
         />
       ) : (
-        <Card className="overflow-hidden p-0">
+        <Card>
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Date</TableHead>
+                <FieldHeads columns={columns} />
                 {recordTypeMeta.hasStatus ? <TableHead>Status</TableHead> : null}
-                <TableHead>Details</TableHead>
-                {canManage ? <TableHead className="w-px text-right">Actions</TableHead> : null}
+                {canManage ? (
+                  <TableHead className="w-px">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                ) : null}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -122,6 +119,7 @@ function RecordsList({ characterId, recordTypeMeta, canManage }: RecordsListProp
                   characterId={characterId}
                   recordTypeMeta={recordTypeMeta}
                   fields={fields}
+                  columns={columns}
                   canManage={canManage}
                 />
               ))}
@@ -138,6 +136,7 @@ interface RecordRowProps {
   characterId: string;
   recordTypeMeta: RecordTypeMeta;
   fields: FieldDefinition[];
+  columns: FieldDefinition[];
   canManage: boolean;
 }
 
@@ -146,20 +145,23 @@ function RecordRow({
   characterId,
   recordTypeMeta,
   fields,
+  columns,
   canManage
 }: RecordRowProps) {
   const status = recordStatus(record.status);
-  const summary = customFieldSummary(fields, record.values);
 
   return (
     <TableRow>
-      <TableCell className="text-sm text-muted-foreground">{formatDateTime(record.occurredAt)}</TableCell>
-      {recordTypeMeta.hasStatus ? (
-        <TableCell>{status ? <Badge variant={status.variant}>{status.label}</Badge> : "—"}</TableCell>
-      ) : null}
-      <TableCell className="max-w-md">
-        <span className="block truncate text-sm text-muted-foreground">{summary || "—"}</span>
+      <TableCell>
+        <span className="whitespace-nowrap">{formatDateTime(record.occurredAt)}</span>
+        <FieldLine columns={columns} values={record.values} />
       </TableCell>
+      <FieldCells columns={columns} values={record.values} />
+      {recordTypeMeta.hasStatus ? (
+        <TableCell>
+          {status ? <StatusIndicator tone={status.tone} label={status.label} className="font-normal" /> : null}
+        </TableCell>
+      ) : null}
       {canManage ? (
         <TableCell>
           <div className="flex items-center justify-end gap-1">

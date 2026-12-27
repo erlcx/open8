@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { isTextFormat, textFormats, type FieldType } from "@open8/types";
 import {
   Alert,
@@ -9,7 +9,6 @@ import {
   Button,
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -67,7 +66,6 @@ export function FieldFormDialog({ trigger, ...form }: FieldFormDialogProps) {
       <DialogTrigger asChild>
         {trigger ?? (
           <Button>
-            <Plus aria-hidden />
             {words.add}
           </Button>
         )}
@@ -148,7 +146,7 @@ function FieldForm({
       case "money": {
         const code = currency.trim().toUpperCase();
         if (!/^[A-Z]{3}$/.test(code)) {
-          setConfigError("Enter a 3-letter currency code, e.g. USD.");
+          setConfigError("Enter a currency as three letters, like USD.");
           return null;
         }
         return { currency: code };
@@ -156,22 +154,30 @@ function FieldForm({
       case "date":
         return { includeTime };
       case "select": {
-        const cleaned = options
-          .map((option) => ({ value: option.value.trim(), label: option.label.trim() || option.value.trim() }))
-          .filter((option) => option.value !== "");
-        if (cleaned.length === 0) {
+        const labels = options.map((option) => option.label.trim()).filter(Boolean);
+        if (labels.length === 0) {
           setConfigError("Add at least one option.");
           return null;
         }
-        if (new Set(cleaned.map((option) => option.value)).size !== cleaned.length) {
-          setConfigError("Option values must be unique.");
+        if (new Set(labels).size !== labels.length) {
+          setConfigError("Two options have the same name.");
           return null;
         }
+        // Records keep an option's value, so it never changes once saved. A new one takes its
+        // name, unless an option that was renamed still holds it.
+        const taken = new Set(options.map((option) => option.value));
+        const cleaned = options
+          .map((option) => ({ ...option, label: option.label.trim() }))
+          .filter((option) => option.label)
+          .map((option) => ({
+            value: option.value || (taken.has(option.label) ? crypto.randomUUID() : option.label),
+            label: option.label
+          }));
         return { options: cleaned, multiple };
       }
       case "lookup": {
         if (!datasetId) {
-          setConfigError("Choose a dataset to bind this lookup to.");
+          setConfigError("Choose a dataset.");
           return null;
         }
         const rules = autoFill.filter((rule) => rule.from && rule.to);
@@ -189,7 +195,7 @@ function FieldForm({
     event.preventDefault();
     const trimmedLabel = label.trim();
     if (trimmedLabel.length < 1) {
-      setLabelError("Enter a field label.");
+      setLabelError(`Enter the ${words.labelField.toLowerCase()}.`);
       return;
     }
     setLabelError(undefined);
@@ -204,7 +210,7 @@ function FieldForm({
         { fieldId: field.id, input: { label: trimmedLabel, required, helpText: helpValue, config } },
         {
           onSuccess: () => {
-            toast({ title: "Field updated", variant: "success" });
+            toast({ title: `${words.one} updated`, variant: "success" });
             onClose();
           }
         }
@@ -227,14 +233,11 @@ function FieldForm({
       <Stack gap="md">
         <DialogHeader>
           <DialogTitle>{isEdit ? words.editTitle : words.addTitle}</DialogTitle>
-          <DialogDescription>
-            {isEdit ? `Key: ${field?.key}` : words.addDescription}
-          </DialogDescription>
         </DialogHeader>
 
         {mutation.isError ? (
           <Alert variant="destructive">
-            <AlertTitle>Couldn't save field</AlertTitle>
+            <AlertTitle>{`Couldn't save the ${words.one.toLowerCase()}`}</AlertTitle>
             <AlertDescription>{errorMessage(mutation.error)}</AlertDescription>
           </Alert>
         ) : null}
@@ -245,7 +248,7 @@ function FieldForm({
             <Input
               value={label}
               onChange={(event) => setLabel(event.target.value)}
-              placeholder="Date of birth"
+              placeholder={words.placeholder}
               autoFocus
               maxLength={80}
               required
@@ -303,10 +306,7 @@ function FieldForm({
           }}
         />
 
-        <label className="flex cursor-pointer items-center justify-between gap-4 rounded-md border border-border px-4 py-2.5">
-          <span className="text-sm font-medium text-foreground">Required</span>
-          <Switch checked={required} onCheckedChange={setRequired} />
-        </label>
+        <ToggleRow label="Has to be filled in" checked={required} onChange={setRequired} />
 
         <Field>
           <FieldLabel>Help text</FieldLabel>
@@ -316,10 +316,22 @@ function FieldForm({
               onChange={(event) => setHelpText(event.target.value)}
               rows={2}
               maxLength={500}
-              placeholder="Shown under the field to guide whoever fills it in."
+              placeholder="As it appears on their driver's license"
             />
           </FieldControl>
         </Field>
+
+        {field ? (
+          <details className="text-sm text-muted-foreground">
+            <summary className="w-fit cursor-pointer rounded-sm font-medium outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+              Advanced
+            </summary>
+            <p className="mt-2">
+              Saved as <code className="text-foreground">{field.key}</code>. That stays the same when you
+              rename it.
+            </p>
+          </details>
+        ) : null}
 
         <DialogFooter>
           <Button
@@ -371,12 +383,12 @@ interface TypeConfigEditorProps {
 
 function TypeConfigEditor({ type, configError, text, number, money, date, select, lookup }: TypeConfigEditorProps) {
   return (
-    <div className="rounded-md border border-dashed border-border p-3">
+    <div className="empty:hidden">
       {type === "text" ? (
         <Stack gap="sm">
-          <ToggleRow label="Multi-line" checked={text.multiline} onChange={text.setMultiline} />
+          <ToggleRow label="Several lines" checked={text.multiline} onChange={text.setMultiline} />
           <Field>
-            <FieldLabel>Max length</FieldLabel>
+            <FieldLabel>Longest answer, in characters</FieldLabel>
             <FieldControl>
               <Input
                 type="number"
@@ -453,10 +465,10 @@ function TypeConfigEditor({ type, configError, text, number, money, date, select
               onChange={(event) => money.setCurrency(event.target.value.toUpperCase())}
               maxLength={3}
               placeholder="USD"
-              className="font-mono uppercase"
+              className="uppercase"
             />
           </FieldControl>
-          <FieldDescription>3-letter currency code.</FieldDescription>
+          <FieldDescription>Three letters, like USD or EUR.</FieldDescription>
         </Field>
       ) : null}
 
@@ -474,10 +486,6 @@ function TypeConfigEditor({ type, configError, text, number, money, date, select
       ) : null}
 
       {type === "lookup" ? <LookupConfigEditor {...lookup} /> : null}
-
-      {type === "boolean" || type === "image" ? (
-        <p className="text-sm text-muted-foreground">No extra configuration for this field type.</p>
-      ) : null}
 
       {configError ? <p className="mt-2 text-sm text-destructive">{configError}</p> : null}
     </div>
@@ -511,24 +519,15 @@ function SelectOptionsEditor({
   return (
     <Stack gap="sm">
       <p className="text-sm font-medium text-foreground">Options</p>
-      {options.length === 0 ? (
-        <p className="text-xs text-muted-foreground">No options yet.</p>
-      ) : (
+      {options.length > 0 ? (
         <Stack gap="sm">
           {options.map((option, index) => (
             <div key={index} className="flex items-center gap-2">
               <Input
-                value={option.value}
-                onChange={(event) => update(index, { value: event.target.value })}
-                placeholder="value"
-                aria-label={`Value of option ${index + 1}`}
-                className="font-mono"
-              />
-              <Input
                 value={option.label}
                 onChange={(event) => update(index, { label: event.target.value })}
-                placeholder="Label"
-                aria-label={`Label of option ${index + 1}`}
+                placeholder="Suspended"
+                aria-label={`Option ${index + 1}`}
               />
               <IconButton
                 type="button"
@@ -542,17 +541,17 @@ function SelectOptionsEditor({
             </div>
           ))}
         </Stack>
-      )}
+      ) : null}
       <Button
         type="button"
         size="sm"
         variant="outline"
+        className="self-start"
         onClick={() => setOptions([...options, { value: "", label: "" }])}
       >
-        <Plus aria-hidden />
         Add option
       </Button>
-      <ToggleRow label="Allow choosing multiple" checked={multiple} onChange={setMultiple} />
+      <ToggleRow label="Allow more than one" checked={multiple} onChange={setMultiple} />
     </Stack>
   );
 }
@@ -586,7 +585,7 @@ function LookupConfigEditor({
   return (
     <Stack gap="sm">
       <Field>
-        <FieldLabel>Bound dataset</FieldLabel>
+        <FieldLabel>Dataset</FieldLabel>
         {loadError ? (
           <p className="text-xs text-destructive">
             Couldn't load the datasets. {errorMessage(loadError)}
@@ -612,15 +611,15 @@ function LookupConfigEditor({
       {datasetId ? (
         <Stack gap="sm">
           <div>
-            <p className="text-sm font-medium text-foreground">Auto-fill mapping</p>
-            <p className="text-xs text-muted-foreground">Copy fields from the chosen entry as starting values.</p>
+            <p className="text-sm font-medium text-foreground">Fill in other fields</p>
+            <p className="text-xs text-muted-foreground">Picking an entry copies these over. They can still be changed.</p>
           </div>
           {autoFill.length > 0 ? (
             <Stack gap="sm">
               {autoFill.map((rule, index) => (
                 <div key={index} className="flex items-center gap-2">
                   <Select value={rule.from} onValueChange={(value) => update(index, { from: value })}>
-                    <SelectTrigger className="flex-1" aria-label={`Dataset field of mapping ${index + 1}`}>
+                    <SelectTrigger className="flex-1" aria-label={`Dataset field to copy ${index + 1}`}>
                       <SelectValue placeholder="Dataset field" />
                     </SelectTrigger>
                     <SelectContent>
@@ -635,8 +634,8 @@ function LookupConfigEditor({
                     →
                   </span>
                   <Select value={rule.to} onValueChange={(value) => update(index, { to: value })}>
-                    <SelectTrigger className="flex-1" aria-label={`Record field of mapping ${index + 1}`}>
-                      <SelectValue placeholder="Record field" />
+                    <SelectTrigger className="flex-1" aria-label={`Field ${index + 1} to fill in`}>
+                      <SelectValue placeholder="Field on this form" />
                     </SelectTrigger>
                     <SelectContent>
                       {targetFields.map((target) => (
@@ -650,7 +649,7 @@ function LookupConfigEditor({
                     type="button"
                     size="sm"
                     variant="ghost"
-                    label={`Remove mapping ${index + 1}`}
+                    label={`Stop filling in field ${index + 1}`}
                     onClick={() => setAutoFill(autoFill.filter((_, i) => i !== index))}
                   >
                     <Trash2 />
@@ -663,14 +662,14 @@ function LookupConfigEditor({
             type="button"
             size="sm"
             variant="outline"
+            className="self-start"
             disabled={targetFields.length === 0}
             onClick={() => setAutoFill([...autoFill, { from: "", to: "" }])}
           >
-            <Plus aria-hidden />
-            Add mapping
+            Add field to fill in
           </Button>
           {targetFields.length === 0 ? (
-            <p className="text-xs text-muted-foreground">Add other fields first to map onto them.</p>
+            <p className="text-xs text-muted-foreground">Add other fields first.</p>
           ) : null}
         </Stack>
       ) : null}

@@ -1,8 +1,8 @@
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
+import { useNavigate, useParams } from "react-router-dom";
 import {
   Button,
   Card,
+  EmptyState,
   ErrorState,
   PersonAvatar,
   Forbidden,
@@ -19,6 +19,8 @@ import {
 import type { Character, FieldDefinition } from "../../lib/api";
 import { useCharacter, useDeleteCharacter } from "../../lib/characters";
 import { errorMessage, isForbidden } from "@open8/api-client";
+import { BackLink } from "../../components/back-link";
+import { MemberLink } from "../../components/member-link";
 import { useCommunityContext } from "../communities/community-layout";
 import { useConfirm } from "../../lib/use-confirm";
 import { usePageTitle } from "../../lib/use-page-title";
@@ -36,15 +38,6 @@ export function CharacterProfilePage() {
 
   return (
     <Stack gap="lg">
-      <div>
-        <Button asChild variant="ghost" size="sm" className="-ml-2">
-          <Link to="/civilians">
-            <ArrowLeft aria-hidden />
-            Back to civilians
-          </Link>
-        </Button>
-      </div>
-
       {query.isPending ? (
         <LoadingState label="Loading character…" />
       ) : query.isError ? (
@@ -59,7 +52,6 @@ export function CharacterProfilePage() {
           fields={query.data.fields}
           viewerMembershipId={membership.id}
           canManageRecords={viewer.canManageRecords}
-          canReadMembers={viewer.canReadMembers}
         />
       )}
     </Stack>
@@ -71,59 +63,50 @@ interface CharacterProfileProps {
   fields: FieldDefinition[];
   viewerMembershipId: string;
   canManageRecords: boolean;
-  canReadMembers: boolean;
 }
 
 function CharacterProfile({
   character,
   fields,
   viewerMembershipId,
-  canManageRecords,
-  canReadMembers
+  canManageRecords
 }: CharacterProfileProps) {
   const isOwn = character.membershipId === viewerMembershipId;
   const canEditCharacter = isOwn || canManageRecords;
 
-  // The API embeds the owner, so labelling one person no longer costs a fetch of the
-  // entire member roster — and works without `members.read`.
-  const ownerName = isOwn ? "You" : character.owner?.displayName ?? null;
+  const { viewer } = useCommunityContext();
+  const { owner } = character;
 
   return (
     <Stack gap="lg">
       <PageHeader
-        title={
-          <span className="flex items-center gap-3">
-            <PersonAvatar size="lg" name={character.displayName} src={character.idPhotoUrl} />
-            {character.displayName}
-          </span>
-        }
+        breadcrumb={<BackLink to="/civilians">{viewer.canReadRecords ? "Civilians" : "My characters"}</BackLink>}
+        icon={<PersonAvatar size="lg" name={character.displayName} src={character.idPhotoUrl} />}
+        title={character.displayName}
         description={
-          isOwn ? "Registered to you." : ownerName ? `Registered to ${ownerName}.` : undefined
+          isOwn ? (
+            "Your character"
+          ) : owner ? (
+            <>
+              Played by{" "}
+              <MemberLink slug={owner.slug ?? owner.membershipId} className="font-medium text-foreground">
+                {owner.displayName}
+              </MemberLink>
+            </>
+          ) : undefined
         }
         actions={
           canEditCharacter ? (
-            <div className="flex items-center gap-2">
+            <>
+              <DeleteCharacterButton character={character} />
               <CharacterFormDialog
                 fields={fields}
                 character={character}
                 canManageRecords={canManageRecords}
                 viewerMembershipId={viewerMembershipId}
-                trigger={
-                  <Button variant="outline">
-                    <Pencil aria-hidden />
-                    Edit
-                  </Button>
-                }
+                trigger={<Button variant="outline">Edit</Button>}
               />
-              <DeleteCharacterButton character={character} />
-            </div>
-          ) : canReadMembers && !isOwn ? (
-            <Link
-              to={`/members/${character.membershipId}`}
-              className="text-sm text-muted-foreground hover:text-foreground hover:underline"
-            >
-              View owner
-            </Link>
+            </>
           ) : null
         }
       />
@@ -137,19 +120,13 @@ function CharacterProfile({
         </TabsList>
 
         <TabsContent value="profile">
-          <Card>
-            <div className="p-5">
-              {fields.length === 0 ? (
-                /* Inside a card already — a bordered empty state here would be a
-                   box in a box, so this stays a plain line. */
-                <p className="text-sm text-muted-foreground">
-                  No additional details. This community hasn't added custom character fields.
-                </p>
-              ) : (
-                <CustomFieldList fields={fields} values={character.values} />
-              )}
-            </div>
-          </Card>
+          {fields.length === 0 ? (
+            <EmptyState title="Nothing to show besides the name" />
+          ) : (
+            <Card className="p-5">
+              <CustomFieldList fields={fields} values={character.values} />
+            </Card>
+          )}
         </TabsContent>
 
         <TabsContent value="vehicles">
@@ -193,19 +170,18 @@ function DeleteCharacterButton({ character }: { character: Character }) {
   return (
     <>
       <Button
-        variant="outline"
+        variant="ghost"
         onClick={() =>
           confirm({
             title: `Remove ${character.displayName}?`,
             description:
-              "This archives the character along with its vehicles, licenses, and records.",
-            confirmLabel: "Remove",
+              "Their vehicles, licenses and records go with them.",
+            confirmLabel: "Remove character",
             destructive: true,
             onConfirm: handleDelete
           })
         }
       >
-        <Trash2 aria-hidden />
         Remove
       </Button>
       {dialog}

@@ -216,7 +216,7 @@ function SelectValueInput({ field, value, onChange }: { field: FieldDefinition; 
   return (
     <Select value={typeof value === "string" ? value : ""} onValueChange={onChange}>
       <SelectTrigger>
-        <SelectValue placeholder="Choose…" />
+        <SelectValue placeholder="Choose one" />
       </SelectTrigger>
       <SelectContent>
         {options.map((option) => (
@@ -249,7 +249,7 @@ function LookupValueInput({
   const labelFields = dataset.data?.fields ?? [];
 
   if (!datasetId) {
-    return <FieldDescription>This lookup isn't bound to a dataset yet.</FieldDescription>;
+    return <FieldDescription>No dataset is chosen for this field yet.</FieldDescription>;
   }
   if (dataset.isError) {
     return (
@@ -265,7 +265,7 @@ function LookupValueInput({
       onValueChange={(entryId) => onChange(entryId, entries.find((entry) => entry.id === entryId))}
     >
       <SelectTrigger>
-        <SelectValue placeholder={dataset.isPending ? "Loading…" : "Choose an entry…"} />
+        <SelectValue placeholder={dataset.isPending ? "Loading…" : "Choose one"} />
       </SelectTrigger>
       <SelectContent>
         {entries.map((entry) => {
