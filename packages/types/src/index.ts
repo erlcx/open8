@@ -8,9 +8,9 @@ export type CommunityAccessMode = (typeof communityAccessModes)[number];
 
 /** Canonical user-facing labels for the access modes (shared by every app's UI). */
 export const communityAccessModeLabels: Record<CommunityAccessMode, string> = {
-  private: "Private",
-  application: "Application",
-  public: "Public"
+  private: "Only people you add",
+  application: "They apply and staff decide",
+  public: "Anyone can join"
 };
 
 export const memberStatuses = ["active", "suspended", "removed", "banned"] as const;
@@ -131,15 +131,15 @@ export interface CadModuleDefinition {
 
 /** Human-readable catalog for the CAD module-settings UI. Shared by API + apps. */
 export const cadModuleCatalog: readonly CadModuleDefinition[] = [
-  { key: "civilians", label: "Civilian profiles", description: "Look up and manage civilian characters." },
-  { key: "vehicles", label: "Vehicle registry", description: "Search and manage registered vehicles." },
-  { key: "dispatch", label: "Dispatch", description: "Active units, calls, and the dispatch board." },
-  { key: "bolos", label: "BOLOs", description: "Be-on-the-lookout alerts for people and vehicles." },
-  { key: "warrants", label: "Warrants", description: "Issue, serve, and track warrants." },
-  { key: "citations", label: "Citations", description: "Issue and manage citations." },
-  { key: "arrests", label: "Arrest records", description: "Create and manage arrest records." },
-  { key: "mdt", label: "MDT / Search", description: "Unified search across civilians, vehicles, and records." },
-  { key: "fire_ems", label: "Fire / EMS", description: "Fire and EMS units, calls, and incident reports." }
+  { key: "civilians", label: "Civilian profiles", description: "Look up people's characters and their records." },
+  { key: "vehicles", label: "Vehicle registry", description: "Look up plates and who they belong to." },
+  { key: "dispatch", label: "Dispatch", description: "Units on duty, calls and the dispatch board." },
+  { key: "bolos", label: "BOLOs", description: "Alerts to look out for a person or a vehicle." },
+  { key: "warrants", label: "Warrants", description: "Put out warrants and mark them as served." },
+  { key: "citations", label: "Citations", description: "Write tickets and see which are paid." },
+  { key: "arrests", label: "Arrest records", description: "Write up arrests." },
+  { key: "mdt", label: "Search", description: "One search for people, vehicles and records." },
+  { key: "fire_ems", label: "Fire / EMS", description: "Fire and EMS units, and their incident reports." }
 ];
 
 export const warrantStatuses = ["active", "served", "expired", "voided"] as const;
@@ -869,13 +869,13 @@ export interface ImageScopeDefinition {
 
 /** Human-readable catalog for the media library UI. Shared by API + apps. */
 export const imageScopeCatalog: readonly ImageScopeDefinition[] = [
-  { key: "community_brand", label: "Community brand", sensitive: false },
-  { key: "department_icon", label: "Department icon", sensitive: false },
+  { key: "community_brand", label: "Community logo and banner", sensitive: false },
+  { key: "department_icon", label: "Department badges", sensitive: false },
   { key: "rank_icon", label: "Rank insignia", sensitive: false },
-  { key: "cad_map", label: "CAD map", sensitive: false },
-  { key: "character_photo", label: "Character photo", sensitive: true },
-  { key: "record_image", label: "Record image", sensitive: true },
-  { key: "general", label: "General", sensitive: false }
+  { key: "cad_map", label: "Maps", sensitive: false },
+  { key: "character_photo", label: "Character photos", sensitive: true },
+  { key: "record_image", label: "Pictures in records", sensitive: true },
+  { key: "general", label: "Other", sensitive: false }
 ];
 
 /** Scopes that must never surface in a generic field picker. */
