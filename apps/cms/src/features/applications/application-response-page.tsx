@@ -30,7 +30,6 @@ import {
   Forbidden,
   LoadingState,
   PageHeader,
-  Rule,
   Stack,
   Textarea,
   Timeline,
@@ -293,7 +292,8 @@ function DecisionPanel({
           ) : null}
         </Stack>
 
-        <Rule label="Move to" className="mt-1">
+        <div>
+          <p className="text-label">Move to</p>
           <Stack gap="sm" className="mt-2">
             <Button
               variant="outline"
@@ -312,7 +312,7 @@ function DecisionPanel({
               Interview
             </Button>
           </Stack>
-        </Rule>
+        </div>
       </Stack>
     </Card>
   );

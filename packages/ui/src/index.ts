@@ -1,6 +1,6 @@
 export * from "./lib/utils";
 export * from "./lib/branding";
-export { applyAccentColor, textOn } from "./lib/accent";
+export { applyAccentColor, textOn, visibleFill } from "./lib/accent";
 
 export * from "./components/button";
 export * from "./components/icon-button";

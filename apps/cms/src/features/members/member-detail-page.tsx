@@ -22,7 +22,8 @@ import {
   DescriptionItem,
   DescriptionList,
   EmptyState,
-  EntityIcon,
+  DepartmentCrest,
+  RankInsignia,
   ErrorState,
   Field,
   FieldControl,
@@ -328,7 +329,7 @@ function MemberDepartmentsCard({ member }: { member: MemberDetail; }) {
                     membershipId={member.id}
                     departmentId={entry.department.id}
                     departmentSlug={entry.department.slug}
-                    departmentIconUrl={entry.department.iconUrl}
+                    department={entry.department}
                     departmentName={entry.department.name}
                     currentRankId={currentRank?.id ?? null}
                     currentRankName={currentRank?.name ?? null}
@@ -427,7 +428,7 @@ function MemberDepartmentRow({
   membershipId,
   departmentId,
   departmentSlug,
-  departmentIconUrl,
+  department,
   departmentName,
   currentRankId,
   currentRankName,
@@ -439,7 +440,7 @@ function MemberDepartmentRow({
   membershipId: string;
   departmentId: string;
   departmentSlug: string;
-  departmentIconUrl: string | null;
+  department: Parameters<typeof DepartmentCrest>[0]["department"];
   departmentName: string;
   currentRankId: string | null;
   currentRankName: string | null;
@@ -487,7 +488,7 @@ function MemberDepartmentRow({
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
       <span className="flex min-w-0 items-center gap-3">
-        <EntityIcon src={departmentIconUrl} alt={departmentName} className="size-7" />
+        <DepartmentCrest department={department} />
         <Link
           to={`/departments/${departmentSlug}`}
           className="text-sm font-medium text-foreground hover:underline"
@@ -570,7 +571,7 @@ function MemberDepartmentRankControl({
         {selectableRanks.map((rank) => (
           <SelectItem key={rank.id} value={rank.id}>
             <span className="flex min-w-0 items-center gap-2">
-              <EntityIcon src={rank.iconUrl} alt="" className="size-5 shrink-0" />
+              <RankInsignia src={rank.iconUrl} />
               <span className="truncate">{rank.name}</span>
             </span>
           </SelectItem>

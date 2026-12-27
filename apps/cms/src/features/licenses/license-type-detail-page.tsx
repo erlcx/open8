@@ -61,7 +61,7 @@ export function LicenseTypeDetailPage() {
           License types
         </Link>
         {query.data ? (
-          <PageHeader eyebrow="License type" title={query.data.name} description={query.data.description ?? undefined} />
+          <PageHeader title={query.data.name} description={query.data.description ?? undefined} />
         ) : null}
       </div>
 

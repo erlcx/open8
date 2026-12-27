@@ -50,7 +50,7 @@ export function ApplyFormPage() {
           <ArrowLeft aria-hidden className="size-4" />
           Back
         </Link>
-        {query.data ? <PageHeader eyebrow="Apply" title={query.data.title} description={query.data.description ?? undefined} /> : null}
+        {query.data ? <PageHeader title={query.data.title} description={query.data.description ?? undefined} /> : null}
       </div>
 
       {query.isPending ? (

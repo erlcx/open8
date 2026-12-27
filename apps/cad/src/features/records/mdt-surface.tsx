@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Car, Contact, Fingerprint, Gavel, Radio, ReceiptText, Search, Siren } from "lucide-react";
-import { Badge, EmptyState, EntityIcon, ErrorState, Input, Kbd, LoadingState } from "@open8/ui";
+import { Badge, EmptyState, PersonAvatar, ErrorState, Input, Kbd, LoadingState } from "@open8/ui";
 import type { LivePlayer, LiveVehicle } from "@open8/types";
 
 import { api, type SearchResults } from "../../lib/api";
@@ -370,7 +370,7 @@ function ResultRow({ item, active }: { item: ResultItem; active: boolean }) {
   const content = (
     <>
       {item.imageUrl !== undefined ? (
-        <EntityIcon src={item.imageUrl} alt="" className="size-8 rounded-md" />
+        <PersonAvatar name={item.primary ?? ""} src={item.imageUrl} />
       ) : null}
       <span className="min-w-0 flex-1">
         <span className={`block truncate text-sm font-medium ${item.primaryMono ? "font-mono" : ""}`}>

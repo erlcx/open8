@@ -4,7 +4,7 @@ import {
   Button,
   Card,
   ErrorState,
-  EntityIcon,
+  PersonAvatar,
   Forbidden,
   LoadingState,
   PageHeader,
@@ -91,10 +91,9 @@ function CharacterProfile({
   return (
     <Stack gap="lg">
       <PageHeader
-        eyebrow="Character"
         title={
           <span className="flex items-center gap-3">
-            <EntityIcon src={character.idPhotoUrl} alt="" className="size-10" />
+            <PersonAvatar size="lg" name={character.displayName} src={character.idPhotoUrl} />
             {character.displayName}
           </span>
         }

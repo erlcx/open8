@@ -12,7 +12,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  EntityIcon,
+  CommunityCrest,
   Field,
   FieldControl,
   FieldLabel,
@@ -48,7 +48,7 @@ export function CommunityMenu() {
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="sm" className="app-region-none min-w-0 gap-2 px-2">
-            <EntityIcon src={active.branding?.logoUrl} className="size-5" />
+            <CommunityCrest name={communityName(active)} logoUrl={active.branding?.logoUrl} className="size-5 rounded-sm text-xs" />
             <span className="max-w-48 truncate">{communityName(active)}</span>
             <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
           </Button>
@@ -57,7 +57,7 @@ export function CommunityMenu() {
           <div className="max-h-80 overflow-y-auto">
             {saved.map((server) => (
               <DropdownMenuItem key={server.url} onSelect={() => shell.openServer(server.url)}>
-                <EntityIcon src={server.branding?.logoUrl} />
+                <CommunityCrest name={communityName(server)} logoUrl={server.branding?.logoUrl} />
                 <span className="min-w-0 flex-1">
                   <span className="block max-w-56 truncate font-medium">
                     {communityName(server)}

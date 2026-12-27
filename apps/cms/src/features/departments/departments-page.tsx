@@ -10,7 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   EmptyState,
-  EntityIcon,
+  DepartmentCrest,
   ErrorState,
   Forbidden,
   IconButton,
@@ -143,7 +143,7 @@ function DepartmentRow({
           to={`/departments/${department.slug}`}
           className="flex items-center gap-3 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <EntityIcon src={department.iconUrl} alt={department.name} />
+          <DepartmentCrest department={department} />
           <span className="min-w-0">
             <span className="flex items-center gap-2">
               <span className="font-medium text-foreground hover:underline">{department.name}</span>

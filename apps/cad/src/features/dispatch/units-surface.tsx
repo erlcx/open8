@@ -17,7 +17,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  EntityIcon,
+  DepartmentPlate,
   ErrorState,
   Input,
   LoadingState,
@@ -353,7 +353,6 @@ function UnitGroupRows({
                 <UnitStatusBadge status={group.status} />
               ) : (
                 <>
-                  <EntityIcon src={group.iconUrl} alt="" className="size-4 rounded" />
                   {group.name}
                 </>
               )}
@@ -483,8 +482,13 @@ function UnitTableRow({
             <BoardCell className="max-w-0">
               {unit.departmentName ? (
                 <span className="flex min-w-0 items-center gap-1.5">
-                  <EntityIcon src={unit.departmentIconUrl} alt="" className="size-4 rounded" />
-                  <span className="truncate text-xs text-muted-foreground">{unit.departmentName}</span>
+                  <DepartmentPlate
+                    department={{
+                      name: unit.departmentName,
+                      shortName: unit.departmentShortName,
+                      color: unit.departmentColor ?? "#4a5868"
+                    }}
+                  />
                 </span>
               ) : (
                 <span className="text-xs text-muted-foreground">—</span>

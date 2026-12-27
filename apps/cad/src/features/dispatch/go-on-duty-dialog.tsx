@@ -8,7 +8,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  EntityIcon,
+  DepartmentPlate,
   Field,
   FieldControl,
   FieldLabel,
@@ -109,7 +109,7 @@ export function GoOnDutyDialog({
                     {access.departments.map((dept) => (
                       <SelectItem key={dept.id} value={dept.id}>
                         <span className="flex items-center gap-2">
-                          <EntityIcon src={dept.iconUrl} alt="" className="size-5" />
+                          <DepartmentPlate department={dept} />
                           {dept.name}
                         </span>
                       </SelectItem>

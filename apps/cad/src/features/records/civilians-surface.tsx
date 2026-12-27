@@ -20,7 +20,7 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuTrigger,
-  EntityIcon,
+  PersonAvatar,
   ErrorState,
   Input,
   LoadingState,
@@ -226,11 +226,7 @@ function CivilianSearch({
                       onClick={() => onSelect(character.id, character.displayName)}
                       className="flex w-full items-center gap-3 px-3 py-2.5 text-left outline-none transition-colors hover:bg-accent focus-visible:bg-accent [[data-density=compact]_&]:py-1.5"
                     >
-                      <EntityIcon
-                        src={character.idPhotoUrl}
-                        alt=""
-                        className="size-9 rounded-md"
-                      />
+                      <PersonAvatar name={character.displayName} src={character.idPhotoUrl} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium">{character.displayName}</span>
                         <span className="block truncate text-xs text-muted-foreground">
@@ -362,10 +358,10 @@ function CivilianDetail({
         ) : (
           <div className="space-y-4 p-4">
             <header className="flex items-start gap-3">
-              <EntityIcon
+              <PersonAvatar
+                size="xl"
+                name={profile.data.character.displayName}
                 src={profile.data.character.idPhotoUrl}
-                alt=""
-                className="size-14 rounded-md"
               />
               <div className="min-w-0 flex-1">
                 <h2 className="truncate text-lg font-semibold">{profile.data.character.displayName}</h2>

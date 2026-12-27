@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, PhoneCall, Radio, Wrench } from "lucide-react";
-import { EmptyState, EntityIcon, Grid, Skeleton, Stat, StatusDot, type StatusTone } from "@open8/ui";
+import { EmptyState, DepartmentCrest, Grid, Skeleton, Stat, StatusDot, type StatusTone } from "@open8/ui";
 
 import { openCallsQuery, unitsQuery } from "../../../lib/query";
 import { canSeeSurface, surfaceRegistry, type SurfaceProps } from "../../../lib/surfaces";
@@ -107,7 +107,7 @@ export function OverviewSurface({ access }: SurfaceProps) {
 
       {/* Board glance */}
       {canBoard ? (
-        <Grid ruled minColumnWidth="10rem" className="[--ruled-cell:var(--card)]">
+        <Grid minColumnWidth="10rem">
           <BoardStat
             label="Open calls"
             icon={<PhoneCall aria-hidden />}
@@ -136,10 +136,10 @@ export function OverviewSurface({ access }: SurfaceProps) {
             description="You're not assigned to a department in this community yet."
           />
         ) : (
-          <Grid ruled minColumnWidth="12rem" className="[--ruled-cell:var(--card)]">
+          <Grid minColumnWidth="12rem">
             {access.departments.map((department) => (
               <div key={department.id} className="flex items-center gap-3 p-3">
-                <EntityIcon src={department.iconUrl} alt="" className="size-9" />
+                <DepartmentCrest department={department} />
                 <div className="min-w-0">
                   <div className="truncate text-sm font-medium text-foreground">
                     {department.name}
@@ -166,7 +166,7 @@ export function OverviewSurface({ access }: SurfaceProps) {
           />
         ) : (
           <>
-            <Grid ruled minColumnWidth="11rem" className="[--ruled-cell:var(--card)]">
+            <Grid minColumnWidth="11rem">
               {tools.map((surface) => (
                 <button
                   key={surface.key}

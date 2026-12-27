@@ -21,12 +21,12 @@ import {
   CardTitle,
   DescriptionList,
   EmptyState,
-  EntityIcon,
+  CommunityCrest,
+  DepartmentCrest,
   ErrorState,
   Grid,
   LoadingState,
   PageHeader,
-  Rule,
   Stack,
   Tooltip,
   TooltipContent,
@@ -87,7 +87,7 @@ export function CommunityOverview() {
       <PageHeader
         title={
           <span className="flex min-w-0 items-center gap-3">
-            <EntityIcon src={community.logoUrl} alt={community.name} className="size-12 shrink-0" />
+            <CommunityCrest name={community.name} logoUrl={community.logoUrl} className="size-12 rounded-lg text-xl" />
             <span className="flex min-w-0 flex-wrap items-center gap-2">
               {community.name}
               {community.shortName ? <Badge variant="neutral">{community.shortName}</Badge> : null}
@@ -149,9 +149,8 @@ export function CommunityOverview() {
 
       {/* Departments */}
       {viewer.canReadDepartments ? (
-        <Rule
-          label={
-            <span className="flex items-center justify-between gap-2">
+        <div className="flex flex-col gap-3">
+          <span className="flex items-center justify-between gap-2">
               Departments
               <Link
                 to="/departments"
@@ -160,8 +159,6 @@ export function CommunityOverview() {
                 View all <ArrowRight aria-hidden className="size-3.5" />
               </Link>
             </span>
-          }
-        >
           <div className="mt-3">
           {departments.isPending ? (
             <LoadingState label="Loading departments…" />
@@ -185,11 +182,7 @@ export function CommunityOverview() {
                   className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <Card interactive className="flex h-full items-center gap-3 p-4">
-                    <EntityIcon
-                      src={department.iconUrl}
-                      alt={department.name}
-                      className="size-10"
-                    />
+                    <DepartmentCrest department={department} />
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="truncate font-medium text-foreground">
@@ -210,14 +203,13 @@ export function CommunityOverview() {
             </Grid>
           )}
           </div>
-        </Rule>
+        </div>
       ) : null}
 
       {/* Members */}
       {viewer.canReadMembers ? (
-        <Rule
-          label={
-            <span className="flex items-center justify-between gap-2">
+        <div className="flex flex-col gap-3">
+          <span className="flex items-center justify-between gap-2">
               Members
               <Link
                 to="/members"
@@ -226,8 +218,6 @@ export function CommunityOverview() {
                 View all <ArrowRight aria-hidden className="size-3.5" />
               </Link>
             </span>
-          }
-        >
           <div className="mt-3">
           {members.isPending ? (
             <LoadingState label="Loading members…" />
@@ -285,7 +275,7 @@ export function CommunityOverview() {
             </div>
           )}
           </div>
-        </Rule>
+        </div>
       ) : null}
 
       {/* Connect + server details */}

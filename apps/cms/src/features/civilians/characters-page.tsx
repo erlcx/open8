@@ -4,7 +4,7 @@ import { Search } from "lucide-react";
 import {
   Card,
   EmptyState,
-  EntityIcon,
+  PersonAvatar,
   ErrorState,
   Forbidden,
   Input,
@@ -159,7 +159,7 @@ function CharacterRow({
           to={`/civilians/${character.id}`}
           className="flex items-center gap-3 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <EntityIcon src={character.idPhotoUrl} alt="" className="size-8" />
+          <PersonAvatar name={character.displayName} src={character.idPhotoUrl} />
           <span className="truncate font-medium text-foreground hover:underline">
             {character.displayName}
           </span>

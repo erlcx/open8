@@ -7,7 +7,6 @@ import {
   ErrorState,
   LoadingState,
   PageHeader,
-  Rule,
   Stack,
   useToast
 } from "@open8/ui";
@@ -153,7 +152,7 @@ function MyApplicationsSection({
 
   return (
     <Stack gap="sm">
-      <Rule label="Your applications" />
+      <h2 className="text-[17px] font-semibold leading-6">Your applications</h2>
       {mine.data.map((application) => (
         <Card key={application.id} className="p-4">
           <div className="flex items-center justify-between gap-4">

@@ -5,7 +5,7 @@ import {
   Badge,
   Card,
   EmptyState,
-  EntityIcon,
+  DepartmentPlate,
   ErrorState,
   Forbidden,
   Input,
@@ -181,10 +181,7 @@ function MemberRow({ member, canManage, isOwner }: MemberRowProps) {
         ) : (
           <div className="flex flex-wrap gap-1.5">
             {member.departments.map((d) => (
-              <Badge key={d.id} variant="outline" className="gap-1.5">
-                <EntityIcon src={d.iconUrl} alt="" className="size-4" />
-                {d.shortName ?? d.name}
-              </Badge>
+              <DepartmentPlate key={d.id} department={d} />
             ))}
           </div>
         )}

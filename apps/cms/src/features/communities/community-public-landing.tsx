@@ -6,7 +6,7 @@ import {
   Card,
   Container,
   EmptyState,
-  EntityIcon,
+  CommunityCrest,
   ErrorState,
   Field,
   FieldDescription,
@@ -98,7 +98,11 @@ function PublicCommunityView({ community, viewer }: PublicCommunityViewProps) {
             <div className="size-full border-b border-border bg-muted" />
           )}
           <div className="absolute -bottom-6 left-6">
-            <EntityIcon src={community.logoUrl} alt={community.name} className="size-16" />
+            <CommunityCrest
+              name={community.name}
+              logoUrl={community.logoUrl}
+              className="size-20 rounded-lg text-4xl"
+            />
           </div>
         </div>
         <div className="px-6 pb-6 pt-10">

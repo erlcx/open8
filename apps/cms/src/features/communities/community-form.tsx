@@ -7,7 +7,7 @@ import {
   FieldLabel,
   Input,
   Switch,
-  accentChannels
+  visibleFill
 } from "@open8/ui";
 
 export const accessModeDescription: Record<CommunityAccessMode, string> = {
@@ -187,12 +187,12 @@ export function AccentColorField({
           <span
             aria-hidden
             className="size-8 border border-border"
-            style={{ backgroundColor: `hsl(${accentChannels(color)})` }}
+            style={{ backgroundColor: visibleFill(color) }}
           />
         ) : null}
       </div>
       <FieldDescription>
-        Replaces the CMS, CAD and Radio colors. Dark colors are lightened to stay readable.
+        Used for the main button on every screen. Very dark colors are lightened so buttons can be seen.
       </FieldDescription>
     </Field>
   );

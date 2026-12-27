@@ -11,7 +11,7 @@ import {
   DrawerHeader,
   DrawerTitle,
   EmptyState,
-  EntityIcon,
+  RankInsignia,
   ErrorState,
   Forbidden,
   IconButton,
@@ -130,7 +130,7 @@ export function CommunityRanksPage() {
                   <TableRow key={rank.id}>
                     <TableCell>
                       <span className="flex items-center gap-2">
-                        <EntityIcon src={rank.iconUrl} alt="" className="size-7" />
+                        <RankInsignia src={rank.iconUrl} />
                         <span className="font-medium text-foreground">{rank.name}</span>
                         {rank.systemKey ? <Badge variant="info">Built-in</Badge> : null}
                       </span>

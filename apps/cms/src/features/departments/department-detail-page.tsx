@@ -18,7 +18,8 @@ import {
   CardHeader,
   CardTitle,
   Combobox,
-  EntityIcon,
+  DepartmentCrest,
+  RankInsignia,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -191,7 +192,7 @@ function DepartmentWorkspace({ department, departmentsPath }: WorkspaceProps) {
         }
         title={
           <span className="flex items-center gap-3">
-            <EntityIcon src={department.iconUrl} alt={department.name} className="size-10" />
+            <DepartmentCrest department={department} size="lg" />
             <span className="flex items-center gap-2">
               {department.name}
               {department.archivedAt ? <Badge variant="warning">Archived</Badge> : null}
@@ -499,7 +500,7 @@ function DepartmentMemberRankControl({
         {ranks.map((rank) => (
           <SelectItem key={rank.id} value={rank.id}>
             <span className="flex min-w-0 items-center gap-2">
-              <EntityIcon src={rank.iconUrl} alt="" className="size-5 shrink-0" />
+              <RankInsignia src={rank.iconUrl} />
               <span className="truncate">{rank.name}</span>
             </span>
           </SelectItem>
@@ -727,7 +728,7 @@ function RanksTab({
                 <TableRow key={rank.id}>
                   <TableCell>
                     <span className="flex items-center gap-3">
-                      <EntityIcon src={rank.iconUrl} alt={rank.name} />
+                      <RankInsignia src={rank.iconUrl} />
                       <span>
                         <span className="font-mono text-xs text-muted-foreground">{index + 1}.</span>{" "}
                         <span className="font-medium text-foreground">{rank.name}</span>
