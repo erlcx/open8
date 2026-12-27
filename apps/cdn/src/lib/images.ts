@@ -9,6 +9,8 @@ sharp.cache(false);
 
 /** Reject decompression bombs up front (~24 MP, e.g. 6000×4000). */
 const MAX_INPUT_PIXELS = 24_000_000;
+/** Stored images are smaller (MAX_ORIGINAL_DIM), except our own 5355×5355 ER:LC map. */
+const MAX_STORED_PIXELS = 32_000_000;
 /** All frames of an animated GIF together, e.g. 200 frames of 500×500. */
 const MAX_GIF_PIXELS = 50_000_000;
 /** Stored originals are normalized to fit within this box (see normalizeOriginal). */
@@ -19,7 +21,7 @@ const WEBP_QUALITY = 80;
 /**
  * Every `?size=` the apps ask for, and its width. A fixed list, because each size of
  * each image is generated and stored for whoever asks first. The numbers are used for
- * Open8's own logos (`brandAssetUrl`).
+ * Open8's own logos (`brandAssetUrl`) and maps (`GameMap`).
  */
 const VARIANT_WIDTHS = new Map([
   ["thumb", 64],
@@ -27,7 +29,9 @@ const VARIANT_WIDTHS = new Map([
   ["md", 256],
   ["96", 96],
   ["220", 220],
-  ["390", 390]
+  ["390", 390],
+  ["1024", 1024],
+  ["2048", 2048]
 ]);
 
 export const variantLabels = [...VARIANT_WIDTHS.keys()];
@@ -73,7 +77,7 @@ async function withSlot<T>(fn: () => Promise<T>): Promise<T> {
  * from shrink-on-load, keeping peak memory to roughly a single output. */
 export function resizeToWebp(source: Buffer, variant: SizeVariant): Promise<Buffer> {
   return withSlot(() =>
-    sharp(source, { limitInputPixels: MAX_INPUT_PIXELS, failOn: "none" })
+    sharp(source, { limitInputPixels: MAX_STORED_PIXELS, failOn: "none" })
       .rotate() // honor EXIF orientation, then drop the tag
       .resize({ width: variant.width, withoutEnlargement: true })
       .webp({ quality: WEBP_QUALITY })

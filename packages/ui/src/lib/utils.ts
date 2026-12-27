@@ -12,8 +12,8 @@ export function cn(...inputs: ClassValue[]) {
 
 /**
  * Append a CDN `?size=` hint to an image URL so the CDN serves a resized WebP
- * variant. Accepts a named preset ("thumb"/"sm"/"md"/"lg"/"xl"), a bare width,
- * or explicit `WxH`. No-ops for local previews (blob:/data:) and any URL that
+ * variant. The sizes are the CDN's `VARIANT_WIDTHS`; for any other it serves the
+ * original. No-ops for local previews (blob:/data:) and any URL that
  * already carries a query string, so it's safe to apply broadly.
  */
 export function withImageSize(src: string, size: string): string {

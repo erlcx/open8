@@ -64,3 +64,4 @@ export * from "./components/page-header";
 export * from "./components/side-nav";
 export * from "./components/top-nav";
 export * from "./components/permission";
+export * from "./components/game-map";
