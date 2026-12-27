@@ -1,7 +1,6 @@
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  Badge,
   Button,
   Card,
   Container,
@@ -22,7 +21,6 @@ import type { CommunityProfile, PublicViewer } from "../../lib/api";
 import { usePublicCommunity, useJoinCommunity } from "../../lib/communities";
 import { invalidateCommunity } from "../../lib/query-keys";
 import { errorMessage } from "@open8/api-client";
-import { communityAccessModeLabels as accessModeLabel } from "@open8/types";
 import { CommunitySetupPage } from "./community-setup-page";
 
 /**
@@ -72,8 +70,8 @@ function NotSetUp({ robloxUserId }: { robloxUserId: string | null }) {
             <FieldLabel>Is this your site?</FieldLabel>
             <CopyInput value={`OWNER_ROBLOX_ID=${robloxUserId}`} name="Setting" />
             <FieldDescription>
-              Put this line in your .env file to set the site up with this Roblox account. Then
-              restart and reload the page.
+              To set the site up with this Roblox account, put this line in your .env file, restart
+              and reload the page.
             </FieldDescription>
           </Field>
         </Card>
@@ -89,42 +87,33 @@ interface PublicCommunityViewProps {
 
 function PublicCommunityView({ community, viewer }: PublicCommunityViewProps) {
   return (
-    <Stack gap="lg" className="mx-auto max-w-2xl">
-      <Card className="overflow-hidden p-0">
-        <div className="relative h-32 w-full">
-          {community.bannerUrl ? (
-            <img src={community.bannerUrl} alt="" className="size-full object-cover" />
-          ) : (
-            <div className="size-full border-b border-border bg-muted" />
-          )}
-          <div className="absolute -bottom-6 left-6">
-            <CommunityCrest
-              name={community.name}
-              logoUrl={community.logoUrl}
-              className="size-20 rounded-lg text-4xl"
-            />
+    <Card className="mx-auto max-w-xl">
+      {community.bannerUrl ? (
+        <img src={community.bannerUrl} alt="" className="h-36 w-full object-cover" />
+      ) : null}
+      <Stack gap="lg" className="p-6">
+        <div className="flex items-center gap-4">
+          <CommunityCrest
+            name={community.name}
+            logoUrl={community.logoUrl}
+            className="size-14 rounded-lg text-2xl"
+          />
+          <div className="min-w-0">
+            <h1 className="break-words text-2xl font-bold leading-[30px]">{community.name}</h1>
+            {community.region ? (
+              <p className="text-sm text-muted-foreground">{community.region}</p>
+            ) : null}
           </div>
         </div>
-        <div className="px-6 pb-6 pt-10">
-          <div className="flex items-start justify-between gap-3">
-            <h1 className="truncate text-xl font-semibold text-foreground">{community.name}</h1>
-            <Badge variant="outline">{accessModeLabel[community.accessMode]}</Badge>
-          </div>
-          {community.region ? (
-            <p className="mt-1 text-xs text-muted-foreground">{community.region}</p>
-          ) : null}
-          {community.description ? (
-            <p className="mt-3 text-sm text-muted-foreground">{community.description}</p>
-          ) : null}
-        </div>
-      </Card>
-
-      <JoinOrApplyCard community={community} viewer={viewer} />
-    </Stack>
+        {community.description ? <p className="text-sm">{community.description}</p> : null}
+        <WayIn community={community} viewer={viewer} />
+      </Stack>
+    </Card>
   );
 }
 
-function JoinOrApplyCard({ community, viewer }: PublicCommunityViewProps) {
+/** What this account can do next: join, apply, or nothing until staff act. */
+function WayIn({ community, viewer }: PublicCommunityViewProps) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const join = useJoinCommunity();
@@ -133,9 +122,9 @@ function JoinOrApplyCard({ community, viewer }: PublicCommunityViewProps) {
   // Edge: they became a member since the detail route errored — send them in.
   if (viewer.isMember) {
     return (
-      <ActionCard
+      <NextStep
         title="You're a member"
-        description="You already have access to this community."
+        
         action={
           <Button className="shrink-0" onClick={() => invalidateCommunity(queryClient)}>
             Go to community
@@ -148,17 +137,17 @@ function JoinOrApplyCard({ community, viewer }: PublicCommunityViewProps) {
   // Blocked statuses can't get back in on their own.
   if (status === "banned") {
     return (
-      <ActionCard
+      <NextStep
         title="You're banned"
-        description="You've been banned from this community and can't rejoin."
+        description="You can't rejoin this community."
       />
     );
   }
   if (status === "suspended") {
     return (
-      <ActionCard
-        title="Membership suspended"
-        description="Your access to this community is currently suspended. A community admin can restore it."
+      <NextStep
+        title="You're suspended"
+        description="Staff can lift the suspension. Until then you can't open the community."
       />
     );
   }
@@ -169,9 +158,9 @@ function JoinOrApplyCard({ community, viewer }: PublicCommunityViewProps) {
 
   if (community.accessMode === "private") {
     return (
-      <ActionCard
+      <NextStep
         title={removed ? "You're no longer a member" : "Invite only"}
-        description="Staff add members to this community directly."
+        description="Staff add new members themselves."
       />
     );
   }
@@ -179,11 +168,11 @@ function JoinOrApplyCard({ community, viewer }: PublicCommunityViewProps) {
   if (community.accessMode === "application") {
     if (viewer.hasPendingApplication) {
       return (
-        <ActionCard
-          title="Application in review"
-          description="You have an application to this community awaiting a decision."
+        <NextStep
+          title="Your application is being reviewed"
+          description="Staff haven't decided on it yet."
           action={
-            <Button asChild variant="outline" className="shrink-0">
+            <Button asChild variant="secondary" className="shrink-0">
               <Link to="/apply">View status</Link>
             </Button>
           }
@@ -192,16 +181,16 @@ function JoinOrApplyCard({ community, viewer }: PublicCommunityViewProps) {
     }
 
     return (
-      <ActionCard
-        title={removed ? "Reapply to join" : "Apply to join"}
+      <NextStep
+        title={removed ? "Apply again" : "Apply to join"}
         description={
           removed
-            ? "You're no longer a member. You can apply again to rejoin."
-            : "This community accepts new members by application. Fill out a form to apply."
+            ? "You're no longer a member, but you can apply again."
+            : "Fill in a form and staff will get back to you."
         }
         action={
           <Button asChild className="shrink-0">
-            <Link to="/apply">{removed ? "Reapply" : "Apply"}</Link>
+            <Link to="/apply">Apply</Link>
           </Button>
         }
       />
@@ -212,9 +201,9 @@ function JoinOrApplyCard({ community, viewer }: PublicCommunityViewProps) {
   // exists (even removed) the join route rejects it, so an ex-member needs an admin.
   if (removed) {
     return (
-      <ActionCard
+      <NextStep
         title="You're no longer a member"
-        description="Ask a community admin to restore your access to this community."
+        description="Ask staff to let you back in."
       />
     );
   }
@@ -227,9 +216,9 @@ function JoinOrApplyCard({ community, viewer }: PublicCommunityViewProps) {
   }
 
   return (
-    <ActionCard
+    <NextStep
       title="Join this community"
-      description="This is a public community — join instantly to get access."
+      description="Anyone can join. You'll be a member right away."
       action={
         <Button className="shrink-0" loading={join.isPending} onClick={handleJoin}>
           Join
@@ -239,24 +228,22 @@ function JoinOrApplyCard({ community, viewer }: PublicCommunityViewProps) {
   );
 }
 
-function ActionCard({
+function NextStep({
   title,
   description,
   action
 }: {
   title: string;
-  description: string;
+  description?: string;
   action?: React.ReactNode;
 }) {
   return (
-    <Card className="p-4">
-      <div className="flex items-center justify-between gap-4">
-        <div className="min-w-0">
-          <span className="font-medium text-foreground">{title}</span>
-          <span className="mt-1 block text-sm text-muted-foreground">{description}</span>
-        </div>
-        {action ?? null}
+    <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5">
+      <div className="min-w-0 flex-1 basis-56 text-sm">
+        <p className="font-semibold">{title}</p>
+        {description ? <p className="mt-0.5 text-muted-foreground">{description}</p> : null}
       </div>
-    </Card>
+      {action}
+    </div>
   );
 }

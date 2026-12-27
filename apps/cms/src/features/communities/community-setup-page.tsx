@@ -1,28 +1,17 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Building2,
-  ClipboardList,
-  Database,
-  FilePlus2,
-  IdCard,
-  ShieldCheck,
-  Sparkles
-} from "lucide-react";
 import {
   Alert,
   AlertDescription,
   AlertTitle,
-  Badge,
   Button,
   Card,
   CardContent,
   CardHeader,
   CardTitle,
   Container,
+  DepartmentPlate,
   Field,
   FieldControl,
   FieldDescription,
@@ -39,12 +28,25 @@ import {
   Stack
 } from "@open8/ui";
 
+import { ArrowLeft, ArrowRight } from "lucide-react";
+
 import { AppHeader } from "../../components/app-header";
 import { useCreateCommunity } from "../../lib/communities";
 import { alreadySaved, useUnsavedChanges } from "../../lib/use-unsaved-changes";
 import { errorMessage } from "@open8/api-client";
 import { api, type CommunityTemplateSummary, type CreateCommunityInput } from "../../lib/api";
-import { AccentColorField, AppSwitch, type CommunityFieldErrors, type CommunityFieldValues, emptyCommunityValues, accessModeDescription, accessModeOptions, hasErrors, timezoneOptions, validateCommunityFields } from "./community-form";
+import {
+  AccentColorField,
+  AppSwitch,
+  type CommunityFieldErrors,
+  type CommunityFieldValues,
+  emptyCommunityValues,
+  accessModeDescription,
+  accessModeOptions,
+  hasErrors,
+  timezoneOptions,
+  validateCommunityFields
+} from "./community-form";
 import { communityAccessModeLabels as accessModeLabel } from "@open8/types";
 
 /** The browser's timezone when the settings page offers it. */
@@ -58,125 +60,54 @@ function trimmedOrUndefined(value: string) {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-/** Plain-language "what this template adds" rows, built from the API summary. */
-function templateFeatures(template: CommunityTemplateSummary): { icon: ReactNode; text: string }[] {
-  const totalRanks =
+/** What a template adds besides its departments. */
+function templateExtras(template: CommunityTemplateSummary) {
+  const ranks =
     template.communityRankCount + template.departments.reduce((sum, d) => sum + d.rankCount, 0);
-  const rows: { icon: ReactNode; text: string }[] = [];
-  if (template.departments.length > 0) {
-    rows.push({
-      icon: <Building2 aria-hidden className="size-4" />,
-      text: `${template.departments.length} ${template.departments.length === 1 ? "department" : "departments"} — ${template.departments.map((d) => d.name).join(", ")}`
-    });
-  }
-  if (totalRanks > 0) {
-    rows.push({ icon: <ShieldCheck aria-hidden className="size-4" />, text: `${totalRanks} ranks with default insignia` });
-  }
-  if (template.recordTypes.length > 0) {
-    rows.push({
-      icon: <ClipboardList aria-hidden className="size-4" />,
-      text: `${template.recordTypes.length} record types (${template.recordTypes.join(", ")})`
-    });
-  }
-  if (template.datasetCount > 0) {
-    rows.push({ icon: <Database aria-hidden className="size-4" />, text: "Penal code + 10-codes" });
-  }
-  if (template.licenseTypeCount > 0) {
-    rows.push({
-      icon: <IdCard aria-hidden className="size-4" />,
-      text: `${template.licenseTypeCount} license types`
-    });
-  }
-  return rows;
+  const extras = [
+    ranks > 0 && `${ranks} ranks`,
+    template.recordTypes.length > 0 && `${template.recordTypes.length} record types`,
+    template.datasetCount > 0 && "a penal code and 10-codes",
+    template.licenseTypeCount > 0 &&
+      `${template.licenseTypeCount} license ${template.licenseTypeCount === 1 ? "type" : "types"}`
+  ].filter((extra) => extra !== false);
+  return `Comes with ${new Intl.ListFormat("en").format(extras)}.`;
 }
 
-/** A big clickable card in the first-step chooser. */
-function ChoiceCard({
-  icon,
+/** One way to start, in the first step. */
+function Choice({
   title,
   description,
-  features,
+  template,
   onSelect
 }: {
-  icon: ReactNode;
   title: string;
   description: string;
-  features?: { icon: ReactNode; text: string }[];
+  template?: CommunityTemplateSummary;
   onSelect: () => void;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onSelect}
-      className="group flex h-full flex-col gap-3 border border-border bg-card p-5 text-left transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <div className="flex items-center gap-3">
-        <span className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary [&_svg]:size-5">
-          {icon}
-        </span>
-        <div className="min-w-0">
-          <p className="font-semibold">{title}</p>
-        </div>
-        <ArrowRight
-          aria-hidden
-          className="ml-auto size-4 text-muted-foreground transition group-hover:translate-x-0.5 group-hover:text-foreground"
-        />
-      </div>
-      <p className="text-sm text-muted-foreground">{description}</p>
-      {features && features.length > 0 ? (
-        <ul className="mt-auto space-y-1.5 pt-1">
-          {features.map((feature) => (
-            <li key={feature.text} className="flex items-start gap-2 text-xs text-muted-foreground [&_svg]:mt-0.5 [&_svg]:shrink-0 [&_svg]:text-primary">
-              {feature.icon}
-              <span>{feature.text}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </button>
-  );
-}
-
-/** The compact "starting from …" banner shown above the details form. */
-function SelectedTemplateBanner({
-  template,
-  onChange
-}: {
-  template: CommunityTemplateSummary | null;
-  onChange: () => void;
-}) {
-  return (
-    <Card>
-      <CardContent className="flex flex-wrap items-start justify-between gap-3 py-4">
-        <div className="flex items-start gap-3">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary [&_svg]:size-5">
-            {template ? <Sparkles aria-hidden /> : <FilePlus2 aria-hidden />}
+    <li>
+      <button
+        type="button"
+        onClick={onSelect}
+        className="flex w-full items-center gap-4 px-5 py-4 text-left outline-none hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-2 font-semibold">
+            {title}
+            {template?.departments.map((department) => (
+              <DepartmentPlate key={department.name} department={department} />
+            ))}
           </span>
-          <div>
-            <p className="text-sm font-medium">
-              {template ? `Starting from: ${template.name}` : "Starting from scratch"}
-            </p>
-            <p className="text-sm text-muted-foreground">
-              {template
-                ? "Its departments, ranks, and records are added when you finish setup — all editable after."
-                : "An empty community. Set up departments, ranks, and records yourself."}
-            </p>
-            {template ? (
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {templateFeatures(template).map((feature) => (
-                  <Badge key={feature.text} variant="neutral">
-                    {feature.text}
-                  </Badge>
-                ))}
-              </div>
-            ) : null}
-          </div>
-        </div>
-        <Button type="button" variant="outline" size="sm" onClick={onChange}>
-          Change
-        </Button>
-      </CardContent>
-    </Card>
+          <span className="mt-1 block text-sm text-muted-foreground">{description}</span>
+          {template ? (
+            <span className="mt-1 block text-sm text-muted-foreground">{templateExtras(template)}</span>
+          ) : null}
+        </span>
+        <ArrowRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      </button>
+    </li>
   );
 }
 
@@ -187,12 +118,7 @@ export function CommunitySetupPage() {
   const [values, setValues] = useState<CommunityFieldValues>(emptyCommunityValues);
   const [errors, setErrors] = useState<CommunityFieldErrors>({});
   useUnsavedChanges(values !== emptyCommunityValues);
-  /*
-    First choose scratch/template (Discord-style), then fill in the details. Both
-    the step and the chosen template live in the URL: the browser's Back button is
-    the one people reach for on a two-step wizard, and held in component state it
-    left the page entirely.
-  */
+  // Both the step and the template live in the URL, so the browser's Back button works.
   const [params, setParams] = useSearchParams();
   const step = params.get("step") ?? "choose";
   // Null = start from an empty community.
@@ -242,31 +168,30 @@ export function CommunitySetupPage() {
       <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
         <AppHeader />
         <main className="min-h-0 flex-1 overflow-y-auto">
-          <Container className="max-w-4xl py-8">
+          <Container className="max-w-2xl py-8">
             <PageHeader
               title="Set up your community"
-              description="Choose how you'd like to start. You'll be the owner and can change anything afterwards."
-              className="mb-8"
+              description="Pick what to start with. You can change all of it later."
+              className="mb-6"
             />
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <ChoiceCard
-                icon={<FilePlus2 aria-hidden />}
-                title="Start from scratch"
-                description="An empty community with just the Owner and Everyone ranks. You'll set up departments, ranks, and records yourself."
-                onSelect={() => startFrom(null)}
-              />
-              {(templates ?? []).map((template) => (
-                <ChoiceCard
-                  key={template.key}
-                  icon={<Sparkles aria-hidden />}
-                  title={template.name}
-                  description={template.description}
-                  features={templateFeatures(template)}
-                  onSelect={() => startFrom(template.key)}
+            <Card>
+              <ul className="divide-y divide-border">
+                {(templates ?? []).map((template) => (
+                  <Choice
+                    key={template.key}
+                    title={template.name}
+                    description={template.description}
+                    template={template}
+                    onSelect={() => startFrom(template.key)}
+                  />
+                ))}
+                <Choice
+                  title="Start empty"
+                  description="No departments, ranks or records. You add them yourself."
+                  onSelect={() => startFrom(null)}
                 />
-              ))}
-            </div>
+              </ul>
+            </Card>
           </Container>
         </main>
       </div>
@@ -277,16 +202,20 @@ export function CommunitySetupPage() {
     <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
       <AppHeader />
       <main className="min-h-0 flex-1 overflow-y-auto">
-        <Container className="max-w-3xl py-8">
-          <Button variant="ghost" size="sm" className="mb-4" onClick={() => setParams({})}>
-            <ArrowLeft aria-hidden />
-            Back to templates
-          </Button>
-
+        <Container className="max-w-2xl py-8">
           <PageHeader
+            breadcrumb={
+              <button
+                type="button"
+                onClick={() => setParams({})}
+                className="inline-flex items-center gap-1.5 self-start rounded-sm text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <ArrowLeft aria-hidden className="size-4" />
+                {selectedTemplate?.name ?? "Start empty"}
+              </button>
+            }
             title="Community details"
-            description="You can change all of this later, and add the rest, in settings."
-            className="mb-8"
+            className="mb-6"
           />
 
           <form onSubmit={handleSubmit} noValidate>
@@ -297,8 +226,6 @@ export function CommunitySetupPage() {
                   <AlertDescription>{errorMessage(create.error)}</AlertDescription>
                 </Alert>
               ) : null}
-
-              <SelectedTemplateBanner template={selectedTemplate} onChange={() => setParams({})} />
 
               <Card>
                 <CardHeader>
@@ -380,11 +307,9 @@ export function CommunitySetupPage() {
                 </CardContent>
               </Card>
 
-              <div className="flex justify-end gap-2">
-                <Button type="submit" loading={create.isPending}>
-                  Finish setup
-                </Button>
-              </div>
+              <Button type="submit" loading={create.isPending} className="self-start">
+                Finish setup
+              </Button>
             </Stack>
           </form>
         </Container>

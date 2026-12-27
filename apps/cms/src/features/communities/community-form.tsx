@@ -1,6 +1,7 @@
 import { useId } from "react";
 import type { CommunityAccessMode } from "@open8/types";
 import {
+  cn,
   Field,
   FieldControl,
   FieldDescription,
@@ -34,9 +35,6 @@ export const timezoneOptions = [
   "Asia/Kolkata",
   "Asia/Singapore",
   "Asia/Tokyo",
-  // Australia runs five offsets across eight zones and ER:LC communities are
-  // spread over all of them — one "Australia/Sydney" was making everyone west of
-  // the Great Dividing Range pick a timezone that isn't theirs.
   "Australia/Perth",
   "Australia/Darwin",
   "Australia/Adelaide",
@@ -160,7 +158,7 @@ export function hasErrors(errors: CommunityFieldErrors) {
   return Object.keys(errors).length > 0;
 }
 
-/** The accent color, with a swatch of the shade the apps will actually use. */
+/** The accent color: type it, or pick it from the swatch, which shows the shade the apps will use. */
 export function AccentColorField({
   value,
   onChange,
@@ -170,29 +168,37 @@ export function AccentColorField({
   onChange: (value: string) => void;
   error?: string;
 }) {
-  const color = value.trim();
+  const color = HEX_COLOR.test(value.trim()) ? value.trim() : null;
   return (
     <Field error={error}>
       <FieldLabel>Accent color</FieldLabel>
       <div className="flex items-center gap-3">
+        <label
+          className={cn(
+            "relative size-9 shrink-0 cursor-pointer rounded-md focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background",
+            !color && "bg-primary"
+          )}
+          style={color ? { backgroundColor: visibleFill(color) } : undefined}
+        >
+          <input
+            type="color"
+            aria-label="Pick an accent color"
+            value={color ?? "#1d4ed8"}
+            onChange={(event) => onChange(event.target.value)}
+            className="absolute inset-0 size-full cursor-pointer opacity-0"
+          />
+        </label>
         <FieldControl>
           <Input
             value={value}
             onChange={(event) => onChange(event.target.value)}
             placeholder="#1d4ed8"
-            className="max-w-40"
+            className="max-w-32"
           />
         </FieldControl>
-        {HEX_COLOR.test(color) ? (
-          <span
-            aria-hidden
-            className="size-8 border border-border"
-            style={{ backgroundColor: visibleFill(color) }}
-          />
-        ) : null}
       </div>
       <FieldDescription>
-        Used for the main button on every screen. Very dark colors are lightened so buttons can be seen.
+        Used for main buttons. Very dark colors are lightened so buttons can be seen.
       </FieldDescription>
     </Field>
   );

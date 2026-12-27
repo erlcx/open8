@@ -77,8 +77,8 @@ export function CommunityLayout() {
         <div className="flex shrink-0 flex-wrap items-center justify-center gap-3 border-b border-warning/30 bg-warning/10 px-4 py-2 text-sm">
           <Eye aria-hidden className="size-4 text-warning" />
           <span>
-            Viewing as <strong className="font-semibold">{viewAs.label ?? "a role"}</strong> — this
-            is a read-only preview.
+            Viewing as <strong className="font-semibold">{viewAs.label ?? "another rank"}</strong>. You can't
+            change anything.
           </span>
           <Button size="sm" variant="outline" onClick={exit}>
             Exit preview
