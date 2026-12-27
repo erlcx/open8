@@ -4,7 +4,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "../lib/utils";
 
 const panelVariants = cva(
-  "flex min-h-0 flex-col overflow-hidden rounded-lg border bg-card text-card-foreground transition-colors",
+  "flex min-h-0 flex-col overflow-hidden rounded-lg border bg-card text-card-foreground",
   {
     variants: {
       presentation: {
@@ -34,19 +34,16 @@ export const Panel = React.forwardRef<HTMLElement, PanelProps>(
 Panel.displayName = "Panel";
 
 export interface PanelHeaderProps extends React.ComponentPropsWithoutRef<"div"> {
-  /** Compact chrome reduces padding/height for docked panels. */
-  compact?: boolean;
   /** Renders as a drag handle (grab cursor) for floating panels. */
   draggable?: boolean;
 }
 
 export const PanelHeader = React.forwardRef<HTMLDivElement, PanelHeaderProps>(
-  ({ className, compact = false, draggable = false, ...props }, ref) => (
+  ({ className, draggable = false, ...props }, ref) => (
     <div
       ref={ref}
       className={cn(
-        "flex shrink-0 items-center gap-2 border-b border-border",
-        compact ? "h-8 px-2.5" : "h-10 px-3",
+        "flex h-11 shrink-0 items-center gap-2 pl-4 pr-2",
         draggable && "cursor-grab active:cursor-grabbing",
         className,
       )}
@@ -57,13 +54,10 @@ export const PanelHeader = React.forwardRef<HTMLDivElement, PanelHeaderProps>(
 PanelHeader.displayName = "PanelHeader";
 
 export const PanelTitle = React.forwardRef<
-  HTMLDivElement,
-  React.ComponentPropsWithoutRef<"div"> & { icon?: React.ReactNode }
->(({ className, icon, children, ...props }, ref) => (
-  <div ref={ref} className={cn("flex min-w-0 items-center gap-2", className)} {...props}>
-    {icon ? <span className="shrink-0 text-muted-foreground [&_svg]:size-4">{icon}</span> : null}
-    <span className="truncate text-sm font-semibold">{children}</span>
-  </div>
+  HTMLHeadingElement,
+  React.ComponentPropsWithoutRef<"h2">
+>(({ className, ...props }, ref) => (
+  <h2 ref={ref} className={cn("min-w-0 truncate text-base font-bold", className)} {...props} />
 ));
 PanelTitle.displayName = "PanelTitle";
 
@@ -77,7 +71,7 @@ export const PanelToolbar = React.forwardRef<HTMLDivElement, React.ComponentProp
   ({ className, ...props }, ref) => (
     <div
       ref={ref}
-      className={cn("flex shrink-0 items-center gap-2 border-b border-border px-3 py-1.5", className)}
+      className={cn("flex shrink-0 items-center gap-2 px-4 pb-2", className)}
       {...props}
     />
   ),
@@ -88,7 +82,7 @@ export const PanelContent = React.forwardRef<
   HTMLDivElement,
   React.ComponentPropsWithoutRef<"div"> & { padded?: boolean }
 >(({ className, padded = true, ...props }, ref) => (
-  <div ref={ref} className={cn("min-h-0 flex-1 overflow-auto scrollbar-thin", padded && "p-3", className)} {...props} />
+  <div ref={ref} className={cn("min-h-0 flex-1 overflow-auto scrollbar-thin", padded && "px-4 pb-4", className)} {...props} />
 ));
 PanelContent.displayName = "PanelContent";
 
@@ -96,7 +90,7 @@ export const PanelFooter = React.forwardRef<HTMLDivElement, React.ComponentProps
   ({ className, ...props }, ref) => (
     <div
       ref={ref}
-      className={cn("flex shrink-0 items-center gap-2 border-t border-border px-3 py-2", className)}
+      className={cn("flex shrink-0 items-center gap-2 border-t border-border px-4 py-3", className)}
       {...props}
     />
   ),

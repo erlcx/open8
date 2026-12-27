@@ -31,7 +31,7 @@ const config: Record<
   saving: { label: "Saving", tone: "text-muted-foreground", icon: Loader2, spin: true },
   error: { label: "Error", tone: "text-destructive", icon: TriangleAlert },
   locked: { label: "Locked", tone: "text-muted-foreground", icon: Lock },
-  attached: { label: "Attached", tone: "text-info", icon: Link2 },
+  attached: { label: "Attached", tone: "text-muted-foreground", icon: Link2 },
   live: { label: "Live", tone: "text-success", icon: CircleDot, dot: true },
   stale: { label: "Stale", tone: "text-warning", icon: Clock },
   disconnected: { label: "Disconnected", tone: "text-destructive", icon: WifiOff },
