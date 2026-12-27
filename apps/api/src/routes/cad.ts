@@ -3,7 +3,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { db, schema } from "@open8/db";
 import { cadCapabilities, hasCommunityPermission } from "@open8/permissions";
 import { builtInUnitStatuses, cadModuleCatalog } from "@open8/types";
-import type { CadFireEmsConfig, CadHistoryConfig, CadLists, CadMapConfig, CadModule } from "@open8/types";
+import type { CadFireEmsConfig, CadHistoryConfig, CadMapConfig, CadModule } from "@open8/types";
 
 import { getCommunityAccess } from "../lib/access";
 import { resolveCadAccess } from "../lib/cad-access";
@@ -11,11 +11,10 @@ import { offeredOptions, parseOptionList } from "../lib/cad-options";
 import {
   isCadModule,
   loadCadSettings,
+  lockCadSettings,
   normalizeMap,
-  updateCadFireEmsAndHistory,
-  updateCadLists,
-  updateCadMap,
-  updateCadModules
+  saveCadSettings,
+  type CadSettingsChanges
 } from "../lib/cad-settings";
 import { requireRequestContext } from "../lib/context";
 import { writeAudit } from "../lib/audit";
@@ -93,6 +92,7 @@ export async function registerCadRoutes(app: FastifyInstance) {
 
   /**
    * Update any part of the CAD settings: modules, live map, Fire/EMS, history or lists.
+   * Everything in the request is saved together, or nothing is.
    * Audited as `cad.settings_changed`.
    */
   app.patch(
@@ -106,106 +106,83 @@ export async function registerCadRoutes(app: FastifyInstance) {
       }
 
       const body = (request.body ?? {}) as CadSettingsBody;
-      const hasModules = body.modules !== undefined;
-      const hasMap = body.map !== undefined;
-      const hasFireEms = body.fireEms !== undefined;
-      const hasHistory = body.history !== undefined;
-      const hasLists =
-        body.unitStatuses !== undefined ||
-        body.callPriorities !== undefined ||
-        body.incidentTypes !== undefined;
-      if (!hasModules && !hasMap && !hasFireEms && !hasHistory && !hasLists) {
-        throw validationError("Provide at least one setting to update");
+      const changes: CadSettingsChanges = {
+        ...(body.map !== undefined && { map: parseMapConfig(body.map) }),
+        ...(body.fireEms !== undefined && { fireEms: parseFireEmsConfig(body.fireEms) }),
+        ...(body.history !== undefined && { history: parseHistoryConfig(body.history) })
+      };
+      const switched = body.modules === undefined ? null : parseModuleChanges(body.modules);
+      if (switched && Object.keys(switched).length === 0) {
+        throw validationError("At least one module setting must be provided");
       }
 
-      const previous = await loadCadSettings();
-      const auditMetadata: Record<string, unknown> = {};
+      // All of it is saved, or none of it.
+      const { settings, changed } = await db.transaction(async (tx) => {
+        const previous = await lockCadSettings(tx);
 
-      let modules = previous.modules;
-      if (hasModules) {
-        const changes = parseModuleChanges(body.modules);
-        if (Object.keys(changes).length === 0) {
-          throw validationError("At least one module setting must be provided");
-        }
-        modules = await updateCadModules(changes);
-        const changedModules = (Object.keys(changes) as CadModule[]).filter(
-          (key) => previous.modules[key] !== modules[key]
-        );
-        if (changedModules.length > 0) {
-          auditMetadata.changedModules = changedModules;
-          auditMetadata.modules = Object.fromEntries(
-            changedModules.map((key) => [key, modules[key]])
+        if (body.unitStatuses !== undefined) {
+          changes.unitStatuses = parseOptionList(
+            body.unitStatuses,
+            "unitStatuses",
+            previous.unitStatuses,
+            { builtIn: builtInUnitStatuses }
           );
         }
-      }
+        if (body.callPriorities !== undefined) {
+          changes.callPriorities = parseOptionList(
+            body.callPriorities,
+            "callPriorities",
+            previous.callPriorities,
+            { hasDefault: true }
+          );
+        }
+        if (body.incidentTypes !== undefined) {
+          changes.incidentTypes = parseOptionList(
+            body.incidentTypes,
+            "incidentTypes",
+            previous.incidentTypes
+          );
+        }
+        if (!switched && Object.keys(changes).length === 0) {
+          throw validationError("Provide at least one setting to update");
+        }
 
-      let map = previous.map;
-      if (hasMap) {
-        map = await updateCadMap(parseMapConfig(body.map));
-        auditMetadata.map = map;
-      }
+        const { unitStatuses, callPriorities, incidentTypes, ...rest } = changes;
+        const auditMetadata: Record<string, unknown> = {
+          ...rest,
+          ...(unitStatuses && { unitStatuses: offeredOptions(unitStatuses) }),
+          ...(callPriorities && { callPriorities: offeredOptions(callPriorities) }),
+          ...(incidentTypes && { incidentTypes: offeredOptions(incidentTypes) })
+        };
+        if (switched) {
+          changes.modules = { ...previous.modules, ...switched };
+          const flipped = Object.entries(switched).filter(
+            ([key, on]) => previous.modules[key as CadModule] !== on
+          );
+          if (flipped.length > 0) auditMetadata.modules = Object.fromEntries(flipped);
+        }
 
-      let fireEms = previous.fireEms;
-      let history = previous.history;
-      if (hasFireEms || hasHistory) {
-        const result = await updateCadFireEmsAndHistory({
-          fireEms: hasFireEms ? parseFireEmsConfig(body.fireEms) : undefined,
-          history: hasHistory ? parseHistoryConfig(body.history) : undefined
-        });
-        fireEms = result.fireEms;
-        history = result.history;
-        if (hasFireEms) auditMetadata.fireEms = fireEms;
-        if (hasHistory) auditMetadata.history = history;
-      }
+        const settings = await saveCadSettings(tx, changes);
+        const changed = Object.keys(auditMetadata).length > 0;
+        if (changed) {
+          await writeAudit(tx, {
+            actorAccountId: context.account.id,
+            area: "cad",
+            action: "cad.settings_changed",
+            objectType: "cad_settings",
+            objectId: null,
+            metadata: auditMetadata
+          });
+        }
+        return { settings, changed };
+      });
 
-      const { unitStatuses, callPriorities, incidentTypes } = previous;
-      const lists: Partial<CadLists> = {};
-      if (body.unitStatuses !== undefined) {
-        lists.unitStatuses = parseOptionList(body.unitStatuses, "unitStatuses", unitStatuses, {
-          builtIn: builtInUnitStatuses
-        });
-        auditMetadata.unitStatuses = offeredOptions(lists.unitStatuses);
-      }
-      if (body.callPriorities !== undefined) {
-        lists.callPriorities = parseOptionList(
-          body.callPriorities,
-          "callPriorities",
-          callPriorities,
-          { hasDefault: true }
-        );
-        auditMetadata.callPriorities = offeredOptions(lists.callPriorities);
-      }
-      if (body.incidentTypes !== undefined) {
-        lists.incidentTypes = parseOptionList(body.incidentTypes, "incidentTypes", incidentTypes);
-        auditMetadata.incidentTypes = offeredOptions(lists.incidentTypes);
-      }
-      if (hasLists) await updateCadLists(lists);
-
-      if (Object.keys(auditMetadata).length > 0) {
-        await db.insert(schema.auditLogs).values({
-          actorAccountId: context.account.id,
-          area: "cad",
-          action: "cad.settings_changed",
-          objectType: "cad_settings",
-          objectId: null,
-          metadata: auditMetadata
-        });
+      if (changed) {
         broadcastCadAccessChanged("cad.settings_changed");
         await recheckCadSubscribers();
       }
 
-      return {
-        settings: {
-          modules,
-          map,
-          fireEms,
-          history,
-          unitStatuses,
-          callPriorities,
-          incidentTypes,
-          ...lists
-        }
-      };
+      return { settings };
     }
   );
 

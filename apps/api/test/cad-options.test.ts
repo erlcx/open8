@@ -241,3 +241,56 @@ describe("incident types", () => {
     expect((await save("incidentTypes", [])).status).toBe(400);
   });
 });
+
+describe("saving several settings at once", () => {
+  const patch = (body: object) => api.call("owner", "PATCH", "/v1/cad/settings", body);
+
+  it("saves all of it", async () => {
+    const { status, body } = await patch({
+      modules: { bolos: false },
+      fireEms: { patientCareNotes: true },
+      history: { retentionDays: 30 },
+      incidentTypes: [{ label: "Flood", color: "info" }]
+    });
+    expect(status).toBe(200);
+    expect(body.settings).toEqual(await settings());
+    expect(body.settings).toMatchObject({
+      modules: { bolos: false, dispatch: true },
+      fireEms: { patientCareNotes: true },
+      history: { retentionDays: 30 }
+    });
+    expect(offered(body.settings.incidentTypes)).toEqual([
+      { key: "flood", label: "Flood", color: "info" }
+    ]);
+
+    const { entries } = await api.must("owner", "GET", "/v1/audit-logs?area=cad");
+    expect(entries[0].metadata).toMatchObject({
+      modules: { bolos: false },
+      history: { retentionDays: 30 }
+    });
+  });
+
+  it("saves none of it when one part is wrong", async () => {
+    const before = await settings();
+    const { total } = await api.must("owner", "GET", "/v1/audit-logs?area=cad");
+    const refused = await patch({
+      modules: { bolos: true },
+      map: { source: "custom", imageUrl: "/images/map.png" },
+      history: { retentionDays: 60 },
+      unitStatuses: offered(before.unitStatuses),
+      incidentTypes: []
+    });
+    expect(refused.status).toBe(400);
+    expect(await settings()).toEqual(before);
+    expect((await api.must("owner", "GET", "/v1/audit-logs?area=cad")).total).toBe(total);
+  });
+
+  it("keeps both of two saves made at the same time", async () => {
+    const saves = await Promise.all([
+      patch({ modules: { warrants: false } }),
+      patch({ modules: { citations: false } })
+    ]);
+    expect(saves.map(({ status }) => status)).toEqual([200, 200]);
+    expect((await settings()).modules).toMatchObject({ warrants: false, citations: false });
+  });
+});

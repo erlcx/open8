@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { db, schema } from "@open8/db";
+import { db, schema, type DbExecutor } from "@open8/db";
 import {
   cadModules,
   defaultCadLists,
@@ -43,11 +43,11 @@ export function normalizeMap(stored: CadMapConfig | null | undefined): CadMapCon
 }
 
 /** Resolve the platform-maintained ER:LC map asset for client-facing CAD config. */
-async function resolveMap(stored: CadMapConfig | null | undefined): Promise<CadMapConfig> {
+async function resolveMap(tx: DbExecutor, stored: CadMapConfig | null | undefined): Promise<CadMapConfig> {
   const map = normalizeMap(stored);
   if (map.source !== "erlc_default") return { ...map, calibrationSource: "community" };
 
-  const asset = await db.query.platformImageAssets.findFirst({
+  const asset = await tx.query.platformImageAssets.findFirst({
     where: eq(schema.platformImageAssets.id, DEFAULT_ERLC_MAP_ASSET_ID)
   });
 
@@ -117,11 +117,11 @@ export async function loadCadModules(): Promise<Record<CadModule, boolean>> {
 }
 
 /** Load and normalize a community's full CAD settings (modules, map, Fire/EMS, history). */
-export async function loadCadSettings(): Promise<CadSettings> {
-  const row = await db.query.cadSettings.findFirst();
+export async function loadCadSettings(tx: DbExecutor = db): Promise<CadSettings> {
+  const row = await tx.query.cadSettings.findFirst();
   return {
     modules: normalizeModules(row?.modules),
-    map: await resolveMap(row?.map),
+    map: await resolveMap(tx, row?.map),
     fireEms: normalizeFireEms(row?.fireEms),
     history: normalizeHistory(row?.history),
     ...normalizeLists(row)
@@ -141,83 +141,20 @@ export async function loadCadLists(): Promise<CadLists> {
   return normalizeLists(await db.query.cadSettings.findFirst());
 }
 
-/** Store edited CAD lists. Caller handles validation and auditing. */
-export async function updateCadLists(lists: Partial<CadLists>): Promise<void> {
-  await db
-    .insert(schema.cadSettings)
-    .values(lists)
-    .onConflictDoUpdate({
-      target: schema.cadSettings.id,
-      set: { ...lists, updatedAt: new Date() }
-    });
+/** The settings, locked until `tx` ends, so two people saving at once don't undo each other. */
+export async function lockCadSettings(tx: DbExecutor): Promise<CadSettings> {
+  await tx.insert(schema.cadSettings).values({}).onConflictDoNothing();
+  await tx.select({ id: schema.cadSettings.id }).from(schema.cadSettings).for("update");
+  return loadCadSettings(tx);
 }
 
-/**
- * Upsert a community's Fire/EMS and/or history config (partial). Returns the
- * normalized values after the write. Caller handles auditing.
- */
-export async function updateCadFireEmsAndHistory(
-  changes: { fireEms?: CadFireEmsConfig; history?: CadHistoryConfig }
-): Promise<{ fireEms: CadFireEmsConfig; history: CadHistoryConfig }> {
-  const existing = await db.query.cadSettings.findFirst();
+export type CadSettingsChanges = Partial<CadSettings>;
 
-  const fireEms = changes.fireEms ?? normalizeFireEms(existing?.fireEms);
-  const history = changes.history ?? normalizeHistory(existing?.history);
-
-  if (existing) {
-    await db
-      .update(schema.cadSettings)
-      .set({
-        ...(changes.fireEms ? { fireEms } : {}),
-        ...(changes.history ? { history } : {}),
-        updatedAt: new Date()
-      })
-      .where(eq(schema.cadSettings.id, existing.id));
-  } else {
-    await db.insert(schema.cadSettings).values({ fireEms, history });
-  }
-
-  return { fireEms: normalizeFireEms(fireEms), history: normalizeHistory(history) };
-}
-
-/**
- * Upsert a community's live-map config. Returns the normalized map after the write.
- * Caller handles auditing.
- */
-export async function updateCadMap(map: CadMapConfig): Promise<CadMapConfig> {
-  const existing = await db.query.cadSettings.findFirst();
-
-  if (existing) {
-    await db
-      .update(schema.cadSettings)
-      .set({ map, updatedAt: new Date() })
-      .where(eq(schema.cadSettings.id, existing.id));
-  } else {
-    await db.insert(schema.cadSettings).values({ map });
-  }
-
-  return resolveMap(map);
-}
-
-/**
- * Upsert a community's CAD module settings, merging the given partial map onto what's
- * stored. Returns the full normalized map after the write. Caller handles auditing.
- */
-export async function updateCadModules(
-  changes: Partial<Record<CadModule, boolean>>
-): Promise<Record<CadModule, boolean>> {
-  const existing = await db.query.cadSettings.findFirst();
-
-  const merged = { ...(existing?.modules ?? {}), ...changes };
-
-  if (existing) {
-    await db
-      .update(schema.cadSettings)
-      .set({ modules: merged, updatedAt: new Date() })
-      .where(eq(schema.cadSettings.id, existing.id));
-  } else {
-    await db.insert(schema.cadSettings).values({ modules: merged });
-  }
-
-  return normalizeModules(merged);
+/** Store every change in one write. Call `lockCadSettings` first; validation and auditing are the caller's. */
+export async function saveCadSettings(
+  tx: DbExecutor,
+  changes: CadSettingsChanges
+): Promise<CadSettings> {
+  await tx.update(schema.cadSettings).set({ ...changes, updatedAt: new Date() });
+  return loadCadSettings(tx);
 }
