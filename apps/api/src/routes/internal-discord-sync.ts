@@ -1,9 +1,10 @@
 import type { FastifyInstance } from "fastify";
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, lt } from "drizzle-orm";
 import { db, schema } from "@open8/db";
+import { isInternalSecret } from "@open8/service-config";
 import type { DiscordSyncStatus } from "@open8/types";
 
-import { env } from "../lib/env";
+import { appliedMappingIds } from "../lib/discord-sync";
 import { unauthorized, validationError } from "../lib/errors";
 
 function requiredString(value: unknown, field: string): string {
@@ -13,98 +14,131 @@ function requiredString(value: unknown, field: string): string {
   return value.trim();
 }
 
-async function memberPlan(membershipId: string) {
-  const [connections, memberRows, rankRows, departmentRows, communityRanks] = await Promise.all([
-    db
-      .select()
-      .from(schema.discordConnections)
-      .where(isNull(schema.discordConnections.archivedAt)),
-    db
-      .select({
-        status: schema.communityMemberships.status,
-        displayName: schema.communityMemberships.displayName,
-        robloxUsername: schema.communityMemberships.robloxUsername,
-        discordUserId: schema.platformAccounts.discordUserId
-      })
-      .from(schema.communityMemberships)
-      .innerJoin(
-        schema.platformAccounts,
-        eq(schema.communityMemberships.accountId, schema.platformAccounts.id)
-      )
-      .where(eq(schema.communityMemberships.id, membershipId))
-      .limit(1),
-    db
-      .select({
-        rankId: schema.ranks.id,
-        departmentId: schema.ranks.departmentId,
-        position: schema.ranks.position
-      })
-      .from(schema.memberRankAssignments)
-      .innerJoin(schema.ranks, eq(schema.memberRankAssignments.rankId, schema.ranks.id))
-      .where(
-        and(
-          eq(schema.memberRankAssignments.membershipId, membershipId),
-          isNull(schema.memberRankAssignments.removedAt),
-          isNull(schema.ranks.archivedAt)
-        )
-      ),
-    db
-      .select({ departmentId: schema.departments.id })
-      .from(schema.memberDepartmentAssignments)
-      .innerJoin(
-        schema.departments,
-        eq(schema.memberDepartmentAssignments.departmentId, schema.departments.id)
-      )
-      .where(
-        and(
-          eq(schema.memberDepartmentAssignments.membershipId, membershipId),
-          isNull(schema.memberDepartmentAssignments.removedAt),
-          isNull(schema.departments.archivedAt)
-        )
-      ),
-    db
-      .select({
-        id: schema.ranks.id,
-        departmentId: schema.ranks.departmentId,
-        position: schema.ranks.position
-      })
-      .from(schema.ranks)
-      .where(isNull(schema.ranks.archivedAt))
-  ]);
+function groupByMember<Row extends { membershipId: string }>(rows: Row[]) {
+  const groups = new Map<string, Row[]>();
+  for (const row of rows) {
+    const group = groups.get(row.membershipId);
+    if (group) group.push(row);
+    else groups.set(row.membershipId, [row]);
+  }
+  return groups;
+}
 
-  const activeConnections = connections.filter((connection) => connection.status !== "disconnected");
-  const mappings = activeConnections.length
-    ? await db
+const EVENT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * What the bot needs to work out who should have which roles: one member, or everyone
+ * who linked Discord. A preview also counts the mappings that haven't taken effect yet.
+ */
+async function syncPlan(input: { membershipId: string } | { preview: true }) {
+  const membershipId = "membershipId" in input ? input.membershipId : null;
+  const { communityMemberships, platformAccounts, memberRankAssignments, ranks } = schema;
+  const { memberDepartmentAssignments, departments, discordConnections, discordMemberState } =
+    schema;
+
+  const [connections, mappings, members, rankRows, departmentRows, states, allRanks] =
+    await Promise.all([
+      db.select().from(discordConnections).where(isNull(discordConnections.archivedAt)),
+      db.select().from(schema.discordRoleMappings),
+      db
+        .select({
+          membershipId: communityMemberships.id,
+          status: communityMemberships.status,
+          displayName: communityMemberships.displayName,
+          robloxUsername: communityMemberships.robloxUsername,
+          discordUserId: platformAccounts.discordUserId
+        })
+        .from(communityMemberships)
+        .innerJoin(platformAccounts, eq(communityMemberships.accountId, platformAccounts.id))
+        .where(
+          membershipId
+            ? eq(communityMemberships.id, membershipId)
+            : isNotNull(platformAccounts.discordUserId)
+        ),
+      db
+        .select({
+          membershipId: memberRankAssignments.membershipId,
+          rankId: ranks.id,
+          departmentId: ranks.departmentId,
+          position: ranks.position
+        })
+        .from(memberRankAssignments)
+        .innerJoin(ranks, eq(memberRankAssignments.rankId, ranks.id))
+        .where(
+          and(
+            membershipId ? eq(memberRankAssignments.membershipId, membershipId) : undefined,
+            isNull(memberRankAssignments.removedAt),
+            isNull(ranks.archivedAt)
+          )
+        ),
+      db
+        .select({
+          membershipId: memberDepartmentAssignments.membershipId,
+          departmentId: departments.id
+        })
+        .from(memberDepartmentAssignments)
+        .innerJoin(departments, eq(memberDepartmentAssignments.departmentId, departments.id))
+        .where(
+          and(
+            membershipId ? eq(memberDepartmentAssignments.membershipId, membershipId) : undefined,
+            isNull(memberDepartmentAssignments.removedAt),
+            isNull(departments.archivedAt)
+          )
+        ),
+      db
         .select()
-        .from(schema.discordRoleMappings)
-    : [];
+        .from(discordMemberState)
+        .where(membershipId ? eq(discordMemberState.membershipId, membershipId) : undefined),
+      db
+        .select({ id: ranks.id, departmentId: ranks.departmentId, position: ranks.position })
+        .from(ranks)
+        .where(isNull(ranks.archivedAt))
+    ]);
+
+  const ranksOf = groupByMember(rankRows);
+  const departmentsOf = groupByMember(departmentRows);
+  const statesOf = groupByMember(states);
 
   return {
-    member: memberRows[0] ?? null,
-    subjects: {
-      ranks: rankRows,
-      departmentIds: departmentRows.map((row) => row.departmentId)
-    },
-    communityRanks,
-    connections: activeConnections.map((connection) => ({
-      ...connection,
-      mappings: mappings.filter((mapping) => mapping.connectionId === connection.id)
-    }))
+    members: members.map((member) => ({
+      ...member,
+      ranks: ranksOf.get(member.membershipId) ?? [],
+      departmentIds: (departmentsOf.get(member.membershipId) ?? []).map((row) => row.departmentId),
+      /** The roles the last sync gave them, by connection. */
+      syncedRoleIds: Object.fromEntries(
+        (statesOf.get(member.membershipId) ?? []).map((row) => [row.connectionId, row.syncedRoleIds])
+      )
+    })),
+    communityRanks: allRanks,
+    connections: connections
+      .filter((connection) => connection.status !== "disconnected")
+      .map((connection) => {
+        const applied = new Set(appliedMappingIds(connection));
+        return {
+          ...connection,
+          mappings: mappings.filter(
+            (mapping) =>
+              mapping.connectionId === connection.id && (!membershipId || applied.has(mapping.id))
+          )
+        };
+      })
   };
 }
 
 export async function registerInternalDiscordSyncRoutes(app: FastifyInstance) {
   await app.register(async (internal) => {
     internal.addHook("preHandler", async (request) => {
-      if (request.headers["x-internal-secret"] !== env.internalSecret) {
+      if (!isInternalSecret(request.headers["x-internal-secret"])) {
         throw unauthorized("Invalid internal secret");
       }
     });
 
     internal.post("/internal/discord-sync/member-plan", async (request) => {
       const body = (request.body ?? {}) as Record<string, unknown>;
-      return memberPlan(requiredString(body.membershipId, "membershipId"));
+      return syncPlan({ membershipId: requiredString(body.membershipId, "membershipId") });
     });
+
+    internal.post("/internal/discord-sync/preview-plan", async () => syncPlan({ preview: true }));
 
     internal.post("/internal/discord-sync/community-members", async () => {
       const rows = await db
@@ -135,29 +169,21 @@ export async function registerInternalDiscordSyncRoutes(app: FastifyInstance) {
       const membershipId = requiredString(body.membershipId, "membershipId");
       const status = requiredString(body.status, "status") as DiscordSyncStatus;
       const now = new Date();
+      const state = {
+        lastStatus: status,
+        lastError: typeof body.error === "string" ? body.error : null,
+        // Left out when the sync didn't get as far as the roles, so they aren't forgotten.
+        ...(Array.isArray(body.syncedRoleIds)
+          ? { syncedRoleIds: body.syncedRoleIds.filter((id) => typeof id === "string") }
+          : {}),
+        lastSyncedAt: now
+      };
       await db
         .insert(schema.discordMemberState)
-        .values({
-          connectionId,
-          membershipId,
-          lastStatus: status,
-          lastError: typeof body.error === "string" ? body.error : null,
-          syncedRoleIds: Array.isArray(body.syncedRoleIds)
-            ? body.syncedRoleIds.filter((id): id is string => typeof id === "string")
-            : [],
-          lastSyncedAt: now
-        })
+        .values({ connectionId, membershipId, ...state })
         .onConflictDoUpdate({
           target: [schema.discordMemberState.membershipId, schema.discordMemberState.connectionId],
-          set: {
-            lastStatus: status,
-            lastError: typeof body.error === "string" ? body.error : null,
-            syncedRoleIds: Array.isArray(body.syncedRoleIds)
-              ? body.syncedRoleIds.filter((id): id is string => typeof id === "string")
-              : [],
-            lastSyncedAt: now,
-            updatedAt: now
-          }
+          set: { ...state, updatedAt: now }
         });
       await Promise.all([
         db.insert(schema.discordSyncEvents).values({
@@ -184,8 +210,11 @@ export async function registerInternalDiscordSyncRoutes(app: FastifyInstance) {
         kind: "community_resync",
         status: requiredString(body.status, "status") as DiscordSyncStatus,
         detail: typeof body.detail === "string" ? body.detail : null,
-        error: null
+        error: typeof body.error === "string" ? body.error : null
       });
+      await db
+        .delete(schema.discordSyncEvents)
+        .where(lt(schema.discordSyncEvents.createdAt, new Date(Date.now() - EVENT_RETENTION_MS)));
       return { ok: true };
     });
   });

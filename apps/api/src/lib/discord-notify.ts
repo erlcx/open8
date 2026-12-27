@@ -67,7 +67,8 @@ async function postToBot(message: OutboundMessage): Promise<void> {
       "content-type": "application/json",
       "x-internal-secret": env.internalSecret
     },
-    body: JSON.stringify(message)
+    body: JSON.stringify(message),
+    signal: AbortSignal.timeout(30_000)
   });
   if (!response.ok) {
     throw new Error(`Bot message relay failed with status ${response.status}`);

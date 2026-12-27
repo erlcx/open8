@@ -97,10 +97,23 @@ export function useUpdateDiscordConnectionSettings() {
   });
 }
 
+/**
+ * What syncing everyone would change right now. Never reused, because people act on it, and
+ * outside the community scope so that confirming it doesn't work it out again.
+ */
+export function useDiscordSyncPreview() {
+  return useQuery({
+    queryKey: ["discord-sync-preview"],
+    queryFn: () => api.previewDiscordSync(),
+    gcTime: 0,
+    retry: false
+  });
+}
+
 export function useResyncDiscord() {
   const invalidate = useInvalidateDiscord();
   return useMutation({
-    mutationFn: () => api.resyncDiscord(),
+    mutationFn: (mappingIds: string[]) => api.resyncDiscord(mappingIds),
     onSuccess: invalidate
   });
 }

@@ -625,6 +625,20 @@ export type DiscordConnectionStatus = (typeof discordConnectionStatuses)[number]
 export const discordSyncStatuses = ["ok", "error", "skipped"] as const;
 export type DiscordSyncStatus = (typeof discordSyncStatuses)[number];
 
+/** What a community-wide role sync would change in one Discord server. */
+export interface DiscordSyncPreviewServer {
+  connectionId: string;
+  guildName: string | null;
+  /** The mappings this preview counted, which confirming it puts into effect. */
+  mappingIds: string[];
+  /** Roles someone would gain or lose, with the names of the members. */
+  roles: { id: string; name: string; gains: string[]; loses: string[] }[];
+  /** Members whose nickname would change. */
+  renames: string[];
+  /** Why this server couldn't be checked. */
+  error: string | null;
+}
+
 export interface PlatformAccount {
   id: string;
   userId: string;

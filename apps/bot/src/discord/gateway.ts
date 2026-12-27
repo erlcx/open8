@@ -37,8 +37,7 @@ import { reconcileMember, type MemberSyncResult } from "../sync/reconcile";
  * The interactive surface of the shared platform bot. Every command resolves
  * and acts through the API's `/internal/discord/*` routes — the acting Discord
  * user is authorized there against their linked Open8 account with the same
- * permission checks as the CMS. The bot's only direct DB involvement remains
- * the role-sync engine (`sync/reconcile.ts`).
+ * permission checks as the CMS.
  */
 
 const commands = [
@@ -250,6 +249,9 @@ export async function startGateway(log: Logger): Promise<void> {
     intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers]
   });
 
+  // Without a listener, an error event would end the process.
+  client.on(Events.Error, (err) => log.error(err, "Discord gateway error"));
+
   client.on(Events.ShardDisconnect, ({ code }) => {
     problem = closeCodeProblems[code] ?? "The connection to Discord closed.";
   });
@@ -310,18 +312,11 @@ export async function startGateway(log: Logger): Promise<void> {
 
   // Drift correction: if someone hand-edits roles the mappings own, re-assert
   // them. Reconcile is idempotent, so our own writes converge in one pass.
-  client.on(Events.GuildMemberUpdate, async (oldMember, newMember) => {
-    try {
-      if (newMember.user.bot || !rolesChanged(oldMember, newMember)) {
-        return;
-      }
-      if (!shouldHandleUpdate(newMember.guild.id, newMember.id)) {
-        return;
-      }
-      await autoSync(newMember.guild.id, newMember.id);
-    } catch (err) {
-      log.error(err, "guild-member-update sync failed");
+  client.on(Events.GuildMemberUpdate, (oldMember, newMember) => {
+    if (newMember.user.bot || !rolesChanged(oldMember, newMember)) {
+      return;
     }
+    syncAfterUpdate(newMember.guild.id, newMember.id, log);
   });
 
   try {
@@ -334,6 +329,10 @@ export async function startGateway(log: Logger): Promise<void> {
     // A wrong token or a missing intent stays wrong until someone fixes it.
     if (!setupProblem) setTimeout(() => void startGateway(log), RETRY_MS);
   }
+}
+
+export async function stopGateway(): Promise<void> {
+  await client?.destroy();
 }
 
 const RETRY_MS = 60_000;
@@ -363,17 +362,25 @@ export function gatewayReport(): ServiceReport {
 
 // === auto-sync from gateway events ==========================================
 
-/** Per-member cooldown so reconcile-triggered update events don't re-enter. */
+/** Per-member cooldown, because our own role changes raise update events too. */
 const recentSyncs = new Map<string, number>();
 const SYNC_COOLDOWN_MS = 15_000;
+const waitingSyncs = new Set<string>();
 
-function shouldHandleUpdate(guildId: string, userId: string): boolean {
+/** Sync now, or once the cooldown is over so that a change in the meantime isn't missed. */
+function syncAfterUpdate(guildId: string, userId: string, log: Logger): void {
   const key = `${guildId}:${userId}`;
+  if (waitingSyncs.has(key)) return;
+  waitingSyncs.add(key);
+  const wait = (recentSyncs.get(key) ?? 0) + SYNC_COOLDOWN_MS - Date.now();
+  setTimeout(() => {
+    waitingSyncs.delete(key);
+    autoSync(guildId, userId).catch((err) => log.error(err, "guild-member-update sync failed"));
+  }, Math.max(0, wait));
+}
+
+function rememberSync(key: string): void {
   const now = Date.now();
-  const last = recentSyncs.get(key);
-  if (last && now - last < SYNC_COOLDOWN_MS) {
-    return false;
-  }
   recentSyncs.set(key, now);
   // Keep the map from growing unbounded.
   if (recentSyncs.size > 10_000) {
@@ -381,7 +388,6 @@ function shouldHandleUpdate(guildId: string, userId: string): boolean {
       if (now - t > SYNC_COOLDOWN_MS) recentSyncs.delete(k);
     }
   }
-  return true;
 }
 
 function rolesChanged(
@@ -411,7 +417,7 @@ async function autoSync(guildId: string, discordUserId: string): Promise<void> {
     }
     throw err;
   }
-  recentSyncs.set(`${guildId}:${discordUserId}`, Date.now());
+  rememberSync(`${guildId}:${discordUserId}`);
   await reconcileMember(resolved.membershipId);
 }
 

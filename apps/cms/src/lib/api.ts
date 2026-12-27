@@ -21,6 +21,7 @@ import type {
   CommunityMembership,
   DatasetKind,
   DiscordConnectionStatus,
+  DiscordSyncPreviewServer,
   DiscordSyncStatus,
   DocumentStatus,
   DocumentVisibility,
@@ -1145,6 +1146,8 @@ export interface DiscordRoleMapping {
   subjectDepartmentId: string | null;
   discordRoleId: string;
   discordRoleName: string | null;
+  /** False until staff review and confirm a sync that includes it. */
+  applied: boolean;
 }
 
 /** One CMS side of a bulk mapping: a rank (with direction) or a whole department. */
@@ -2041,10 +2044,17 @@ export const api = {
       `/v1/discord/connections/${connectionId}/channels`
     ).then((res) => res.channels),
 
-  resyncDiscord: () =>
-    request<{ ok: true }>("/v1/discord/resync", {
+  previewDiscordSync: () =>
+    request<{ servers: DiscordSyncPreviewServer[] }>("/v1/discord/resync/preview", {
       method: "POST",
       body: JSON.stringify({})
+    }).then((res) => res.servers),
+
+  /** Sync everyone, putting the mappings from the preview into effect. */
+  resyncDiscord: (mappingIds: string[]) =>
+    request<{ ok: true }>("/v1/discord/resync", {
+      method: "POST",
+      body: JSON.stringify({ mappingIds })
     }),
 
   listDiscordEvents: () =>

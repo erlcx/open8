@@ -11,10 +11,12 @@ import { writeAudit } from "../lib/audit";
 import { discordConfigured, env } from "../lib/env";
 import { cadLogCategories } from "../lib/discord-notify";
 import {
+  appliedMappingIds,
   fetchGuildChannels,
   fetchGuildRoles,
   fetchGuildStatus,
-  triggerCommunitySync,
+  previewCommunitySync,
+  startCommunitySync,
   triggerMemberSync
 } from "../lib/discord-sync";
 
@@ -249,7 +251,6 @@ export async function registerDiscordRoutes(app: FastifyInstance) {
 
       const settings = { ...(connection.settings ?? {}) };
       let provided = false;
-      let syncRelevant = false;
 
       if (body.nicknameSync !== undefined) {
         if (typeof body.nicknameSync !== "boolean") {
@@ -257,7 +258,6 @@ export async function registerDiscordRoutes(app: FastifyInstance) {
         }
         settings.nicknameSync = body.nicknameSync;
         provided = true;
-        syncRelevant = true;
       }
 
       for (const key of ["announcementChannelId", "logChannelId", "cadLogChannelId"] as const) {
@@ -298,9 +298,6 @@ export async function registerDiscordRoutes(app: FastifyInstance) {
         .set({ settings, updatedAt: new Date() })
         .where(eq(schema.discordConnections.id, connection.id));
 
-      if (syncRelevant) {
-        triggerCommunitySync(request.log);
-      }
       return { settings };
     }
   );
@@ -339,7 +336,14 @@ export async function registerDiscordRoutes(app: FastifyInstance) {
     }
   );
 
-  // Manual full resync across every connected server.
+  // What a full resync would change. Staff see this before they confirm one.
+  app.post("/v1/discord/resync/preview", async (request) => {
+    const access = await getCommunityAccess(await requireRequestContext(request));
+    requireManageDiscord(access);
+    return { servers: await previewCommunitySync() };
+  });
+
+  // Full resync across every connected server. Puts the previewed mappings into effect.
   app.post(
     "/v1/discord/resync",
     async (request: FastifyRequest) => {
@@ -347,17 +351,38 @@ export async function registerDiscordRoutes(app: FastifyInstance) {
       const access = await getCommunityAccess(context);
       requireManageDiscord(access);
 
-      triggerCommunitySync(request.log);
+      const { mappingIds } = (request.body ?? {}) as { mappingIds?: unknown };
+      if (!Array.isArray(mappingIds) || !mappingIds.every((id) => typeof id === "string")) {
+        throw validationError("mappingIds must be the mappings from the preview");
+      }
 
-      await writeAudit(db, {
-        actorAccountId: context.account.id,
-        area: "discord",
-        action: "discord.resynced",
-        objectType: "community",
-        objectId: null,
-        metadata: {}
+      await db.transaction(async (tx) => {
+        const connections = await tx.select().from(schema.discordConnections).for("update");
+        const mappings = await tx.select().from(schema.discordRoleMappings);
+        for (const connection of connections) {
+          const confirmed = new Set([...appliedMappingIds(connection), ...mappingIds]);
+          const settings = {
+            ...connection.settings,
+            appliedMappingIds: mappings
+              .filter((row) => row.connectionId === connection.id && confirmed.has(row.id))
+              .map((row) => row.id)
+          };
+          await tx
+            .update(schema.discordConnections)
+            .set({ settings })
+            .where(eq(schema.discordConnections.id, connection.id));
+        }
+        await writeAudit(tx, {
+          actorAccountId: context.account.id,
+          area: "discord",
+          action: "discord.resynced",
+          objectType: "community",
+          objectId: null,
+          metadata: { mappingIds }
+        });
       });
 
+      await startCommunitySync();
       return { ok: true };
     }
   );
@@ -394,7 +419,7 @@ export async function registerDiscordRoutes(app: FastifyInstance) {
           .select()
           .from(schema.discordRoleMappings),
         db
-          .select({ id: schema.discordConnections.id, guildName: schema.discordConnections.guildName })
+          .select()
           .from(schema.discordConnections),
         db
           .select({ id: schema.ranks.id, name: schema.ranks.name, departmentId: schema.ranks.departmentId })
@@ -405,6 +430,7 @@ export async function registerDiscordRoutes(app: FastifyInstance) {
       ]);
 
       const guildById = new Map(connections.map((c) => [c.id, c.guildName]));
+      const applied = new Set(connections.flatMap(appliedMappingIds));
       const rankById = new Map(ranks.map((r) => [r.id, r]));
       const deptById = new Map(departments.map((d) => [d.id, d]));
 
@@ -428,7 +454,8 @@ export async function registerDiscordRoutes(app: FastifyInstance) {
           subjectName: baseName + suffix,
           subjectDepartmentId: rank?.departmentId ?? null,
           discordRoleId: mapping.discordRoleId,
-          discordRoleName: mapping.discordRoleName
+          discordRoleName: mapping.discordRoleName,
+          applied: applied.has(mapping.id)
         };
       });
 
@@ -573,7 +600,6 @@ export async function registerDiscordRoutes(app: FastifyInstance) {
         }
       });
 
-      triggerCommunitySync(request.log);
       return { count: rows.length };
     }
   );
@@ -610,7 +636,6 @@ export async function registerDiscordRoutes(app: FastifyInstance) {
         }
       });
 
-      triggerCommunitySync(request.log);
       return { ok: true };
     }
   );

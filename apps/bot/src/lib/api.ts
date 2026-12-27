@@ -26,7 +26,8 @@ async function call<T>(path: string, body: Record<string, unknown>): Promise<T> 
         "content-type": "application/json",
         "x-internal-secret": env.internalSecret
       },
-      body: JSON.stringify(body)
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10_000)
     });
   } catch {
     throw new ApiCallError("unreachable", "Open8 is unreachable right now. Try again in a moment.");

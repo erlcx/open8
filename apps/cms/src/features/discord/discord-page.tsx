@@ -55,6 +55,7 @@ import {
   useDiscordConnectionRoles,
   useDiscordEvents,
   useDiscordMappings,
+  useDiscordSyncPreview,
   useResyncDiscord,
   useUpdateDiscordConnectionSettings
 } from "../../lib/discord";
@@ -76,6 +77,8 @@ export function DiscordPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const discord = useDiscord({ enabled: viewer.canManageDiscord });
+  const [reviewing, setReviewing] = useState(false);
+  const review = () => setReviewing(true);
 
   useEffect(() => {
     const installError = searchParams.get("discordError");
@@ -112,7 +115,12 @@ export function DiscordPage() {
         title="Discord"
         description="Link one or more Discord servers, then map ranks and departments to roles. The CMS stays the source of truth."
         actions={
-          hasConnection ? <ResyncAllButton /> : undefined
+          hasConnection ? (
+            <Button variant="outline" onClick={review}>
+              <RefreshCw aria-hidden className="size-4" />
+              Review and sync
+            </Button>
+          ) : undefined
         }
       />
 
@@ -130,34 +138,118 @@ export function DiscordPage() {
         </Alert>
       ) : (
         <>
-          <ServersSection connections={connections} />
+          <ServersSection connections={connections} onReview={review} />
           {hasConnection ? (
-            <MappingsSection connections={connections} />
+            <MappingsSection connections={connections} onReview={review} />
           ) : null}
           <ActivityCard />
         </>
       )}
+      <Dialog open={reviewing} onOpenChange={setReviewing}>
+        <DialogContent className="sm:max-w-xl">
+          <SyncReview onDone={() => setReviewing(false)} />
+        </DialogContent>
+      </Dialog>
     </Stack>
   );
 }
 
-function ResyncAllButton() {
+/** Shows what a sync would change in Discord, and runs it once staff confirm. */
+function SyncReview({ onDone }: { onDone: () => void }) {
   const { toast } = useToast();
+  const preview = useDiscordSyncPreview();
   const resync = useResyncDiscord();
+  const servers = preview.data ?? [];
+
   return (
-    <Button
-      variant="outline"
-      disabled={resync.isPending}
-      onClick={() =>
-        resync.mutate(undefined, {
-          onSuccess: () => toast({ title: "Resync started", variant: "success" }),
-          onError: (err) => toast({ title: errorMessage(err), variant: "destructive" })
-        })
-      }
-    >
-      <RefreshCw aria-hidden className="size-4" />
-      Resync all
-    </Button>
+    <Stack gap="md">
+      <DialogHeader>
+        <DialogTitle>Review role changes</DialogTitle>
+        <DialogDescription>Nothing changes in Discord until you sync.</DialogDescription>
+      </DialogHeader>
+
+      {preview.isFetching ? (
+        <LoadingState label="Comparing roles with Discord…" />
+      ) : preview.isError ? (
+        <ErrorState description={errorMessage(preview.error)} onRetry={() => preview.refetch()} />
+      ) : (
+        <div className="max-h-96 space-y-4 overflow-y-auto">
+          {servers.map((server) => (
+            <div key={server.connectionId} className="space-y-2">
+              <p className="text-sm font-semibold">{server.guildName ?? "Discord server"}</p>
+              {server.error ? (
+                <Alert variant="destructive">
+                  <AlertTitle>Couldn't check this server</AlertTitle>
+                  <AlertDescription>
+                    {server.error}. New mappings here stay off until you review them.
+                  </AlertDescription>
+                </Alert>
+              ) : server.roles.length === 0 && server.renames.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Everyone already has the right roles.</p>
+              ) : null}
+              {server.roles.map((role) => (
+                <div key={role.id} className="space-y-1 rounded-md border border-border p-3 text-sm">
+                  <p className="font-medium">@{role.name}</p>
+                  <NameList label="gain it" names={role.gains} />
+                  <NameList label="lose it" names={role.loses} destructive />
+                </div>
+              ))}
+              <NameList label="get a new nickname" names={server.renames} />
+            </div>
+          ))}
+        </div>
+      )}
+
+      {resync.isError ? (
+        <Alert variant="destructive">
+          <AlertTitle>Couldn't start the sync</AlertTitle>
+          <AlertDescription>{errorMessage(resync.error)}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      <DialogFooter>
+        <Button variant="outline" onClick={onDone} disabled={resync.isPending}>
+          Not now
+        </Button>
+        <Button
+          loading={resync.isPending}
+          disabled={preview.isFetching || preview.isError}
+          onClick={() =>
+            resync.mutate(
+              servers.flatMap((server) => server.mappingIds),
+              {
+                onSuccess: () => {
+                  toast({ title: "Sync started", variant: "success" });
+                  onDone();
+                }
+              }
+            )
+          }
+        >
+          Sync now
+        </Button>
+      </DialogFooter>
+    </Stack>
+  );
+}
+
+function NameList({
+  label,
+  names,
+  destructive
+}: {
+  label: string;
+  names: string[];
+  destructive?: boolean;
+}) {
+  if (names.length === 0) return null;
+  return (
+    <p className="text-sm text-muted-foreground">
+      <span className={destructive ? "font-medium text-destructive" : "font-medium text-foreground"}>
+        {names.length} {label}:
+      </span>{" "}
+      {names.join(", ")}
+    </p>
   );
 }
 
@@ -185,9 +277,11 @@ function AddServerButton({ variant }: { variant?: "outline" }) {
 }
 
 function ServersSection({
-  connections
+  connections,
+  onReview
 }: {
   connections: DiscordConnection[];
+  onReview: () => void;
 }) {
   if (connections.length === 0) {
     return (
@@ -210,7 +304,7 @@ function ServersSection({
       </div>
       <Stack gap="sm">
         {connections.map((connection) => (
-          <ServerCard key={connection.id} connection={connection} />
+          <ServerCard key={connection.id} connection={connection} onReview={onReview} />
         ))}
       </Stack>
     </Stack>
@@ -226,9 +320,11 @@ const CAD_LOG_OPTIONS = [
 ];
 
 function ServerCard({
-  connection
+  connection,
+  onReview
 }: {
   connection: DiscordConnection;
+  onReview: () => void;
 }) {
   const { toast } = useToast();
   const disconnect = useDisconnectDiscordConnection();
@@ -244,10 +340,11 @@ function ServerCard({
   const healthy = inGuild && canManageRoles;
   const nicknameSync = connection.settings.nicknameSync === true;
 
-  const patchSettings = (settings: DiscordConnectionSettingsPatch) =>
+  const patchSettings = (settings: DiscordConnectionSettingsPatch, onSuccess?: () => void) =>
     updateSettings.mutate(
       { connectionId: connection.id, settings },
       {
+        onSuccess,
         onError: (err) =>
           toast({ title: errorMessage(err), variant: "destructive" })
       }
@@ -269,7 +366,7 @@ function ServerCard({
   const reason = !inGuild
     ? "The bot isn't in this server anymore. Re-add it with “Add a server”, or kick-and-readd it in Discord."
     : !canManageRoles
-      ? "The bot is missing the Manage Roles permission, or its highest role sits below the roles it needs to assign. Fix that in the server's role settings, then Resync."
+      ? "The bot is missing the Manage Roles permission, or its highest role sits below the roles it needs to assign. Fix that in the server's role settings, then sync again."
       : connection.lastError;
 
   return (
@@ -292,7 +389,9 @@ function ServerCard({
             <Switch
               checked={nicknameSync}
               disabled={updateSettings.isPending}
-              onCheckedChange={(checked) => patchSettings({ nicknameSync: checked })}
+              onCheckedChange={(checked) =>
+                patchSettings({ nicknameSync: checked }, checked ? onReview : undefined)
+              }
               aria-label="Sync nicknames"
             />
             Sync nicknames to display names
@@ -410,9 +509,11 @@ interface RoleGroup {
 }
 
 function MappingsSection({
-  connections
+  connections,
+  onReview
 }: {
   connections: DiscordConnection[];
+  onReview: () => void;
 }) {
   const { toast } = useToast();
   const mappings = useDiscordMappings();
@@ -512,8 +613,22 @@ function MappingsSection({
             to a listed department; suspended or removed members lose it.
           </p>
         </div>
-        <NewMappingDialog connections={connections} />
+        <NewMappingDialog connections={connections} onSaved={onReview} />
       </div>
+
+      {all.some((mapping) => !mapping.applied) ? (
+        <div className="border-b border-border p-4">
+          <Alert variant="warning">
+            <AlertTitle>Some mappings aren't in effect yet</AlertTitle>
+            <AlertDescription>
+              See who would gain or lose a role, then sync.{" "}
+              <Button variant="link" size="sm" className="h-auto p-0" onClick={onReview}>
+                Review changes
+              </Button>
+            </AlertDescription>
+          </Alert>
+        </div>
+      ) : null}
 
       {all.length > 0 ? (
         <div className="flex flex-wrap items-end gap-3 border-b border-border p-4">
@@ -614,6 +729,7 @@ function MappingsSection({
                         {mapping.subjectType === "department" ? (
                           <span className="text-xs text-muted-foreground">(all members)</span>
                         ) : null}
+                        {mapping.applied ? null : <Badge variant="warning">Not in effect yet</Badge>}
                       </span>
                       <IconButton
                         label="Remove from this role"
@@ -624,6 +740,11 @@ function MappingsSection({
                         loading={remove.isPending && remove.variables === mapping.id}
                         onClick={() =>
                           remove.mutate(mapping.id, {
+                            onSuccess: () =>
+                              toast({
+                                title: "Mapping removed",
+                                description: "Members keep the role until their next sync."
+                              }),
                             onError: (err) =>
                               toast({ title: errorMessage(err), variant: "destructive" })
                           })
@@ -638,6 +759,7 @@ function MappingsSection({
                     discordRoleId={group.discordRoleId}
                     roleName={group.discordRoleName ?? group.discordRoleId}
                     guildName={group.guildName}
+                    onSaved={onReview}
                   />
                 </div>
               </AccordionContent>
@@ -802,14 +924,15 @@ function AddToRoleDialog({
   connectionId,
   discordRoleId,
   roleName,
-  guildName
+  guildName,
+  onSaved
 }: {
   connectionId: string;
   discordRoleId: string;
   roleName: string;
   guildName: string | null;
+  onSaved: () => void;
 }) {
-  const { toast } = useToast();
   const create = useCreateDiscordMappings();
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<TargetRow[]>([newTargetRow()]);
@@ -830,9 +953,9 @@ function AddToRoleDialog({
     create.mutate(
       { connectionId, targets, discordRoleIds: [discordRoleId] },
       {
-        onSuccess: (res) => {
-          toast({ title: `Added ${res.count} to @${roleName}`, variant: "success" });
+        onSuccess: () => {
           handleOpenChange(false);
+          onSaved();
         }
       }
     );
@@ -879,11 +1002,12 @@ function AddToRoleDialog({
 }
 
 function NewMappingDialog({
-  connections
+  connections,
+  onSaved
 }: {
   connections: DiscordConnection[];
+  onSaved: () => void;
 }) {
-  const { toast } = useToast();
   const create = useCreateDiscordMappings();
 
   const [open, setOpen] = useState(false);
@@ -934,9 +1058,9 @@ function NewMappingDialog({
     create.mutate(
       { connectionId, targets, discordRoleIds: selectedRoleIds },
       {
-        onSuccess: (res) => {
-          toast({ title: `Added ${res.count} mapping${res.count === 1 ? "" : "s"}`, variant: "success" });
+        onSuccess: () => {
           handleOpenChange(false);
+          onSaved();
         }
       }
     );

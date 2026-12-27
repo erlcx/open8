@@ -17,7 +17,7 @@ interface DiscordGuild {
   name: string;
 }
 
-interface DiscordMember {
+export interface DiscordMember {
   user?: { id: string };
   nick: string | null;
   roles: string[];
@@ -86,6 +86,22 @@ export async function getGuildMember(
       return null;
     }
     throw err;
+  }
+}
+
+const MEMBERS_PER_PAGE = 1000;
+
+/** Everyone in the guild. Needs the Server Members intent. */
+export async function getGuildMembers(guildId: string): Promise<Map<string, DiscordMember>> {
+  const members = new Map<string, DiscordMember>();
+  let after = "0";
+  for (;;) {
+    const page = (await rest().get(Routes.guildMembers(guildId), {
+      query: new URLSearchParams({ limit: String(MEMBERS_PER_PAGE), after })
+    })) as (DiscordMember & { user: { id: string } })[];
+    for (const member of page) members.set(member.user.id, member);
+    if (page.length < MEMBERS_PER_PAGE) return members;
+    after = page[page.length - 1].user.id;
   }
 }
 
