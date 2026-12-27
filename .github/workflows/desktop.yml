@@ -3,6 +3,11 @@ name: Desktop app
 # Pushing a tag like v1.2.0 builds the installer into a draft release. Installed apps
 # update once the release is published. Release server-only changes with a tag too: apps
 # check the newest release, and fail if it has no installer.
+#
+# The installer isn't signed, so anyone who can push a v* tag or publish a release can put
+# code on every member's computer. Protect v* tags. Signing needs a Windows code-signing
+# certificate: give it to the last step as CSC_LINK and CSC_KEY_PASSWORD, and set
+# `win.signtoolOptions.publisherName` in the electron-builder config so updates check it.
 on:
   push:
     tags: ["v*"]
@@ -17,9 +22,11 @@ jobs:
       run:
         working-directory: apps/desktop
     steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
           cache: pnpm
