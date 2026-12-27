@@ -136,4 +136,18 @@ describe("records", () => {
       expect((await api.call("writer", "GET", path)).status, path).toBe(403);
     }
   });
+
+  it("let someone who only writes them read the lists their form uses, and no others", async () => {
+    const list = async (name: string) =>
+      (await api.must("owner", "POST", "/v1/datasets", { name })).dataset.id;
+    const [penalCode, other] = [await list("Test penal code"), await list("Informants")];
+    await api.must("owner", "POST", "/v1/record-schemas/citation/fields", {
+      label: "Offense",
+      type: "lookup",
+      config: { datasetId: penalCode }
+    });
+    await api.must("writer", "GET", `/v1/cad/datasets/${penalCode}`);
+    expect((await api.call("writer", "GET", `/v1/cad/datasets/${other}`)).status).toBe(403);
+    expect((await api.call("viewer", "GET", `/v1/cad/datasets/${penalCode}`)).status).toBe(403);
+  });
 });

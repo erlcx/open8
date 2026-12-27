@@ -75,7 +75,7 @@ export function TalkPanel({ onShowChannels }: { onShowChannels: () => void }) {
       <ListeningList />
       <TabNotice />
       {connected ? (
-        <div className="flex shrink-0 gap-3">
+        <div data-bottom-bar className="flex shrink-0 gap-3">
           <TalkButton />
           <PanicButton />
         </div>

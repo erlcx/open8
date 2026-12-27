@@ -69,7 +69,7 @@ export function CompactRadio({ onShowChannels }: { onShowChannels: () => void })
       </div>
 
       {connected ? (
-        <div className="flex shrink-0">
+        <div data-bottom-bar className="flex shrink-0">
           <TalkButton compact />
           <PanicButton compact />
         </div>

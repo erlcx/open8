@@ -959,9 +959,8 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
     "/v1/cad/datasets/:datasetId",
     async (request: FastifyRequest<{ Params: DatasetParams }>) => {
       const { access } = await requireCadAccess(request, "civilians", "vehicles", ...recordModules);
-      requireCadRecords(access);
-
       const dataset = await ensureDataset(request.params.datasetId);
+      await requireDatasetRead(access, dataset.id);
       const [fields, entries] = await Promise.all([
         listFieldDefinitions(db, datasetScope(dataset)),
         db
@@ -1008,10 +1007,25 @@ function requireVehicleManage(access: CommunityAccess) {
   if (!caps(access).canManageVehicles) throw forbidden();
 }
 
-/** Anyone with a CAD records capability may read a dataset for lookup rendering. */
-function requireCadRecords(access: CommunityAccess) {
+/**
+ * People who work with characters, vehicles or records may read any list the forms use.
+ * Someone who only writes one kind of record may read the lists its own form asks for.
+ */
+async function requireDatasetRead(access: CommunityAccess, datasetId: string) {
   const c = caps(access);
-  if (!c.canReadRecords && !c.canManageCivilians && !c.canManageVehicles) throw forbidden();
+  if (c.canReadRecords || c.canManageCivilians || c.canManageVehicles) return;
+  const writes = CAD_RECORD_TYPES.filter((type) => recordManageCapability(access, type));
+  if (writes.length > 0) {
+    const field = await db.query.recordFieldDefinitions.findFirst({
+      where: and(
+        inArray(schema.recordFieldDefinitions.recordType, writes),
+        eq(schema.recordFieldDefinitions.type, "lookup"),
+        sql`${schema.recordFieldDefinitions.config}->>'datasetId' = ${datasetId}`
+      )
+    });
+    if (field) return;
+  }
+  throw forbidden();
 }
 
 /** The per-type manage capability for a citation/warrant/arrest. */

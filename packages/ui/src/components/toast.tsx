@@ -83,8 +83,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      {/* Above a SaveBar when there is one, so a message never covers its buttons. */}
-      <div className="pointer-events-none fixed bottom-0 right-0 z-[100] flex w-full max-w-sm flex-col gap-2 p-4 [body:has([data-save-bar])_&]:bottom-20">
+      {/* Above a bar of buttons at the bottom when there is one, so a message never covers them. */}
+      <div className="pointer-events-none fixed bottom-0 right-0 z-[100] flex w-full max-w-sm flex-col gap-2 p-4 [body:has([data-bottom-bar])_&]:bottom-28">
         {toasts.map((t) => {
           const { icon: Icon, accent } = variantConfig[t.variant ?? "default"];
           return (

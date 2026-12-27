@@ -18,7 +18,7 @@ export function SaveBar({ dirty, saving = false, onDiscard, onSave, problem }: S
     <div
       role="region"
       aria-label="Unsaved changes"
-      data-save-bar
+      data-bottom-bar
       className="sticky bottom-4 z-20 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-popover py-3 pl-5 pr-3 shadow-lg"
     >
       <p className="min-w-0 flex-1 text-sm">
