@@ -422,7 +422,7 @@ function NoteBox({ callId }: { callId: string }) {
 
   return (
     <form
-      className="min-w-0 flex-1 basis-56"
+      className="min-w-0 flex-1 basis-40"
       onSubmit={(event) => {
         event.preventDefault();
         const text = body.trim();

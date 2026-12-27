@@ -280,7 +280,12 @@ function IncomingRow({ call, selected, to }: { call: IncomingCall; selected: boo
         className={cn(rowClasses(selected), call.clearedAt && "text-muted-foreground")}
       >
         <span className="col-span-2">
-          <span className="inline-flex rounded border border-warning px-1.5 text-[13px] font-bold leading-6 text-warning">
+          <span
+            className={cn(
+              "inline-flex rounded border px-1.5 text-[13px] font-bold leading-6",
+              call.clearedAt ? "border-input" : "border-warning text-warning"
+            )}
+          >
             911
           </span>
         </span>
@@ -289,11 +294,11 @@ function IncomingRow({ call, selected, to }: { call: IncomingCall; selected: boo
             {call.description || "911 call"}
           </span>
           <span className="block truncate text-[13px] leading-[18px] text-muted-foreground">
-            {[place.location, call.clearedAt ? "over in the game" : null].filter(Boolean).join(", ") || "No place given"}
+            {call.clearedAt ? "Over in the game" : (place.location ?? "No place given")}
           </span>
         </span>
         <PostalAndTime postal={place.postal}>
-          <Elapsed since={call.startedAt} warnAfterMs={WAIT_WARNING_MS} className="text-callsign" />
+          <Elapsed since={call.startedAt} warnAfterMs={call.clearedAt ? undefined : WAIT_WARNING_MS} className="text-callsign" />
         </PostalAndTime>
       </Link>
     </li>

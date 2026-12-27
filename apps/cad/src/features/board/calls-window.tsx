@@ -2,7 +2,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { paths } from "../../lib/paths";
 import { parseSelection, useBoardCalls } from "./board-data";
-import { SelectedPanel } from "./board-page";
+import { SelectedPanel, type Go } from "./board-page";
 import { BackLink } from "./call-panel";
 import { CallsList } from "./calls-list";
 import { PartWindow } from "./part-window";
@@ -27,7 +27,7 @@ function Calls() {
   const selection = parseSelection(search.get("call") ?? undefined);
   const navigate = useNavigate();
   const board = useBoardCalls();
-  const go = (path: string) => navigate(here(path));
+  const go: Go = (path, options) => void navigate(here(path), options);
 
   return selection ? (
     <SelectedPanel

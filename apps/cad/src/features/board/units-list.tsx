@@ -249,7 +249,7 @@ function UnitLine({
         {unit.memberName}
         {isOwn ? <span className={muted}> (you)</span> : null}
       </span>
-      <span className="hidden [@container(min-width:26rem)]:flex">
+      <span className="hidden [@container(min-width:33rem)]:flex">
         {unit.department ? <DepartmentPlate department={unit.department} className="max-w-full" /> : null}
       </span>
       {panic ? <span className="font-bold">Panic</span> : <UnitStatus status={unit.status} className="min-w-0" />}
@@ -264,7 +264,7 @@ function UnitLine({
     </>
   );
   const className = cn(
-    "grid min-h-8 w-full grid-cols-[4rem_minmax(0,1fr)_auto_2.25rem_3.25rem] items-center gap-x-2 rounded px-2.5 py-1 text-left outline-none [@container(min-width:26rem)]:grid-cols-[4.5rem_minmax(0,1fr)_3.75rem_8rem_2.5rem_3.5rem]",
+    "grid min-h-8 w-full grid-cols-[3.5rem_minmax(0,1fr)_6.5rem_2rem_3.25rem] items-center gap-x-2 rounded px-2.5 py-1 text-left outline-none [@container(min-width:33rem)]:grid-cols-[4.5rem_minmax(0,1fr)_3.75rem_8rem_2.5rem_3.5rem]",
     panic && "bg-destructive-solid text-destructive-foreground"
   );
 

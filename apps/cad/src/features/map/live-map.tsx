@@ -519,7 +519,7 @@ function UnitDot({
             {[unit.callsign, unit.memberName].filter(Boolean).join(" ")}
             {unit.department ? <DepartmentPlate department={unit.department} /> : null}
           </div>
-          <div className="text-muted-foreground">
+          <div className="opacity-80">
             {panic ? "Panic" : status.label}
             {unit.assignedCallNumber !== null ? `, call #${unit.assignedCallNumber}` : ""}
           </div>
@@ -578,8 +578,8 @@ function CallDot({
           <div className="font-semibold">
             {label} {title}
           </div>
-          {place ? <div className="text-muted-foreground">{place}</div> : null}
-          <div className="text-muted-foreground">
+          {place ? <div className="opacity-80">{place}</div> : null}
+          <div className="opacity-80">
             {units.map((unit) => unit.callsign ?? unit.memberName).join(", ") || "No units yet"}
           </div>
         </div>
@@ -588,23 +588,16 @@ function CallDot({
   );
 }
 
-/**
- * The marker's reported position — the street/postal the game gives plus the raw
- * world coordinates, which are what a community checks a wrong-looking map
- * against when tuning its calibration.
- */
+/** Where the game says they are. */
 function LocationLine({ player }: { player: LivePlayer }) {
   const location = player.location;
   if (!location) return null;
   const place = [location.building, location.street].filter(Boolean).join(" ");
   return (
-    <div className="text-muted-foreground">
+    <div className="opacity-80">
       {location.postal ? `Postal ${location.postal}` : null}
       {location.postal && place ? ", " : null}
       {place}
-      <span className="ml-1 tabular-nums">
-        ({Math.round(location.x)}, {Math.round(location.z)})
-      </span>
     </div>
   );
 }
@@ -643,7 +636,7 @@ function PlayerDot({
       <TooltipContent>
         <div className="space-y-0.5 text-xs">
           <div className="font-semibold">{player.name}</div>
-          <div className="text-muted-foreground">
+          <div className="opacity-80">
             {player.team}
             {player.callsign ? `, ${player.callsign}` : ""}
             {wanted ? `, wanted level ${player.wantedLevel}` : ""}

@@ -48,7 +48,7 @@ function Board() {
   const navigate = useNavigate();
   const board = useBoardCalls();
   const wide = useMediaQuery("(min-width: 1100px)");
-  const go = (path: string) => navigate(path);
+  const go: Go = (path, options) => void navigate(path, options);
 
   return wide ? (
     <WideBoard board={board} selection={selection} go={go} />
@@ -57,10 +57,13 @@ function Board() {
   );
 }
 
+/** Open an address of the board. */
+export type Go = (path: string, options?: { replace: boolean }) => void;
+
 interface BoardLayoutProps {
   board: BoardCalls;
   selection: Selection;
-  go: (path: string) => void;
+  go: Go;
 }
 
 /** Everything at once, with two lines to drag. */
@@ -102,7 +105,7 @@ function WideBoard({ board, selection, go }: BoardLayoutProps) {
         <div
           ref={units}
           className={showLower ? "flex min-h-0 shrink-0 flex-col" : "min-h-0 flex-1"}
-          style={showLower ? (rows === null ? { maxHeight: "55%" } : { height: `${rows}%` }) : undefined}
+          style={showLower ? (rows === null ? { maxHeight: "50%" } : { height: `${rows}%` }) : undefined}
         >
           <UnitsList calls={board.calls} selectedCall={selectedCall(board, selection)} onOpenCall={go} />
         </div>
@@ -224,7 +227,7 @@ export function SelectedPanel({ board, selection, go, back }: BoardLayoutProps &
     const { incomingId } = selection;
     // Somebody made it a call: carry on there.
     const added = board.calls.find((call) => call.externalRef === incomingId);
-    if (added) return <Moved onMove={() => go(paths.call(added.callNumber))} />;
+    if (added) return <Moved to={paths.call(added.callNumber)} go={go} />;
     const call = board.incoming.find((entry) => entry.externalId === incomingId);
     if (!call && (status === "connecting" || board.checkingIncoming)) {
       return <LoadingState label="Loading the call…" />;
@@ -259,8 +262,9 @@ export function SelectedPanel({ board, selection, go, back }: BoardLayoutProps &
   );
 }
 
-function Moved({ onMove }: { onMove: () => void }) {
-  useEffect(onMove, []);
+/** Replaces the old address, or going back would land on it again. */
+function Moved({ to, go }: { to: string; go: Go }) {
+  useEffect(() => go(to, { replace: true }), []);
   return null;
 }
 
