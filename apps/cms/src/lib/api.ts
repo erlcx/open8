@@ -29,6 +29,12 @@ import type {
   FieldType,
   FirstClassRecordType,
   HomeSummary,
+  HoursBreakdown,
+  HoursWeek,
+  LeaveRequest,
+  MemberActivity,
+  MyActivity,
+  StaffLeave,
   ImageScope,
   LicenseStatus,
   MemberStatus,
@@ -82,6 +88,8 @@ export interface CommunityRecord extends Community {
   settings: CommunitySettings;
   /** Staff are told when someone's warnings add up to this. */
   warningPointLimit: number | null;
+  /** The day hours are counted from each week: 0 is Sunday. */
+  weekStartsOn: number;
 }
 
 /** Free-form persisted community settings (socials, CAD access). */
@@ -260,6 +268,7 @@ export interface MemberSummary {
 
 /** A members-list row enriched with department chips. */
 export interface MemberListItem extends MemberSummary {
+  onLeaveUntil: string | null;
   departments: MemberPosting[];
 }
 
@@ -275,6 +284,7 @@ export interface MemberPosting {
 }
 
 export interface MemberDetail extends MemberSummary {
+  onLeaveUntil: string | null;
   departments: {
     assignment: { id: string; callsign: string | null };
     department: {
@@ -432,6 +442,7 @@ export interface DepartmentMember {
   };
   /** The member's active rank within this department, if any. */
   rank: { id: string; name: string; position: number; iconUrl: string | null } | null;
+  onLeaveUntil: string | null;
 }
 
 export interface DepartmentRank {
@@ -478,6 +489,8 @@ export interface Rank {
   permissions: string[];
   /** Administrator rank: grants every permission its scope allows. */
   isAdmin: boolean;
+  /** On-duty minutes it asks for each week, or null for none. */
+  weeklyMinutes: number | null;
   /** Non-deletable system community rank: "owner" or "everyone"; null otherwise. */
   systemKey: string | null;
   createdAt: string;
@@ -529,6 +542,21 @@ export interface CreateRankInput {
   iconUrl?: string | null;
   permissions?: string[];
   isAdmin?: boolean;
+  weeklyMinutes?: number | null;
+}
+
+export interface CorrectHoursInput {
+  day: string;
+  /** Negative to take time off. */
+  minutes: number;
+  reason: string;
+  departmentId: string | null;
+}
+
+export interface LeaveInput {
+  startsOn: string;
+  endsOn: string;
+  reason: string;
 }
 
 export type UpdateRankInput = Partial<CreateRankInput>;
@@ -1580,6 +1608,41 @@ export const api = {
     ),
 
   getHome: () => request<HomeSummary>("/v1/home"),
+
+  getMyActivity: () => request<MyActivity>("/v1/my-activity"),
+
+  /** Everyone's hours in the week a day is in, or this week. */
+  getHours: (week?: string) => request<HoursWeek>(`/v1/hours${week ? `?week=${week}` : ""}`),
+
+  getMemberActivity: (membershipId: string) =>
+    request<MemberActivity>(`/v1/members/${membershipId}/activity`),
+
+  getHoursBreakdown: (membershipId: string, week: string) =>
+    request<HoursBreakdown>(`/v1/members/${membershipId}/hours/${week}`),
+
+  correctHours: (membershipId: string, input: CorrectHoursInput) =>
+    request<{ id: string }>(`/v1/members/${membershipId}/hours`, {
+      method: "POST",
+      body: JSON.stringify(input)
+    }),
+
+  getLeave: () => request<StaffLeave>("/v1/leave"),
+
+  /** Ask for leave, or put a member on it. */
+  addLeave: (membershipId: string | null, input: LeaveInput) =>
+    request<{ leave: LeaveRequest }>(membershipId ? `/v1/members/${membershipId}/leave` : "/v1/leave", {
+      method: "POST",
+      body: JSON.stringify(input)
+    }),
+
+  answerLeave: (leaveId: string, decision: "approve" | "deny", answer: string) =>
+    request<{ leave: LeaveRequest }>(`/v1/leave/${leaveId}/${decision}`, {
+      method: "POST",
+      body: JSON.stringify({ answer: answer || null })
+    }),
+
+  cancelLeave: (leaveId: string) =>
+    request<{ leave: LeaveRequest }>(`/v1/leave/${leaveId}/cancel`, { method: "POST" }),
 
   updateCommunity: (input: UpdateCommunityInput) =>
     request<{ community: CommunityRecord }>("/v1/community", {

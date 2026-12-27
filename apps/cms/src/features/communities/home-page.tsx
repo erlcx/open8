@@ -21,8 +21,9 @@ import { useApplyForms, useMyApplications } from "../../lib/applications";
 import { useDepartments } from "../../lib/departments";
 import { linkDiscord, useDiscordLinkResult } from "../../lib/discord-link";
 import { env } from "../../lib/env";
-import { formatDate } from "../../lib/format";
+import { formatDate, formatDay } from "../../lib/format";
 import { useHome } from "../../lib/home";
+import { weekInOneLine } from "../activity/week-hours";
 import { isResponseInFlight } from "../applications/application-meta";
 import { useCommunityContext } from "./community-layout";
 import { Section, SeeAll } from "./home-section";
@@ -45,7 +46,23 @@ export function HomePage() {
   if (home.isError) {
     return <ErrorState description={errorMessage(home.error)} onRetry={() => home.refetch()} />;
   }
-  const { me, checklist, applicationsWaiting } = home.data;
+  const { me, checklist, applicationsWaiting, leaveWaiting } = home.data;
+  const waiting = [
+    {
+      count: applicationsWaiting,
+      noun: "application",
+      rest: "waiting for a decision",
+      text: "They hear back once someone decides.",
+      to: "/applications"
+    },
+    {
+      count: leaveWaiting,
+      noun: "leave request",
+      rest: "waiting for an answer",
+      text: "Until then their hours still count.",
+      to: "/leave"
+    }
+  ].filter(({ count }) => count > 0);
 
   return (
     <Stack gap="xl">
@@ -82,23 +99,27 @@ export function HomePage() {
       {/* Your own card comes first on a phone, and beside the rest on a wide screen. */}
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,28rem)] lg:grid-rows-[auto_1fr]">
         <div className="min-w-0 lg:col-start-2">
-          <Section title="You">
+          <Section title="You" action={<SeeAll to="/standing">Your standing</SeeAll>}>
             <IdCard {...me} />
+            <OwnWeek home={home.data} />
           </Section>
         </div>
         <Stack gap="xl" className="min-w-0 lg:col-start-1 lg:row-span-2 lg:row-start-1">
-          {applicationsWaiting > 0 ? (
+          {waiting.length > 0 ? (
             <Card>
-              <ul>
-                <StepRow
-                  title={`${plural(applicationsWaiting, "application")} waiting for a decision`}
-                  text="They hear back once someone decides."
-                  action={
-                    <Button asChild size="sm" variant="secondary">
-                      <Link to="/applications">Review</Link>
-                    </Button>
-                  }
-                />
+              <ul className="divide-y divide-border">
+                {waiting.map(({ count, noun, rest, text, to }) => (
+                  <StepRow
+                    key={to}
+                    title={`${plural(count, noun)} ${rest}`}
+                    text={text}
+                    action={
+                      <Button asChild size="sm" variant="secondary">
+                        <Link to={to}>Review</Link>
+                      </Button>
+                    }
+                  />
+                ))}
               </ul>
             </Card>
           ) : null}
@@ -118,6 +139,22 @@ export function HomePage() {
         </Stack>
       </div>
     </Stack>
+  );
+}
+
+/** The reader's hours this week, and that they're on leave. Nothing when neither applies. */
+function OwnWeek({ home: { week, onLeaveUntil } }: { home: HomeSummary }) {
+  if (!week && !onLeaveUntil) return null;
+  return (
+    <Link
+      to="/standing"
+      className="mt-3 block rounded-lg bg-card px-5 py-3 text-sm outline-none hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {week ? <span className="block">{weekInOneLine(week)}</span> : null}
+      {onLeaveUntil ? (
+        <span className="block text-muted-foreground">On leave until {formatDay(onLeaveUntil)}</span>
+      ) : null}
+    </Link>
   );
 }
 

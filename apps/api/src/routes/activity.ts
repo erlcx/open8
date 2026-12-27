@@ -327,7 +327,7 @@ async function assertFitsInDay(
     throw conflict(
       had <= 0
         ? "They have no duty time to take off that day."
-        : `They only have ${Math.floor(had / 60)} h ${had % 60} min that day.`
+        : `They only have ${Math.floor(had / 60)}h ${had % 60}m that day.`
     );
   }
   if (minutes > 0 && had + minutes > DAY_MINUTES) {
