@@ -1104,6 +1104,8 @@ export interface AuditLogQuery {
 /** A page of audit entries plus the total matching the active filters. */
 export interface AuditLogPage {
   entries: AuditLogEntry[];
+  /** What the things in these entries are called today, by id. */
+  names: Record<string, string>;
   total: number;
   limit: number;
   offset: number;

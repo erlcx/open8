@@ -11,6 +11,7 @@ import {
 
 import { getCommunityAccess, type CommunityAccess } from "../lib/access";
 import { communityActivity } from "../lib/audit";
+import { auditNames } from "../lib/audit-names";
 import { requireRequestContext } from "../lib/context";
 import { forbidden, validationError } from "../lib/errors";
 import { optionalQueryString, requireUuid } from "../lib/parse";
@@ -91,6 +92,7 @@ export async function registerAuditRoutes(app: FastifyInstance) {
         ...row.log,
         actor: row.account ? serializeActor(row.account, row.imageUrl) : null
       })),
+      names: await auditNames(rows.map((row) => row.log)),
       total: totals[0]?.value ?? 0,
       limit,
       offset
