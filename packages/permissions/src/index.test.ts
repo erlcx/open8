@@ -28,7 +28,7 @@ describe("permission checks", () => {
       membershipStatus: "removed" as const
     };
 
-    expect(hasCommunityPermission(owner, "cms.roles.manage")).toBe(true);
+    expect(hasCommunityPermission(owner, "cms.audit.read")).toBe(true);
     expect(hasCadPermission(owner, "cad.settings.manage")).toBe(true);
   });
 
@@ -134,7 +134,7 @@ describe("permission checks", () => {
     // Community ranks add community-tier permissions.
     expect(community).toContain("cms.members.manage");
     expect(community).toContain("cms.applications.manage");
-    expect(community).toContain("cms.roles.manage");
+    expect(community).toContain("cms.audit.read");
   });
 
   it("enforces tiers via canRankGrant", () => {
@@ -169,7 +169,7 @@ describe("permission checks", () => {
     expect(canManageDepartment(previewing, "cms.members.manage", "leo")).toBe(true);
     expect(canManageDepartment(previewing, "cms.members.manage", "fire")).toBe(false);
     // No longer treated as the all-powerful owner.
-    expect(hasCommunityPermission(previewing, "cms.roles.manage")).toBe(false);
+    expect(hasCommunityPermission(previewing, "cms.audit.read")).toBe(false);
   });
 
   it("blocks removed members", () => {

@@ -280,7 +280,6 @@ CREATE TABLE "community" (
 	"logo_url" text,
 	"banner_url" text,
 	"accent_color" text,
-	"region" text,
 	"timezone" text DEFAULT 'UTC' NOT NULL,
 	"discord_invite_url" text,
 	"erlc_server_code" text,

@@ -4,6 +4,7 @@ import { db, schema, type DbExecutor } from "@open8/db";
 import {
   canManageDepartment,
   hasCommunityPermission,
+  holdsPermissionInAnyScope,
   type PermissionSubject
 } from "@open8/permissions";
 import { departmentColors, type AuditActionType } from "@open8/types";
@@ -58,15 +59,17 @@ export async function registerDepartmentRoutes(app: FastifyInstance) {
       const context = await requireRequestContext(request);
       const access = await getCommunityAccess(context);
 
-      if (!hasCommunityPermission(access.subject, "cms.departments.read")) {
+      if (!holdsPermissionInAnyScope(access.subject, "cms.departments.read")) {
         throw forbidden();
       }
 
-      const departments = await db
-        .select()
-        .from(schema.departments)
-        .where(isNull(schema.departments.archivedAt))
-        .orderBy(asc(schema.departments.name));
+      const departments = (
+        await db
+          .select()
+          .from(schema.departments)
+          .where(isNull(schema.departments.archivedAt))
+          .orderBy(asc(schema.departments.name))
+      ).filter(({ id }) => canManageDepartment(access.subject, "cms.departments.read", id));
 
       const ids = departments.map((department) => department.id);
       const memberCounts = new Map<string, number>();

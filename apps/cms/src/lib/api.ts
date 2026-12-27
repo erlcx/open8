@@ -72,7 +72,6 @@ export interface CommunityRecord extends Community {
   logoUrl: string | null;
   bannerUrl: string | null;
   accentColor: string | null;
-  region: string | null;
   discordInviteUrl: string | null;
   erlcServerCode: string | null;
   cadEnabled: boolean;
@@ -99,6 +98,8 @@ export interface CommunityViewer {
   canReadMembers: boolean;
   canManageMembers: boolean;
   canReadDepartments: boolean;
+  /** At least their own department. */
+  canSeeDepartments: boolean;
   canManageDepartments: boolean;
   canManageRanks: boolean;
   canManageDiscord: boolean;
@@ -168,7 +169,6 @@ export interface CommunityProfile {
   description: string | null;
   logoUrl: string | null;
   bannerUrl: string | null;
-  region: string | null;
   accessMode: CommunityAccessMode;
   discordInviteUrl: string | null;
 }
@@ -188,7 +188,6 @@ export interface CreateCommunityInput {
   logoUrl?: string | null;
   bannerUrl?: string | null;
   accentColor?: string | null;
-  region?: string | null;
   timezone?: string;
   discordInviteUrl?: string | null;
   erlcServerCode?: string | null;

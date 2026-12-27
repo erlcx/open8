@@ -42,7 +42,7 @@ export function CommunityNav({ community, viewer }: CommunityNavProps) {
       to: "/departments",
       icon: <Building2 />,
       covers: ["/ranks"],
-      show: viewer.canReadDepartments || viewer.canManageRanks
+      show: viewer.canSeeDepartments || viewer.canManageRanks
     },
     {
       label: "Applications",

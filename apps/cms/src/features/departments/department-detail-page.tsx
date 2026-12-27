@@ -77,7 +77,7 @@ function DepartmentPage({ department }: { department: DepartmentDetail }) {
   return (
     <Stack gap="lg">
       <PageHeader
-        breadcrumb={viewer.canReadDepartments ? <BackLink to="/departments">Departments</BackLink> : undefined}
+        breadcrumb={viewer.canSeeDepartments ? <BackLink to="/departments">Departments</BackLink> : undefined}
         icon={<DepartmentCrest department={department} size="lg" />}
         title={department.name}
         description={department.description ?? undefined}

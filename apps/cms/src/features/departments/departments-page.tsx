@@ -38,7 +38,7 @@ import { DepartmentFormDialog } from "./department-form-dialog";
 
 export function DepartmentsPage() {
   const { viewer } = useCommunityContext();
-  const query = useDepartments({ enabled: viewer.canReadDepartments });
+  const query = useDepartments({ enabled: viewer.canSeeDepartments });
   const [search, setSearch] = useSearchParamState("q", "", { replace: true });
 
   const departments = useMemo(() => {
@@ -52,8 +52,8 @@ export function DepartmentsPage() {
   }, [query.data, search]);
 
   // Someone may run the staff ranks without seeing the departments.
-  const onlyRanks = viewer.canManageRanks && !viewer.canReadDepartments;
-  if (!onlyRanks && (!viewer.canReadDepartments || (query.isError && isForbidden(query.error)))) {
+  const onlyRanks = viewer.canManageRanks && !viewer.canSeeDepartments;
+  if (!onlyRanks && (!viewer.canSeeDepartments || (query.isError && isForbidden(query.error)))) {
     return (
       <Forbidden
         requiredPermission="cms.departments.read"

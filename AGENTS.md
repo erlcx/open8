@@ -110,6 +110,13 @@ touching Radio's floor control (`apps/radio/src/lib/voice/floor.ts`).
   on. Handlers call `getCommunityAccess(context)`, which answers 404 for non-members and 403 for
   suspended or banned ones. The Roblox account in `OWNER_ROBLOX_ID` sets the site up through the
   CMS on first sign-in.
+- **The CMS menu has seven entries.** Everything an owner configures lives under Settings
+  (`features/settings/sections.ts`); a new page goes there or inside an existing one, not in the
+  menu. Members see the entries their ranks let them use.
+- **Getting in.** People apply, join a public community, use a join link, or are added by Roblox
+  username (`routes/join.ts`). A link or invitation acts with its creator's authority at the moment
+  it's used. Every new member goes through `addMember` and every department placement through
+  `joinDepartment` (which gives the next free callsign), both in `lib/membership.ts`.
 - **Human-readable URLs, not UUIDs.** Departments and members route by their own unique `slug`. A
   department's slug is derived from its (required) short name. The API resolves a ref as a UUID or
   a slug. Inside handlers, use the resolved entity id for foreign keys; detail pages are cached by

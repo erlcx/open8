@@ -1,5 +1,5 @@
 {
-  "id": "73985b99-95c3-4a0d-a70d-c22a467f009c",
+  "id": "e8f3d29a-72d9-49ca-b96c-8e5eb0efb4c8",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -2550,12 +2550,6 @@
         },
         "accent_color": {
           "name": "accent_color",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "region": {
-          "name": "region",
           "type": "text",
           "primaryKey": false,
           "notNull": false

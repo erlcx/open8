@@ -192,7 +192,7 @@ function deptRankPerms(level: number, total: number): PermissionKey[] {
 
 // Community-tier rank presets (department-less community ranks).
 const COMMUNITY_MANAGER_PERMS: PermissionKey[] = [
-  "cms.community.read", "cms.community.update", "cms.members.read", "cms.members.manage",
+  "cms.community.update", "cms.members.read", "cms.members.manage",
   "cms.departments.read", "cms.departments.manage", "cms.ranks.manage", "cms.discord.manage",
   "cms.applications.read", "cms.applications.manage", "cms.records.schema.read", "cms.records.schema.manage",
   "cms.records.datasets.read", "cms.records.datasets.manage", "cms.records.read", "cms.records.manage",
@@ -200,7 +200,7 @@ const COMMUNITY_MANAGER_PERMS: PermissionKey[] = [
   "cms.audit.read"
 ];
 const MODERATOR_PERMS: PermissionKey[] = [
-  "cms.community.read", "cms.members.read", "cms.members.manage", "cms.applications.read",
+  "cms.members.read", "cms.members.manage", "cms.applications.read",
   "cms.documents.read", "cms.announcements.read", "cms.audit.read"
 ];
 
@@ -521,7 +521,6 @@ async function main() {
         name: communityName,
         shortName: communityName.split(/\s+/).map((w) => w[0]).join("").slice(0, 6).toUpperCase(),
         description: `${communityName} is a serious-roleplay ER:LC community with active police, fire/EMS, and dispatch divisions.`,
-        region: "North America",
         timezone: "America/New_York",
         accessMode: "application",
         settings: {}

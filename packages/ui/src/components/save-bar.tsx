@@ -22,13 +22,13 @@ export function SaveBar({ dirty, saving = false, onDiscard, onSave, problem }: S
       className="sticky bottom-4 z-20 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-popover py-3 pl-5 pr-3 shadow-lg"
     >
       <p className="min-w-0 flex-1 text-sm">
-        {problem ? <span className="text-destructive">{problem}</span> : "You have unsaved changes"}
+        {problem ? <span className="text-destructive">{problem}</span> : "Unsaved changes"}
       </p>
       <Button type="button" variant="ghost" onClick={onDiscard} disabled={saving}>
         Discard
       </Button>
       <Button type={onSave ? "button" : "submit"} onClick={onSave} loading={saving} disabled={Boolean(problem)}>
-        Save changes
+        Save
       </Button>
     </div>
   );

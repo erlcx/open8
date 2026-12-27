@@ -48,7 +48,7 @@ Open these ports in the firewall:
    ```
 
 4. Open your address and sign in with the Roblox account from `OWNER_ROBLOX_ID`. You set up the
-   community there, and end on a status page that names anything still missing.
+   community there. Settings > Connections then names anything still missing.
 
 After changing `.env`, run `docker compose up -d` again.
 

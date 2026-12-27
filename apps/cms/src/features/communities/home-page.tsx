@@ -289,7 +289,7 @@ function ServerDetails({ community }: { community: CommunityRecord }) {
     { label: "YouTube", href: youtube },
     { label: "X (Twitter)", href: twitter }
   ].filter(({ href }) => href);
-  if (links.length === 0 && !community.erlcServerCode && !community.region) return null;
+  if (links.length === 0 && !community.erlcServerCode) return null;
 
   return (
     <Section title="Find us">
@@ -298,12 +298,6 @@ function ServerDetails({ community }: { community: CommunityRecord }) {
           <p className="flex justify-between gap-4 px-5 py-3">
             <span className="text-muted-foreground">ER:LC server code</span>
             <span className="text-callsign min-w-0 break-words">{community.erlcServerCode}</span>
-          </p>
-        ) : null}
-        {community.region ? (
-          <p className="flex justify-between gap-4 px-5 py-3">
-            <span className="text-muted-foreground">Region</span>
-            <span className="min-w-0 break-words">{community.region}</span>
           </p>
         ) : null}
         {links.map(({ label, href }) => (

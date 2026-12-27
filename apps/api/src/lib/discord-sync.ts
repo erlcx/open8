@@ -91,7 +91,7 @@ export function triggerCommunitySync(log: FastifyBaseLogger): void {
 function botProblem(response: Response | null) {
   return blocked(
     response?.status === 503
-      ? "The Discord bot isn't set up yet. The Status page says what's missing."
+      ? "The Discord bot isn't set up yet. The Connections page says what's missing."
       : "The Discord bot isn't answering. Try again in a moment."
   );
 }

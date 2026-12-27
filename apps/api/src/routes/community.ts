@@ -47,7 +47,6 @@ interface CommunityBody {
   logoUrl?: unknown;
   bannerUrl?: unknown;
   accentColor?: unknown;
-  region?: unknown;
   timezone?: unknown;
   discordInviteUrl?: unknown;
   erlcServerCode?: unknown;
@@ -94,7 +93,6 @@ export async function registerCommunityRoutes(app: FastifyInstance) {
           logoUrl: input.logoUrl ?? null,
           bannerUrl: input.bannerUrl ?? null,
           accentColor: input.accentColor ?? null,
-          region: input.region ?? null,
           timezone: input.timezone,
           discordInviteUrl: input.discordInviteUrl ?? null,
           erlcServerCode: input.erlcServerCode ?? null,
@@ -252,7 +250,6 @@ export async function registerCommunityRoutes(app: FastifyInstance) {
         description: community.description,
         logoUrl: community.logoUrl,
         bannerUrl: community.bannerUrl,
-        region: community.region,
         accessMode: community.accessMode,
         // Where people who can't get in find staff to ask.
         discordInviteUrl: community.discordInviteUrl
@@ -427,7 +424,6 @@ function parseCreateCommunityBody(body: unknown) {
     logoUrl: optionalImage(value.logoUrl, "logoUrl"),
     bannerUrl: optionalImage(value.bannerUrl, "bannerUrl"),
     accentColor: optionalNullableHexColor(value.accentColor, "accentColor"),
-    region: optionalNullableString(value.region, "region", 80),
     timezone: optionalTimezone(value.timezone) ?? "UTC",
     discordInviteUrl: optionalUrl(value.discordInviteUrl, "discordInviteUrl"),
     erlcServerCode: optionalNullableString(value.erlcServerCode, "erlcServerCode", 80),
@@ -485,7 +481,6 @@ function parseUpdateCommunityBody(body: unknown) {
   assignOptional(values, changedFields, "logoUrl", optionalImage(value.logoUrl, "logoUrl"));
   assignOptional(values, changedFields, "bannerUrl", optionalImage(value.bannerUrl, "bannerUrl"));
   assignOptional(values, changedFields, "accentColor", optionalNullableHexColor(value.accentColor, "accentColor"));
-  assignOptional(values, changedFields, "region", optionalNullableString(value.region, "region", 80));
   assignOptional(values, changedFields, "timezone", optionalTimezone(value.timezone));
   assignOptional(values, changedFields, "discordInviteUrl", optionalUrl(value.discordInviteUrl, "discordInviteUrl"));
   assignOptional(values, changedFields, "erlcServerCode", optionalNullableString(value.erlcServerCode, "erlcServerCode", 80));
@@ -537,6 +532,8 @@ function buildViewerCapabilities({ community, subject }: CommunityAccess) {
       hasCommunityPermission(subject, "cms.members.manage"),
     canManageMembers: hasCommunityPermission(subject, "cms.members.manage"),
     canReadDepartments: hasCommunityPermission(subject, "cms.departments.read"),
+    /** At least their own; the list has the ones they may see. */
+    canSeeDepartments: holdsPermissionInAnyScope(subject, "cms.departments.read"),
     canManageDepartments: hasCommunityPermission(subject, "cms.departments.manage"),
     canManageRanks: hasCommunityPermission(subject, "cms.ranks.manage"),
     canManageDiscord: hasCommunityPermission(subject, "cms.discord.manage"),

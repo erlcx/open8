@@ -33,7 +33,7 @@ const cadUsers: Role[] = [...admins, "officer"];
 const readers: Record<string, Role[]> = {
   "/community": everyMember,
   "/home": everyMember,
-  "/departments": admins,
+  "/departments": [...admins, "lead"],
   "/members": admins,
   "/pending-members": admins,
   "/join-links": admins,

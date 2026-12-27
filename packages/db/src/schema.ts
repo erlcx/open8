@@ -473,7 +473,6 @@ export const community = pgTable(
     bannerUrl: text("banner_url"),
     /** `#rrggbb`, or null for each product's own colour. */
     accentColor: text("accent_color"),
-    region: text("region"),
     timezone: text("timezone").notNull().default("UTC"),
     discordInviteUrl: text("discord_invite_url"),
     erlcServerCode: text("erlc_server_code"),

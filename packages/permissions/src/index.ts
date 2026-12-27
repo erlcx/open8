@@ -1,12 +1,10 @@
 export const cmsPermissionKeys = [
-  "cms.community.read",
   "cms.community.update",
   "cms.members.read",
   "cms.members.manage",
   "cms.departments.read",
   "cms.departments.manage",
   "cms.ranks.manage",
-  "cms.roles.manage",
   "cms.audit.read",
   "cms.discord.manage",
   "cms.integrations.manage",
@@ -119,7 +117,6 @@ export const permissionDefinitions: readonly PermissionDefinition[] = [
   { key: "radio.access", label: "Use the radio", description: "Open the radio. Each channel says who can join and speak.", group: "Radio", tier: "department" },
 
   // --- Community-tier: granted only by a community rank, community-wide. ---
-  { key: "cms.community.read", label: "View community", description: "See the community's details.", group: "Community", tier: "community" },
   { key: "cms.community.update", label: "Edit community", description: "Change the community's name, pictures, color and how people join.", group: "Community", tier: "community" },
   { key: "cms.applications.read", label: "View all applications", description: "Read every form and every application.", group: "Applications", tier: "community" },
   { key: "cms.applications.manage", label: "Manage all applications", description: "Build any form, and accept or deny any application.", group: "Applications", tier: "community" },
@@ -133,7 +130,6 @@ export const permissionDefinitions: readonly PermissionDefinition[] = [
   { key: "cms.documents.manage", label: "Manage documents", description: "Write, publish and delete documents.", group: "Content", tier: "community" },
   { key: "cms.announcements.read", label: "View all announcements", description: "Read every announcement, including drafts and staff-only ones.", group: "Content", tier: "community" },
   { key: "cms.announcements.manage", label: "Manage announcements", description: "Write, publish, pin and delete announcements.", group: "Content", tier: "community" },
-  { key: "cms.roles.manage", label: "Manage roles", description: "Create and assign community roles.", group: "Community", tier: "community" },
   { key: "cms.discord.manage", label: "Manage Discord", description: "Connect the Discord server and choose which roles ranks and departments give.", group: "Community", tier: "community" },
   { key: "cms.integrations.manage", label: "Manage the game server", description: "Connect the game server and choose what the CAD shows from it.", group: "Community", tier: "community" },
   { key: "cms.audit.read", label: "View the activity log", description: "See who changed what.", group: "Community", tier: "community" },
