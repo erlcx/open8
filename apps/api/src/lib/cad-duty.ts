@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@open8/db";
 
+import { clearMemberPanic } from "./panic";
 import { lockBoard } from "../routes/cad-dispatch";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -20,11 +21,13 @@ export async function reopenCallWithoutUnits(tx: Tx, callId: string) {
 }
 
 /**
- * Take a member's active units off duty, e.g. because they were suspended. Returns how
- * many there were: publish the dispatch board after committing if it's any.
+ * Take a member off duty and end their panic, e.g. because they were suspended. Returns
+ * whether there was anything to end: if so, publish the dispatch board after committing.
  */
 export async function endMemberDuty(tx: Tx, membershipId: string, actorAccountId: string) {
-  return endDuty(tx, eq(schema.cadUnits.membershipId, membershipId), actorAccountId);
+  const panicCleared = await clearMemberPanic(tx, membershipId);
+  const units = await endDuty(tx, eq(schema.cadUnits.membershipId, membershipId), actorAccountId);
+  return units > 0 || panicCleared;
 }
 
 /** Take a department's units off duty: one member's, or all of them when it closes. */

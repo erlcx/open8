@@ -30,6 +30,7 @@ import {
   radioStaffFlags,
   resolveChannelCapability
 } from "../lib/radio-access";
+import { hasOpenPanic } from "../lib/panic";
 import { enforceRadioAccess } from "../lib/radio-enforce";
 import { resolveRadioIdentity } from "../lib/radio-identity";
 import { recordRadioMetadata, revokeRadioTokens } from "../lib/radio-metadata";
@@ -69,14 +70,18 @@ export async function registerRadioConnectRoutes(app: FastifyInstance) {
       }
 
       const channel = await loadLiveChannel(request.params.channelId);
-      const [rules, facts, mutedByStaff] = await Promise.all([
+      const [rules, facts, mutedByStaff, inPanic] = await Promise.all([
         loadChannelRules(channel.id),
         loadMemberAccessFacts(access.membership.id),
-        isRadioMuted(access.membership.id)
+        isRadioMuted(access.membership.id),
+        hasOpenPanic(access.membership.id)
       ]);
       // The staff mute is applied here, at the mint, so it survives rejoining and
       // channel-hopping instead of evaporating with the old media session.
-      const capability = resolveChannelCapability(channel, rules, facts, staff, { mutedByStaff });
+      const capability = resolveChannelCapability(channel, rules, facts, staff, {
+        mutedByStaff,
+        inPanic
+      });
 
       if (!capability.canJoin) {
         // Metadata: a rejected connection is operational history too.

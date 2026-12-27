@@ -5,7 +5,8 @@ import { cadCapabilities, type CadCapabilities } from "@open8/permissions";
 import {
   callStatuses,
   type CallStatus,
-  type CadOption
+  type CadOption,
+  type PanicAlert
 } from "@open8/types";
 
 import { getCommunityAccess, type CommunityAccess } from "../lib/access";
@@ -19,14 +20,18 @@ import {
   type CadAccess
 } from "../lib/cad-access";
 import { reopenCallWithoutUnits } from "../lib/cad-duty";
+import { clearMemberPanic, loadOpenPanics } from "../lib/panic";
 import { notifyCadEvent } from "../lib/discord-notify";
 import { requireRequestContext } from "../lib/context";
 import { offeredOptions, optionLabel, parseOptionKey } from "../lib/cad-options";
 import { loadCadLists } from "../lib/cad-settings";
+import { lookUpPlate, normalizePlate } from "./cad-records";
 import { broadcastCadRealtime } from "../lib/cad-realtime";
+import { broadcastPanics } from "../lib/radio-realtime";
 import { blocked, conflict, forbidden, notFound, validationError } from "../lib/errors";
 import {
   isUuid,
+  optionalBoolean,
   optionalNullableString,
   optionalQueryString,
   optionalUuid,
@@ -71,6 +76,7 @@ export type CallSummary = typeof schema.cadCalls.$inferSelect & {
 export interface CadDispatchSnapshot {
   units: UnitSummary[];
   calls: CallSummary[];
+  panics: PanicAlert[];
 }
 
 export async function registerCadDispatchRoutes(app: FastifyInstance) {
@@ -171,8 +177,9 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
       requireBoardRead(access);
       const call = await ensureCall(request.params.callId);
 
-      const [units, notes] = await Promise.all([
+      const [units, vehicle, notes] = await Promise.all([
         loadUnitSummaries([call.id]),
+        call.plate ? lookUpPlate(access, call.plate) : null,
         db
           .select()
           .from(schema.cadCallNotes)
@@ -187,6 +194,7 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
       return {
         call,
         units,
+        vehicle,
         notes: notes.map((note) => ({
           ...note,
           authorName: note.authorAccountId ? authorNames.get(note.authorAccountId) ?? null : null
@@ -199,7 +207,7 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
    * Create a call. A board operator creates for the board; a unit self-dispatcher
    * (`cad.calls.self`) starts their own on-view call, which attaches to their
    * on-duty unit. Optionally converts an in-game 911 (`externalRef` dedupes) —
-   * board operators only.
+   * board operators only, who can also send units with it (`unitIds`).
    */
   app.post(
     "/v1/cad/calls",
@@ -209,6 +217,10 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
       const operator = isBoardOperator(capabilities);
       const selfDispatch = !operator && isSelfDispatcher(capabilities);
       if (!operator && !selfDispatch) throw forbidden();
+      // Whoever runs the board may still start a call as their own unit, or send others.
+      const attachOwn =
+        selfDispatch || optionalBoolean(parseObject(request.body).attachOwnUnit, "attachOwnUnit");
+      const sendUnitIds = operator ? parseUnitIds(parseObject(request.body).unitIds) : [];
 
       const { callPriorities } = await loadCadLists();
       const input = parseCallBody(request.body, { requireCore: true, callPriorities });
@@ -229,10 +241,15 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
         }
 
         // A self-dispatched call attaches to the caller's on-duty unit.
-        const ownUnit = selfDispatch ? await findOwnActiveUnit(access.membership.id, tx) : null;
+        const ownUnit = attachOwn ? await findOwnActiveUnit(access.membership.id, tx) : null;
         const selfUnit = ownUnit && (await lockActiveUnit(tx, ownUnit.id));
-        if (selfDispatch && !selfUnit) {
+        if (attachOwn && !selfUnit) {
           throw blocked("Go on duty to start your own call.");
+        }
+
+        const units = selfUnit ? [selfUnit] : [];
+        for (const id of sendUnitIds) {
+          if (id !== selfUnit?.id) units.push(await lockActiveUnit(tx, id));
         }
 
         const callNumber = await nextCallNumber(tx);
@@ -245,8 +262,9 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
             description: input.description!,
             location: input.location ?? null,
             postal: input.postal ?? null,
+            plate: input.plate ?? null,
             externalRef: input.externalRef ?? null,
-            status: selfUnit ? "assigned" : "pending",
+            status: units.length > 0 ? "assigned" : "pending",
             createdByAccountId: context.account.id
           })
           .returning();
@@ -260,12 +278,13 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
           metadata: { callNumber, externalRef: created.externalRef, selfDispatched: Boolean(selfUnit) }
         });
 
-        if (selfUnit) {
+        for (const unit of units) {
+          const selfDispatched = unit === selfUnit;
           await moveUnitToCall(
             tx,
-            selfUnit,
+            unit,
             created.id,
-            `Self-dispatched to call #${callNumber}`,
+            `${selfDispatched ? "Self-dispatched" : "Assigned"} to call #${callNumber}`,
             context.account.id
           );
           await writeAudit(tx, {
@@ -274,7 +293,7 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
             action: "call.unit_assigned",
             objectType: "cad_call",
             objectId: created.id,
-            metadata: { unitId: selfUnit.id, callNumber, selfDispatched: true }
+            metadata: { unitId: unit.id, callNumber, selfDispatched }
           });
         }
 
@@ -315,6 +334,7 @@ export async function registerCadDispatchRoutes(app: FastifyInstance) {
         if (input.description !== undefined) patch.description = input.description;
         if (input.location !== undefined) patch.location = input.location;
         if (input.postal !== undefined) patch.postal = input.postal;
+        if (input.plate !== undefined) patch.plate = input.plate;
 
         let statusChanged = false;
         if (input.status !== undefined && input.status !== current.status) {
@@ -864,6 +884,7 @@ export async function applyUnitOffDuty(
     });
 
     if (assignedCallId) await reopenCallWithoutUnits(tx, assignedCallId);
+    await clearMemberPanic(tx, unit.membershipId);
   });
 
   await publishDispatchSnapshot();
@@ -994,16 +1015,17 @@ export async function loadCallSummaries(status?: CallStatus): Promise<CallSummar
 }
 
 export async function loadCadDispatchSnapshot(): Promise<CadDispatchSnapshot> {
-  const [units, calls] = await Promise.all([
+  const [units, calls, panics] = await Promise.all([
     loadUnitSummaries(),
-    loadCallSummaries()
+    loadCallSummaries(),
+    loadOpenPanics()
   ]);
-  return { units, calls };
+  return { units, calls, panics };
 }
 
 /** The board as this member may see it: empty without permission to read units and calls. */
 export async function loadCadSnapshotFor(cad: CadAccess): Promise<CadDispatchSnapshot> {
-  return seesBoard(cad) ? loadCadDispatchSnapshot() : { units: [], calls: [] };
+  return seesBoard(cad) ? loadCadDispatchSnapshot() : { units: [], calls: [], panics: [] };
 }
 
 let publishing: Promise<void> = Promise.resolve();
@@ -1015,11 +1037,10 @@ let publishing: Promise<void> = Promise.resolve();
 export function publishDispatchSnapshot(): Promise<void> {
   publishing = publishing
     .then(async () => {
-      broadcastCadRealtime({
-        type: "dispatch.updated",
-        snapshot: await loadCadDispatchSnapshot(),
-        sentAt: new Date().toISOString()
-      });
+      const snapshot = await loadCadDispatchSnapshot();
+      const sentAt = new Date().toISOString();
+      broadcastCadRealtime({ type: "dispatch.updated", snapshot, sentAt });
+      broadcastPanics(snapshot.panics);
     })
     .catch((error) => console.error("Couldn't publish the dispatch board:", error));
   return publishing;
@@ -1177,12 +1198,22 @@ async function ensureOpenCall(callId: string, tx: Tx) {
 
 // --- body parsing -------------------------------------------------------------
 
+/** The units a new call goes out with. */
+function parseUnitIds(value: unknown): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > 50) {
+    throw validationError("unitIds must be a list of units");
+  }
+  return [...new Set(value.map((id) => requireUuid(id, "unitIds")))];
+}
+
 interface CallBody {
   type?: string;
   priority?: string;
   description?: string;
   location?: string | null;
   postal?: string | null;
+  plate?: string | null;
   status?: CallStatus;
   externalRef?: string | null;
 }
@@ -1207,11 +1238,17 @@ function parseCallBody(
         : undefined,
     location: optionalNullableString(value.location, "location", 240),
     postal: optionalNullableString(value.postal, "postal", 40),
+    plate: optionalPlate(value.plate),
     status: value.status !== undefined ? parseCallStatus(value.status) : undefined,
     externalRef: opts.requireCore
       ? optionalNullableString(value.externalRef, "externalRef", 120) ?? null
       : undefined
   };
+}
+
+function optionalPlate(value: unknown) {
+  const plate = optionalNullableString(value, "plate", 20);
+  return plate ? normalizePlate(plate) || null : plate;
 }
 
 function parseCallStatus(value: unknown): CallStatus {

@@ -4,6 +4,7 @@ import { holdsPermissionInAnyScope, type PermissionSubject } from "@open8/permis
 import type { RadioChannelAccessSubject } from "@open8/types";
 
 import { loadMembershipSubject } from "./access";
+import { hasOpenPanic } from "./panic";
 
 /**
  * A member's radio-relevant global capabilities, derived from their ranks. `hasAccess`
@@ -125,14 +126,15 @@ function ruleMatches(rule: AccessRuleLike, facts: MemberAccessFacts): boolean {
  *   - A staff mute (`radio_member_mutes`) removes speech from every channel. It is
  *     applied here, not by muting a live track, so rejoining or channel-hopping can't
  *     shake it off — the token simply mints without publish rights.
- *   - Priority speaker comes only from a matching access rule that also grants speech.
+ *   - Priority speaker comes from a matching access rule that also grants speech, or from
+ *     having an open panic alert.
  */
 export function resolveChannelCapability(
   channel: ChannelLike,
   rules: AccessRuleLike[],
   facts: MemberAccessFacts,
   staff: RadioStaffFlags,
-  options: { mutedByStaff?: boolean } = {}
+  options: { mutedByStaff?: boolean; inPanic?: boolean } = {}
 ): ChannelCapability {
   const isStaff = staff.isManager || staff.isModerator;
   const mutedByStaff = Boolean(options.mutedByStaff);
@@ -182,7 +184,7 @@ export function resolveChannelCapability(
   const canJoin = isStaff || (!channel.locked && potentialJoin);
   const canSpeak = canJoin && (isStaff || potentialSpeak) && !mutedByStaff;
 
-  return { visible, canJoin, canSpeak, lockedOut, priority: canSpeak && potentialPriority, mutedByStaff };
+  return { visible, canJoin, canSpeak, lockedOut, priority: canSpeak && (potentialPriority || Boolean(options.inPanic)), mutedByStaff };
 }
 
 export async function loadChannelRules(channelId: string): Promise<AccessRuleLike[]> {
@@ -199,16 +201,17 @@ export async function loadMemberCapability(
   rules: AccessRuleLike[],
   membershipId: string
 ): Promise<ChannelCapability> {
-  const [subject, facts, mutedByStaff] = await Promise.all([
+  const [subject, facts, mutedByStaff, inPanic] = await Promise.all([
     loadMembershipSubject(community, membershipId),
     loadMemberAccessFacts(membershipId),
-    isRadioMuted(membershipId)
+    isRadioMuted(membershipId),
+    hasOpenPanic(membershipId)
   ]);
   const staff =
     subject && community.radioEnabled
       ? radioStaffFlags(subject)
       : { hasAccess: false, isManager: false, isModerator: false };
-  return resolveChannelCapability(channel, rules, facts, staff, { mutedByStaff });
+  return resolveChannelCapability(channel, rules, facts, staff, { mutedByStaff, inPanic });
 }
 
 /** Whether a staff mute is currently on this member (community-scoped, survives rejoin). */

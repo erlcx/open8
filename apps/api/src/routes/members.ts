@@ -308,14 +308,14 @@ export async function applyMemberStatusChange(
   action: AuditActionType,
   reason?: string
 ) {
-  const { membership, unitsEnded } = await db.transaction((tx) =>
+  const { membership, boardChanged } = await db.transaction((tx) =>
     changeMemberStatus(tx, access, membershipId, status, action, reason)
   );
 
   // Status drives whether the member keeps their mapped Discord roles — resync.
   triggerMemberSync(membership.id, log);
   await accessChanged(action, log);
-  if (unitsEnded > 0) await publishDispatchSnapshot();
+  if (boardChanged) await publishDispatchSnapshot();
   notifyMemberEvent(
     access.community,
     {
@@ -383,10 +383,10 @@ export async function changeMemberStatus(
     metadata: { previousStatus: current.status, nextStatus: membership.status }
   });
 
-  const unitsEnded =
-    status === "active" ? 0 : await endMemberDuty(tx, membership.id, actorAccountId);
+  const boardChanged =
+    status !== "active" && (await endMemberDuty(tx, membership.id, actorAccountId));
 
-  return { membership, unitsEnded };
+  return { membership, boardChanged };
 }
 
 function validateStatusTransition(current: MemberStatus, next: MemberStatus, action: AuditActionType) {

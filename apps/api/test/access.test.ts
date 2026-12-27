@@ -75,7 +75,6 @@ const readers: Record<string, Role[]> = {
   "/cad/search": cadUsers,
   "/cad/incidents": cadUsers,
   "/cad/history": cadUsers,
-  "/cad/layouts": cadUsers,
   "/radio/channels": cadUsers
 };
 

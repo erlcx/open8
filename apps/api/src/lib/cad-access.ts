@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { db, schema } from "@open8/db";
 import { cadCapabilities, type CadCapabilities } from "@open8/permissions";
 import type {
@@ -44,6 +44,8 @@ export interface CadAccess extends CadLists {
   fireEms: CadFireEmsConfig;
   /** The member's active departments. */
   departments: CadDepartmentMembership[];
+  /** The one they were last on duty for, if they're still in it. */
+  lastDepartmentId: string | null;
 }
 
 /**
@@ -57,9 +59,14 @@ export interface CadAccess extends CadLists {
  */
 export async function resolveCadAccess(access: CommunityAccess): Promise<CadAccess> {
   const capabilities = cadCapabilities(access.subject);
-  const [departments, settings] = await Promise.all([
+  const [departments, settings, lastUnit] = await Promise.all([
     loadMemberDepartments(access.membership.id),
-    loadCadSettings()
+    loadCadSettings(),
+    db.query.cadUnits.findFirst({
+      where: eq(schema.cadUnits.membershipId, access.membership.id),
+      orderBy: desc(schema.cadUnits.onDutyAt),
+      columns: { departmentId: true }
+    })
   ]);
 
   return {
@@ -73,7 +80,9 @@ export async function resolveCadAccess(access: CommunityAccess): Promise<CadAcce
     unitStatuses: settings.unitStatuses,
     callPriorities: settings.callPriorities,
     incidentTypes: settings.incidentTypes,
-    departments
+    departments,
+    lastDepartmentId:
+      departments.find((department) => department.id === lastUnit?.departmentId)?.id ?? null
   };
 }
 

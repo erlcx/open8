@@ -12,6 +12,7 @@ import {
 import { getCommunityAccess, type CommunityAccess } from "../lib/access";
 import { writeAudit } from "../lib/audit";
 import { requireCadModule } from "../lib/cad-access";
+import { loadCadModules } from "../lib/cad-settings";
 import { requireRequestContext } from "../lib/context";
 import { blocked, conflict, forbidden, notFound, validationError } from "../lib/errors";
 import { listFieldDefinitions, loadFieldDefinitions, type FieldScope } from "../lib/field-definitions";
@@ -1055,7 +1056,7 @@ async function activeFlagCounts(vehicleIds: string[]): Promise<Map<string, numbe
 // --- plate + lookups ----------------------------------------------------------
 
 /** Plates are stored uppercased + trimmed so uniqueness/search are case-insensitive. */
-function normalizePlate(value: string) {
+export function normalizePlate(value: string) {
   return value.trim().toUpperCase();
 }
 
@@ -1110,6 +1111,32 @@ async function ensureCharacterWithOwner(characterId: string) {
   }
 
   return { character: row[0].character, owner: mapOwner(row[0].owner) };
+}
+
+/**
+ * The registered vehicle with this plate and what's out on it, for showing it with a call.
+ * Null when it isn't registered or this member may not look vehicles up.
+ */
+export async function lookUpPlate(access: CommunityAccess, plate: string) {
+  const c = caps(access);
+  if (!c.canReadRecords && !c.canManageVehicles) return null;
+  if (!(await loadCadModules()).vehicles) return null;
+  const vehicle = await db.query.vehicles.findFirst({
+    where: and(eq(schema.vehicles.plate, normalizePlate(plate)), isNull(schema.vehicles.archivedAt))
+  });
+  if (!vehicle) return null;
+  const [character, bolos] = await Promise.all([
+    db.query.characters.findFirst({ where: eq(schema.characters.id, vehicle.characterId) }),
+    loadActiveBolos(access, { characterId: vehicle.characterId, vehicleIds: [vehicle.id] })
+  ]);
+  return {
+    id: vehicle.id,
+    plate: vehicle.plate,
+    ownerId: vehicle.characterId,
+    ownerName: character?.displayName ?? null,
+    values: vehicle.values,
+    bolos
+  };
 }
 
 async function ensureVehicleWithOwner(vehicleId: string) {

@@ -1,5 +1,5 @@
 import type { WebSocket } from "@fastify/websocket";
-import type { RadioParticipant, RadioPresenceEvent } from "@open8/types";
+import type { PanicAlert, RadioParticipant, RadioPresenceEvent } from "@open8/types";
 
 import { createSocketGroup } from "./socket-group";
 
@@ -28,6 +28,16 @@ export function broadcastRadioRealtime(event: RadioPresenceEvent) {
   for (const socket of subscribers.sockets()) {
     sendRadioRealtime(socket, event);
   }
+}
+
+let lastPanics = "[]";
+
+/** Tell the radio who is calling for help, whenever that changed. */
+export function broadcastPanics(panics: PanicAlert[]) {
+  const current = JSON.stringify(panics);
+  if (current === lastPanics) return;
+  lastPanics = current;
+  broadcastRadioRealtime({ type: "panics.updated", panics, sentAt: new Date().toISOString() });
 }
 
 /** Everyone currently connected (seeds a newly-connected client). */

@@ -4,6 +4,7 @@ import { findCommunity, getCommunityAccess } from "../lib/access";
 import { renewRequestContext } from "../lib/context";
 import { livekitConfigured } from "../lib/env";
 import { channelIdFromRoom, getWebhookReceiver } from "../lib/livekit";
+import { loadOpenPanics } from "../lib/panic";
 import { radioStaffFlags } from "../lib/radio-access";
 import { admitParticipant, enforceEveryRoom } from "../lib/radio-enforce";
 import { recordRadioMetadata } from "../lib/radio-metadata";
@@ -44,6 +45,11 @@ export async function registerRadioRealtimeRoutes(app: FastifyInstance) {
       sendRadioRealtime(socket, {
         type: "presence.snapshot",
         participants: radioPresenceSnapshot(),
+        sentAt: new Date().toISOString()
+      });
+      sendRadioRealtime(socket, {
+        type: "panics.updated",
+        panics: await loadOpenPanics(),
         sentAt: new Date().toISOString()
       });
     }

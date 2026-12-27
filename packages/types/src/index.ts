@@ -546,6 +546,9 @@ export const auditActionTypes = [
   "call.unit_assigned",
   "call.unit_cleared",
   "call.note_added",
+  "panic.raised",
+  "panic.acknowledged",
+  "panic.cleared",
   "call.closed",
   "call.cancelled",
   "bolo.created",
@@ -1168,7 +1171,28 @@ export interface RadioParticipant {
  * clients to re-resolve (and may be followed by a server-side disconnect when a
  * member loses access to a channel).
  */
+/** Someone calling for urgent help, shown in the CAD and on the radio until it's cleared. */
+export interface PanicAlert {
+  id: string;
+  membershipId: string;
+  callsign: string | null;
+  name: string;
+  /** The radio channel they were on when they called. */
+  channelId: string | null;
+  channelName: string | null;
+  raisedAt: string;
+  acknowledgedAt: string | null;
+  /** Who told them help is coming. */
+  acknowledgedByName: string | null;
+}
+
 export type RadioPresenceEvent =
+  | {
+      /** Every open panic alert, sent on connecting and whenever one changes. */
+      type: "panics.updated";
+      panics: PanicAlert[];
+      sentAt: string;
+    }
   | {
       type: "presence.snapshot";
       participants: RadioParticipant[];

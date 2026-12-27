@@ -326,7 +326,7 @@ it("shows active BOLOs on the vehicle, its owner and in search", async () => {
     });
     return { character, vehicle };
   };
-  const wanted = await register("Tariq Okafor", "XFL809");
+  const wanted = await register("Tariq Okafor", "LKD402");
   // Registered later, so it would otherwise be listed first.
   await register("Tariq Bello", "XFL810");
   await api.must("owner", "POST", "/v1/cad/bolos", {
@@ -342,7 +342,7 @@ it("shows active BOLOs on the vehicle, its owner and in search", async () => {
 
   const byPlate = await api.must("detective", "GET", "/v1/cad/search?q=xfl");
   expect(byPlate.vehicles).toMatchObject([
-    { plate: "XFL809", hasBolo: true },
+    { plate: "LKD402", hasBolo: true },
     { plate: "XFL810", hasBolo: false }
   ]);
   expect(byPlate.bolos).toHaveLength(1);
@@ -370,4 +370,89 @@ it("ignores a health report from a disconnected game server", async () => {
   });
   const after = await db.query.gameConnections.findFirst();
   expect(after?.status).toBe("disconnected");
+});
+
+describe("a new call", () => {
+  it("goes out with the units a dispatcher picked", async () => {
+    const [first, second] = [await goOnDuty("adam"), await goOnDuty("boy")];
+    const { call } = await api.must("dispatcher", "POST", "/v1/cad/calls", {
+      type: "Robbery",
+      description: "River City Jewellers",
+      unitIds: [first.id, second.id]
+    });
+    expect(call.status).toBe("assigned");
+    const { units } = await api.must("dispatcher", "GET", `/v1/cad/calls/${call.id}`);
+    expect(units).toHaveLength(2);
+  });
+
+  it("doesn't let an officer send others", async () => {
+    const other = await goOnDuty("boy");
+    const own = await goOnDuty("adam");
+    const { call } = await api.must("adam", "POST", "/v1/cad/calls", {
+      type: "Traffic stop",
+      description: "Speeding",
+      unitIds: [other.id]
+    });
+    const { units } = await api.must("dispatcher", "GET", `/v1/cad/calls/${call.id}`);
+    expect(units.map((unit: { id: string }) => unit.id)).toEqual([own.id]);
+  });
+
+  it("shows the vehicle on its plate only to those who may look vehicles up", async () => {
+    const { character } = await api.must("owner", "POST", "/v1/cad/civilians", {
+      membershipId: memberIds.visitor,
+      displayName: "Tariq Okafor"
+    });
+    const { vehicle } = await api.must("owner", "POST", "/v1/cad/vehicles", {
+      characterId: character.id,
+      plate: "LKD402"
+    });
+    await api.must("owner", "POST", "/v1/cad/bolos", {
+      type: "vehicle",
+      vehicleId: vehicle.id,
+      reason: "Driver armed"
+    });
+    const { call } = await api.must("dispatcher", "POST", "/v1/cad/calls", {
+      type: "Pursuit",
+      description: "Northbound",
+      plate: " lkd402 "
+    });
+    const seenBy = async (user: string) =>
+      (await api.must(user, "GET", `/v1/cad/calls/${call.id}`)).vehicle;
+    expect(await seenBy("owner")).toMatchObject({
+      plate: "LKD402",
+      ownerName: "Tariq Okafor",
+      bolos: [{ reason: "Driver armed" }]
+    });
+    expect(await seenBy("boy")).toBeNull();
+  });
+});
+
+describe("panic", () => {
+  const panics = async () => (await api.must("dispatcher", "GET", "/v1/cad/bootstrap")).dispatch.panics;
+
+  it("needs someone on duty or on the radio", async () => {
+    expect((await api.call("adam", "POST", "/v1/panic")).status).toBe(423);
+    expect(await panics()).toEqual([]);
+  });
+
+  it("is answered by dispatch and cleared by whoever raised it", async () => {
+    await goOnDuty("adam");
+    await Promise.all(times(3).map(() => api.must("adam", "POST", "/v1/panic")));
+    const [alert, ...others] = await panics();
+    expect(others).toEqual([]);
+
+    expect((await api.call("boy", "POST", `/v1/panic/${alert.id}/acknowledge`)).status).toBe(403);
+    expect((await api.call("boy", "POST", `/v1/panic/${alert.id}/clear`)).status).toBe(403);
+    await api.must("dispatcher", "POST", `/v1/panic/${alert.id}/acknowledge`);
+    expect((await panics())[0].acknowledgedByName).toBeTruthy();
+    await api.must("adam", "POST", `/v1/panic/${alert.id}/clear`);
+    expect(await panics()).toEqual([]);
+  });
+
+  it("ends with the shift", async () => {
+    const unit = await goOnDuty("adam");
+    await api.must("adam", "POST", "/v1/panic");
+    await api.must("adam", "POST", `/v1/cad/units/${unit.id}/off-duty`);
+    expect(await panics()).toEqual([]);
+  });
 });

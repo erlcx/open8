@@ -16,7 +16,6 @@ import { imageScopes, type ImageScope } from "@open8/types";
 import type {
   CadFireEmsConfig,
   CadHistoryConfig,
-  CadLayoutWindow,
   CadMapConfig,
   CadOption,
   EncryptedSecret,
@@ -339,6 +338,9 @@ export const auditActionTypeEnum = pgEnum("audit_action_type", [
   "call.unit_assigned",
   "call.unit_cleared",
   "call.note_added",
+  "panic.raised",
+  "panic.acknowledged",
+  "panic.cleared",
   "call.closed",
   "call.cancelled",
   "bolo.created",
@@ -843,39 +845,6 @@ export const cadSettings = pgTable(
 );
 
 /**
- * A member's saved CAD workspace layouts (the grandMA3-style editable grid).
- * Per-user (keyed by account). Each layout stores its own
- * window arrangement as jsonb, so two layouts can hold different arrangements of
- * the same surface — the whole point of user-authored layouts. Seed layouts are
- * reconciled in with `seed_id` set (non-deletable in the UI); user layouts have
- * a null `seed_id`.
- */
-export const cadWorkspaceLayouts = pgTable(
-  "cad_workspace_layouts",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    accountId: uuid("account_id")
-      .notNull()
-      .references(() => platformAccounts.id, { onDelete: "cascade" }),
-    /** Which context this layout belongs to: unit CAD or the dispatch console. */
-    mode: text("mode").$type<"cad" | "dispatch">().notNull().default("cad"),
-    name: text("name").notNull(),
-    iconName: text("icon_name").notNull().default("layout-grid"),
-    /** The seed layout id this row derives from, or null for a user-authored layout. */
-    seedId: text("seed_id"),
-    position: integer("position").notNull().default(0),
-    windows: jsonb("windows").$type<CadLayoutWindow[]>().notNull().default([]),
-    ...timestamps
-  },
-  (table) => ({
-    ownerIdx: index("cad_workspace_layouts_owner_idx").on(table.accountId),
-    ownerSeedIdx: uniqueIndex("cad_workspace_layouts_owner_seed_idx")
-      .on(table.accountId, table.seedId)
-      .where(sql`${table.seedId} is not null`)
-  })
-);
-
-/**
  * A community's connection to a Discord server (guild). A community can link
  * MANY servers (e.g. a main server plus per-department servers). The single
  * platform bot is installed into each guild via OAuth2; we store the guild id and
@@ -1165,6 +1134,8 @@ export const cadCalls = pgTable(
     description: text("description").notNull(),
     location: text("location"),
     postal: text("postal"),
+    /** The vehicle the call is about, so its record and BOLOs can be shown with it. */
+    plate: text("plate"),
     status: callStatusEnum("status").notNull().default("pending"),
     /** The in-game `EmergencyCalls` externalId this call was converted from (dedupe). */
     externalRef: text("external_ref"),
@@ -1217,6 +1188,37 @@ export const cadUnits = pgTable(
       .on(table.membershipId)
       .where(sql`${table.offDutyAt} is null`),
     assignedCallIdx: index("cad_units_assigned_call_id_idx").on(table.assignedCallId)
+  })
+);
+
+/**
+ * Someone calling for urgent help. Open until it's cleared; the CAD and the radio both
+ * show it. A member has one open alert at a time.
+ */
+export const panicAlerts = pgTable(
+  "panic_alerts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    membershipId: uuid("membership_id")
+      .notNull()
+      .references(() => communityMemberships.id, { onDelete: "cascade" }),
+    /** Who it was, as shown at the time: their callsign may change afterwards. */
+    callsign: text("callsign"),
+    name: text("name").notNull(),
+    /** The radio channel they were on. */
+    channelId: uuid("channel_id").references(() => radioChannels.id, { onDelete: "set null" }),
+    raisedAt: timestamp("raised_at", { withTimezone: true }).notNull().defaultNow(),
+    acknowledgedAt: timestamp("acknowledged_at", { withTimezone: true }),
+    acknowledgedByAccountId: uuid("acknowledged_by_account_id").references(
+      () => platformAccounts.id,
+      { onDelete: "set null" }
+    ),
+    clearedAt: timestamp("cleared_at", { withTimezone: true })
+  },
+  (table) => ({
+    openMemberIdx: uniqueIndex("panic_alerts_open_member_idx")
+      .on(table.membershipId)
+      .where(sql`${table.clearedAt} is null`)
   })
 );
 

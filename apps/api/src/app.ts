@@ -40,8 +40,8 @@ import { registerCadSearchRoutes } from "./routes/cad-search";
 import { registerCadFireRoutes } from "./routes/cad-fire";
 import { registerCadHistoryRoutes } from "./routes/cad-history";
 import { registerCadRealtimeRoutes } from "./routes/cad-realtime";
-import { registerCadLayoutRoutes } from "./routes/cad-layouts";
 import { registerCadActivityRoutes } from "./routes/cad-activity";
+import { registerPanicRoutes } from "./routes/panic";
 import { registerRadioRoutes } from "./routes/radio";
 import { registerRadioConnectRoutes } from "./routes/radio-connect";
 import { registerRadioRealtimeRoutes } from "./routes/radio-realtime";
@@ -164,7 +164,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
   await registerCadFireRoutes(app);
   await registerCadHistoryRoutes(app);
   await registerCadRealtimeRoutes(app);
-  await registerCadLayoutRoutes(app);
+  await registerPanicRoutes(app);
   await registerCadActivityRoutes(app);
   await registerRadioRoutes(app);
   await registerRadioConnectRoutes(app);

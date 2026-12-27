@@ -4,7 +4,7 @@ CREATE TYPE "public"."application_form_kind" AS ENUM('community', 'department');
 CREATE TYPE "public"."application_form_status" AS ENUM('draft', 'open', 'closed');--> statement-breakpoint
 CREATE TYPE "public"."application_response_event_type" AS ENUM('note', 'status_changed', 'interview', 'decision');--> statement-breakpoint
 CREATE TYPE "public"."application_response_status" AS ENUM('submitted', 'under_review', 'interview', 'accepted', 'denied', 'withdrawn');--> statement-breakpoint
-CREATE TYPE "public"."audit_action_type" AS ENUM('auth.user_mapped', 'auth.desktop_login_issued', 'auth.desktop_login_redeemed', 'community.created', 'community.updated', 'community.ownership_transferred', 'community.archived', 'member.invited', 'member.invite_cancelled', 'member.joined', 'member.approved', 'member.suspended', 'member.removed', 'member.banned', 'member.restored', 'member.notes_updated', 'join_link.created', 'join_link.revoked', 'department.created', 'department.updated', 'department.archived', 'rank.created', 'rank.updated', 'rank.reordered', 'cad.settings_changed', 'discord.connected', 'discord.disconnected', 'discord.mapping_changed', 'discord.account_linked', 'discord.account_unlinked', 'discord.resynced', 'integration.connected', 'integration.disconnected', 'integration.key_rotated', 'integration.command_ran', 'record_schema.field_created', 'record_schema.field_updated', 'record_schema.field_deleted', 'record_schema.fields_reordered', 'dataset.created', 'dataset.updated', 'dataset.deleted', 'dataset.entry_created', 'dataset.entry_updated', 'dataset.entry_deleted', 'character.created', 'character.updated', 'character.archived', 'vehicle.created', 'vehicle.updated', 'vehicle.archived', 'vehicle.flagged', 'vehicle.flag_cleared', 'vehicle.note_added', 'vehicle.note_removed', 'unit.on_duty', 'unit.status_changed', 'unit.off_duty', 'call.created', 'call.updated', 'call.status_changed', 'call.unit_assigned', 'call.unit_cleared', 'call.note_added', 'call.closed', 'call.cancelled', 'bolo.created', 'bolo.updated', 'bolo.deactivated', 'incident.created', 'incident.updated', 'incident.filed', 'incident.archived', 'incident.patient_note_added', 'incident.patient_note_removed', 'incident.rescue_logged', 'incident.rescue_removed', 'license_type.created', 'license_type.updated', 'license_type.archived', 'license.issued', 'license.updated', 'license.revoked', 'record.created', 'record.updated', 'application.form_created', 'application.form_updated', 'application.form_archived', 'application.submitted', 'application.status_changed', 'application.note_added', 'application.accepted', 'application.denied', 'application.withdrawn', 'document.created', 'document.updated', 'document.archived', 'announcement.created', 'announcement.updated', 'announcement.archived', 'template.applied', 'media.image_registered', 'media.image_updated', 'media.image_archived', 'radio.channel_created', 'radio.channel_updated', 'radio.channel_deleted', 'radio.channel_moved', 'radio.channel_locked', 'radio.channel_unlocked', 'radio.access_changed', 'radio.member_moved', 'radio.member_muted', 'radio.member_disconnected');--> statement-breakpoint
+CREATE TYPE "public"."audit_action_type" AS ENUM('auth.user_mapped', 'auth.desktop_login_issued', 'auth.desktop_login_redeemed', 'community.created', 'community.updated', 'community.ownership_transferred', 'community.archived', 'member.invited', 'member.invite_cancelled', 'member.joined', 'member.approved', 'member.suspended', 'member.removed', 'member.banned', 'member.restored', 'member.notes_updated', 'join_link.created', 'join_link.revoked', 'department.created', 'department.updated', 'department.archived', 'rank.created', 'rank.updated', 'rank.reordered', 'cad.settings_changed', 'discord.connected', 'discord.disconnected', 'discord.mapping_changed', 'discord.account_linked', 'discord.account_unlinked', 'discord.resynced', 'integration.connected', 'integration.disconnected', 'integration.key_rotated', 'integration.command_ran', 'record_schema.field_created', 'record_schema.field_updated', 'record_schema.field_deleted', 'record_schema.fields_reordered', 'dataset.created', 'dataset.updated', 'dataset.deleted', 'dataset.entry_created', 'dataset.entry_updated', 'dataset.entry_deleted', 'character.created', 'character.updated', 'character.archived', 'vehicle.created', 'vehicle.updated', 'vehicle.archived', 'vehicle.flagged', 'vehicle.flag_cleared', 'vehicle.note_added', 'vehicle.note_removed', 'unit.on_duty', 'unit.status_changed', 'unit.off_duty', 'call.created', 'call.updated', 'call.status_changed', 'call.unit_assigned', 'call.unit_cleared', 'call.note_added', 'panic.raised', 'panic.acknowledged', 'panic.cleared', 'call.closed', 'call.cancelled', 'bolo.created', 'bolo.updated', 'bolo.deactivated', 'incident.created', 'incident.updated', 'incident.filed', 'incident.archived', 'incident.patient_note_added', 'incident.patient_note_removed', 'incident.rescue_logged', 'incident.rescue_removed', 'license_type.created', 'license_type.updated', 'license_type.archived', 'license.issued', 'license.updated', 'license.revoked', 'record.created', 'record.updated', 'application.form_created', 'application.form_updated', 'application.form_archived', 'application.submitted', 'application.status_changed', 'application.note_added', 'application.accepted', 'application.denied', 'application.withdrawn', 'document.created', 'document.updated', 'document.archived', 'announcement.created', 'announcement.updated', 'announcement.archived', 'template.applied', 'media.image_registered', 'media.image_updated', 'media.image_archived', 'radio.channel_created', 'radio.channel_updated', 'radio.channel_deleted', 'radio.channel_moved', 'radio.channel_locked', 'radio.channel_unlocked', 'radio.access_changed', 'radio.member_moved', 'radio.member_muted', 'radio.member_disconnected');--> statement-breakpoint
 CREATE TYPE "public"."audit_area" AS ENUM('auth', 'community', 'member', 'department', 'rank', 'cad', 'discord', 'integration', 'record_schema', 'dataset', 'record', 'application', 'document', 'announcement', 'media', 'radio');--> statement-breakpoint
 CREATE TYPE "public"."bolo_type" AS ENUM('person', 'vehicle');--> statement-breakpoint
 CREATE TYPE "public"."cad_incident_status" AS ENUM('draft', 'filed');--> statement-breakpoint
@@ -136,6 +136,7 @@ CREATE TABLE "cad_calls" (
 	"description" text NOT NULL,
 	"location" text,
 	"postal" text,
+	"plate" text,
 	"status" "call_status" DEFAULT 'pending' NOT NULL,
 	"external_ref" text,
 	"closing_summary" text,
@@ -229,19 +230,6 @@ CREATE TABLE "cad_units" (
 	"on_duty_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"off_duty_at" timestamp with time zone,
 	"created_by_account_id" uuid,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
-CREATE TABLE "cad_workspace_layouts" (
-	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-	"account_id" uuid NOT NULL,
-	"mode" text DEFAULT 'cad' NOT NULL,
-	"name" text NOT NULL,
-	"icon_name" text DEFAULT 'layout-grid' NOT NULL,
-	"seed_id" text,
-	"position" integer DEFAULT 0 NOT NULL,
-	"windows" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
@@ -534,6 +522,18 @@ CREATE TABLE "member_rank_assignments" (
 	"removed_by_account_id" uuid
 );
 --> statement-breakpoint
+CREATE TABLE "panic_alerts" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"membership_id" uuid NOT NULL,
+	"callsign" text,
+	"name" text NOT NULL,
+	"channel_id" uuid,
+	"raised_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"acknowledged_at" timestamp with time zone,
+	"acknowledged_by_account_id" uuid,
+	"cleared_at" timestamp with time zone
+);
+--> statement-breakpoint
 CREATE TABLE "pending_members" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"roblox_user_id" text NOT NULL,
@@ -750,7 +750,6 @@ ALTER TABLE "cad_units" ADD CONSTRAINT "cad_units_membership_id_community_member
 ALTER TABLE "cad_units" ADD CONSTRAINT "cad_units_department_id_departments_id_fk" FOREIGN KEY ("department_id") REFERENCES "public"."departments"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "cad_units" ADD CONSTRAINT "cad_units_assigned_call_id_cad_calls_id_fk" FOREIGN KEY ("assigned_call_id") REFERENCES "public"."cad_calls"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "cad_units" ADD CONSTRAINT "cad_units_created_by_account_id_platform_accounts_id_fk" FOREIGN KEY ("created_by_account_id") REFERENCES "public"."platform_accounts"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "cad_workspace_layouts" ADD CONSTRAINT "cad_workspace_layouts_account_id_platform_accounts_id_fk" FOREIGN KEY ("account_id") REFERENCES "public"."platform_accounts"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "characters" ADD CONSTRAINT "characters_membership_id_community_memberships_id_fk" FOREIGN KEY ("membership_id") REFERENCES "public"."community_memberships"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "characters" ADD CONSTRAINT "characters_created_by_account_id_platform_accounts_id_fk" FOREIGN KEY ("created_by_account_id") REFERENCES "public"."platform_accounts"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "civilian_records" ADD CONSTRAINT "civilian_records_character_id_characters_id_fk" FOREIGN KEY ("character_id") REFERENCES "public"."characters"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -786,6 +785,9 @@ ALTER TABLE "member_history" ADD CONSTRAINT "member_history_actor_account_id_pla
 ALTER TABLE "member_rank_assignments" ADD CONSTRAINT "member_rank_assignments_membership_id_community_memberships_id_fk" FOREIGN KEY ("membership_id") REFERENCES "public"."community_memberships"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "member_rank_assignments" ADD CONSTRAINT "member_rank_assignments_rank_id_ranks_id_fk" FOREIGN KEY ("rank_id") REFERENCES "public"."ranks"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "member_rank_assignments" ADD CONSTRAINT "member_rank_assignments_assigned_by_account_id_platform_accounts_id_fk" FOREIGN KEY ("assigned_by_account_id") REFERENCES "public"."platform_accounts"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "panic_alerts" ADD CONSTRAINT "panic_alerts_membership_id_community_memberships_id_fk" FOREIGN KEY ("membership_id") REFERENCES "public"."community_memberships"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "panic_alerts" ADD CONSTRAINT "panic_alerts_channel_id_radio_channels_id_fk" FOREIGN KEY ("channel_id") REFERENCES "public"."radio_channels"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "panic_alerts" ADD CONSTRAINT "panic_alerts_acknowledged_by_account_id_platform_accounts_id_fk" FOREIGN KEY ("acknowledged_by_account_id") REFERENCES "public"."platform_accounts"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "pending_members" ADD CONSTRAINT "pending_members_department_id_departments_id_fk" FOREIGN KEY ("department_id") REFERENCES "public"."departments"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "pending_members" ADD CONSTRAINT "pending_members_rank_id_ranks_id_fk" FOREIGN KEY ("rank_id") REFERENCES "public"."ranks"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "pending_members" ADD CONSTRAINT "pending_members_invited_by_account_id_platform_accounts_id_fk" FOREIGN KEY ("invited_by_account_id") REFERENCES "public"."platform_accounts"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -834,8 +836,6 @@ CREATE INDEX "cad_incident_rescue_entries_incident_id_idx" ON "cad_incident_resc
 CREATE INDEX "cad_unit_status_history_unit_id_idx" ON "cad_unit_status_history" USING btree ("unit_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "cad_units_active_member_idx" ON "cad_units" USING btree ("membership_id") WHERE "cad_units"."off_duty_at" is null;--> statement-breakpoint
 CREATE INDEX "cad_units_assigned_call_id_idx" ON "cad_units" USING btree ("assigned_call_id");--> statement-breakpoint
-CREATE INDEX "cad_workspace_layouts_owner_idx" ON "cad_workspace_layouts" USING btree ("account_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "cad_workspace_layouts_owner_seed_idx" ON "cad_workspace_layouts" USING btree ("account_id","seed_id") WHERE "cad_workspace_layouts"."seed_id" is not null;--> statement-breakpoint
 CREATE INDEX "characters_membership_id_idx" ON "characters" USING btree ("membership_id");--> statement-breakpoint
 CREATE INDEX "civilian_records_type_idx" ON "civilian_records" USING btree ("record_type");--> statement-breakpoint
 CREATE INDEX "civilian_records_character_id_idx" ON "civilian_records" USING btree ("character_id");--> statement-breakpoint
@@ -872,6 +872,7 @@ CREATE INDEX "member_history_membership_created_idx" ON "member_history" USING b
 CREATE INDEX "member_history_created_idx" ON "member_history" USING btree ("created_at");--> statement-breakpoint
 CREATE UNIQUE INDEX "member_rank_assignments_active_idx" ON "member_rank_assignments" USING btree ("membership_id","rank_id") WHERE "member_rank_assignments"."removed_at" is null;--> statement-breakpoint
 CREATE INDEX "member_rank_assignments_rank_id_idx" ON "member_rank_assignments" USING btree ("rank_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "panic_alerts_open_member_idx" ON "panic_alerts" USING btree ("membership_id") WHERE "panic_alerts"."cleared_at" is null;--> statement-breakpoint
 CREATE UNIQUE INDEX "platform_accounts_user_id_idx" ON "platform_accounts" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "platform_accounts_email_idx" ON "platform_accounts" USING btree ("email");--> statement-breakpoint
 CREATE UNIQUE INDEX "platform_accounts_discord_user_id_idx" ON "platform_accounts" USING btree ("discord_user_id");--> statement-breakpoint
