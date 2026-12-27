@@ -2,8 +2,9 @@ import { Button, Card, CardTitle, DepartmentPlate, ErrorState, LoadingState } fr
 import { errorMessage } from "@open8/api-client";
 import type { OwnWarning } from "@open8/types";
 
+import { TextDialog } from "../../components/text-dialog";
 import { useAppealWarning, useOwnWarnings } from "../../lib/warnings";
-import { PointTotal, TextDialog, WarningText } from "./warning-parts";
+import { PointTotal, WarningText } from "./warning-parts";
 
 /** The reader's own warnings, on "Your standing". Who gave them isn't something they're told. */
 export function OwnWarnings() {
