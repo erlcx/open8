@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Pencil, Trash2 } from "lucide-react";
 import {
   Alert,
   AlertDescription,
   AlertTitle,
+  Button,
   Card,
   EmptyState,
   ErrorState,
@@ -13,7 +13,6 @@ import {
   FieldDescription,
   FieldLabel,
   Forbidden,
-  IconButton,
   Input,
   LoadingState,
   PageHeader,
@@ -41,20 +40,20 @@ import {
 } from "@open8/ui";
 
 import type { DatasetDetail } from "../../lib/api";
-import { useDataset, useDatasets, useDeleteDataset, useDeleteDatasetEntry, useUpdateDataset } from "../../lib/datasets";
+import { useDataset, useDatasets, useDeleteDataset, useUpdateDataset } from "../../lib/datasets";
 import { errorMessage, isForbidden } from "@open8/api-client";
 import { BackLink } from "../../components/back-link";
 import { DeleteSection } from "../../components/delete-section";
-import { useConfirm } from "../../lib/use-confirm";
 import { useDraft } from "../../lib/use-draft";
 import { usePageTitle } from "../../lib/use-page-title";
+import { useSearchParamState } from "../../lib/use-search-param";
 import { alreadySaved, useUnsavedChanges } from "../../lib/use-unsaved-changes";
 import { FieldLine } from "../civilians/custom-fields";
 import { useCommunityContext } from "../communities/community-layout";
 import { entryLabel } from "./entry-label";
 import { EntryFormDialog } from "./entry-form-dialog";
 import { FieldsEditor } from "./fields-editor";
-import { FieldValueDisplay } from "./field-value-display";
+import { FieldValueDisplay, formatFieldValue, isEmpty } from "./field-value-display";
 import { TemplatePickerDialog } from "./template-picker-dialog";
 
 /** Radix Select has no empty-string value, so "no explicit label field" needs a sentinel. */
@@ -68,12 +67,11 @@ export function DatasetDetailPage() {
   const query = useDataset(datasetRef);
   usePageTitle(query.data?.name);
   const datasets = useDatasets();
+  const [tab, setTab] = useSearchParamState("tab", "entries", { replace: true });
 
   if (!viewer.canReadDatasets) {
     return (
-      <Forbidden
-        description="You don't have permission to view this community's datasets."
-      />
+      <Forbidden description="Your ranks don't let you see the penal code and lists." />
     );
   }
 
@@ -81,14 +79,14 @@ export function DatasetDetailPage() {
     <Stack gap="lg">
       {query.data ? (
         <PageHeader
-          breadcrumb={<BackLink to="/settings/lists">Datasets</BackLink>}
+          breadcrumb={<BackLink to="/settings/lists">Penal code and lists</BackLink>}
           title={query.data.name}
           description={query.data.description}
         />
       ) : null}
 
       {query.isPending ? (
-        <LoadingState label="Loading dataset…" />
+        <LoadingState label="Loading list…" />
       ) : query.isError ? (
         isForbidden(query.error) ? (
           <Forbidden />
@@ -96,7 +94,7 @@ export function DatasetDetailPage() {
           <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
         )
       ) : (
-        <Tabs defaultValue="entries">
+        <Tabs value={tab} onValueChange={setTab}>
           <TabsList>
             <TabsTrigger value="entries">Entries</TabsTrigger>
             <TabsTrigger value="fields">Fields</TabsTrigger>
@@ -108,6 +106,7 @@ export function DatasetDetailPage() {
               datasetRef={datasetRef}
               dataset={query.data}
               canManage={viewer.canManageDatasets}
+              onChooseFields={() => setTab("fields")}
             />
           </TabsContent>
 
@@ -134,29 +133,26 @@ export function DatasetDetailPage() {
 function EntriesTab({
   datasetRef,
   dataset,
-  canManage
+  canManage,
+  onChooseFields
 }: {
   datasetRef: string;
   dataset: DatasetDetail;
   canManage: boolean;
+  onChooseFields: () => void;
 }) {
-  const { toast } = useToast();
-  const { confirm, dialog } = useConfirm();
-  const remove = useDeleteDatasetEntry(datasetRef);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const fields = [...dataset.fields].sort((a, b) => a.position - b.position);
 
-  // A dataset is the longest list in the CMS — a penal code runs to hundreds of
-  // rows. Match on the entry's own label (the column a person would read out),
-  // and page the rest rather than rendering the whole table at once.
+  // A penal code runs to hundreds of entries, so this finds them by any of their words.
   const matches = useMemo(() => {
     const needle = search.trim().toLowerCase();
     if (!needle) return dataset.entries;
     return dataset.entries.filter((entry) =>
-      entryLabel(entry, fields, dataset.labelFieldKey).toLowerCase().includes(needle)
+      fields.some((field) => formatFieldValue(field, entry.values[field.key])?.toLowerCase().includes(needle))
     );
-  }, [dataset.entries, dataset.labelFieldKey, fields, search]);
+  }, [dataset.entries, fields, search]);
 
   const pageCount = Math.max(1, Math.ceil(matches.length / ENTRIES_PER_PAGE));
   const currentPage = Math.min(page, pageCount);
@@ -166,15 +162,10 @@ function EntriesTab({
     return (
       <EmptyState
         title="No fields yet"
-        description={canManage ? "Choose what each entry holds in the Fields tab first." : undefined}
+        description={canManage ? "First choose what each entry holds, like a name and a phone number." : undefined}
+        action={canManage ? <Button onClick={onChooseFields}>Choose fields</Button> : undefined}
       />
     );
-  }
-
-  // Errors propagate: the confirm dialog keeps itself open and reports them.
-  async function handleDelete(entryId: string) {
-    await remove.mutateAsync(entryId);
-    toast({ title: "Entry deleted", variant: "success" });
   }
 
   const add = canManage ? (
@@ -188,9 +179,11 @@ function EntriesTab({
 
   if (dataset.entries.length === 0) return <EmptyState title="No entries yet" action={add} />;
 
+  // A field nobody filled in would only be an empty column.
+  const columns = fields.filter((field) => dataset.entries.some((entry) => !isEmpty(entry.values[field.key])));
   // Two columns fit a phone. The rest of an entry goes under its second one.
   const wide = "hidden md:table-cell";
-  const extra = fields.slice(2);
+  const extra = columns.slice(2);
 
   return (
     <Stack gap="md">
@@ -216,70 +209,48 @@ function EntriesTab({
           <Table>
             <TableHeader>
               <TableRow>
-                {fields.map((field, index) => (
+                {columns.map((field, index) => (
                   <TableHead key={field.id} className={index > 1 ? wide : undefined}>
                     {field.label}
                   </TableHead>
                 ))}
                 {canManage ? (
                   <TableHead className="w-px">
-                    <span className="sr-only">Actions</span>
+                    <span className="sr-only">Edit</span>
                   </TableHead>
                 ) : null}
               </TableRow>
             </TableHeader>
             <TableBody>
-              {visible.map((entry) => {
-                const name = entryLabel(entry, fields, dataset.labelFieldKey);
-                return (
-                  <TableRow key={entry.id}>
-                    {fields.map((field, index) => (
+              {visible.map((entry) => (
+                <TableRow key={entry.id}>
+                  {columns.map((field, index) => {
+                    const value = entry.values[field.key];
+                    return (
                       <TableCell
                         key={field.id}
                         className={cn(
-                          index === 0 ? "min-w-20 font-semibold" : index > 1 && "text-muted-foreground",
+                          index === 0 ? "font-semibold" : index > 1 && "text-muted-foreground",
                           index > 1 && wide
                         )}
                       >
-                        <FieldValueDisplay field={field} value={entry.values[field.key]} />
+                        {isEmpty(value) ? null : <FieldValueDisplay field={field} value={value} />}
                         {index === 1 ? <FieldLine columns={extra} values={entry.values} /> : null}
                       </TableCell>
-                    ))}
-                    {canManage ? (
-                      <TableCell>
-                        <div className="flex items-center justify-end gap-1">
-                          <EntryFormDialog
-                            datasetRef={datasetRef}
-                            fields={fields}
-                            entry={entry}
-                            trigger={
-                              <IconButton size="sm" variant="ghost" label={`Edit ${name}`}>
-                                <Pencil />
-                              </IconButton>
-                            }
-                          />
-                          <IconButton
-                            size="sm"
-                            variant="ghost"
-                            label={`Delete ${name}`}
-                            onClick={() =>
-                              confirm({
-                                title: `Delete ${name}?`,
-                                description: "Records keep what was filled in from it.",
-                                confirmLabel: "Delete entry",
-                                destructive: true,
-                                onConfirm: () => handleDelete(entry.id)
-                              })
-                            }
-                          >
-                            <Trash2 />
-                          </IconButton>
-                        </div>
-                      </TableCell>
-                    ) : null}
-                  </TableRow>
-                );
-              })}
+                    );
+                  })}
+                  {canManage ? (
+                    <TableCell className="pl-0">
+                      <EntryFormDialog
+                        datasetRef={datasetRef}
+                        fields={fields}
+                        entry={entry}
+                        name={entryLabel(entry, fields, dataset.labelFieldKey)}
+                      />
+                    </TableCell>
+                  ) : null}
+                </TableRow>
+              ))}
             </TableBody>
           </Table>
         </Card>
@@ -294,7 +265,6 @@ function EntriesTab({
         />
       ) : null}
 
-      {dialog}
     </Stack>
   );
 }
@@ -328,7 +298,7 @@ function DatasetSettingsTab({
         description: next.description || null,
         labelFieldKey: next.labelFieldKey || null
       },
-      { onSuccess: () => toast({ title: "Dataset updated", variant: "success" }) }
+      { onSuccess: () => toast({ title: "List saved", variant: "success" }) }
     );
   }
 
@@ -343,7 +313,7 @@ function DatasetSettingsTab({
       <form onSubmit={handleSave} className="flex flex-col gap-4">
         {update.isError ? (
           <Alert variant="destructive">
-            <AlertTitle>Couldn't save the dataset</AlertTitle>
+            <AlertTitle>Couldn't save the list</AlertTitle>
             <AlertDescription>{errorMessage(update.error)}</AlertDescription>
           </Alert>
         ) : null}
@@ -371,7 +341,7 @@ function DatasetSettingsTab({
             </FieldControl>
           </Field>
           <Field>
-            <FieldLabel>Name entries by</FieldLabel>
+            <FieldLabel>Call entries by</FieldLabel>
             <Select
               value={draft.labelFieldKey || LABEL_FIELD_AUTO}
               onValueChange={(value) => edit({ labelFieldKey: value === LABEL_FIELD_AUTO ? "" : value })}
@@ -390,7 +360,7 @@ function DatasetSettingsTab({
                 ))}
               </SelectContent>
             </Select>
-            <FieldDescription>What you see when picking an entry on a citation or arrest.</FieldDescription>
+            <FieldDescription>What people see when they pick an entry on a form.</FieldDescription>
           </Field>
         </Card>
         <SaveBar
@@ -404,7 +374,7 @@ function DatasetSettingsTab({
       {dataset.kind === "custom" ? (
         <DeleteSection
           name={dataset.name}
-          noun="dataset"
+          noun="list"
           consequence="Its fields and every entry go with it."
           onDelete={handleDelete}
         />

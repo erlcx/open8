@@ -24,7 +24,7 @@ import {
 import { useCreateDataset } from "../../lib/datasets";
 import { errorMessage } from "@open8/api-client";
 
-/** Create a custom dataset. The penal code and 10-codes datasets are built in. */
+/** Makes a list of the community's own. The penal code and 10-codes are already there. */
 export function DatasetFormDialog() {
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -62,7 +62,7 @@ export function DatasetFormDialog() {
         onSuccess: (dataset) => {
           toast({ title: `Created ${dataset.name}`, variant: "success" });
           handleOpenChange(false);
-          navigate(`/settings/lists/${dataset.slug}`);
+          navigate(`/settings/lists/${dataset.slug}?tab=fields`);
         }
       }
     );
@@ -72,20 +72,20 @@ export function DatasetFormDialog() {
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button>
-          New dataset
+          New list
         </Button>
       </DialogTrigger>
       <DialogContent>
         <form onSubmit={handleSubmit} noValidate>
           <Stack gap="md">
             <DialogHeader>
-              <DialogTitle>New dataset</DialogTitle>
-              <DialogDescription>A list your staff look things up in. Next you choose its fields.</DialogDescription>
+              <DialogTitle>New list</DialogTitle>
+              <DialogDescription>Something to pick from on a form, or to look up. Next you choose what each entry holds.</DialogDescription>
             </DialogHeader>
 
             {create.isError ? (
               <Alert variant="destructive">
-                <AlertTitle>Couldn't create the dataset</AlertTitle>
+                <AlertTitle>Couldn't create the list</AlertTitle>
                 <AlertDescription>{errorMessage(create.error)}</AlertDescription>
               </Alert>
             ) : null}
@@ -122,7 +122,7 @@ export function DatasetFormDialog() {
                 Cancel
               </Button>
               <Button type="submit" loading={create.isPending}>
-                Create dataset
+                Create list
               </Button>
             </DialogFooter>
           </Stack>

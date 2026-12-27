@@ -27,22 +27,20 @@ export function DatasetsPage() {
 
   if (!viewer.canReadDatasets) {
     return (
-      <Forbidden
-        description="You don't have permission to view this community's datasets."
-      />
+      <Forbidden description="Your ranks don't let you see the penal code and lists." />
     );
   }
 
   return (
     <Stack gap="lg">
       <PageHeader
-        title="Datasets"
+        title="Penal code and lists"
         count={query.data?.length}
         actions={viewer.canManageDatasets ? <DatasetFormDialog /> : null}
       />
 
       {query.isPending ? (
-        <LoadingState label="Loading datasets…" />
+        <LoadingState label="Loading lists…" />
       ) : query.isError ? (
         isForbidden(query.error) ? (
           <Forbidden />
@@ -50,14 +48,14 @@ export function DatasetsPage() {
           <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
         )
       ) : query.data.length === 0 ? (
-        <EmptyState title="No datasets yet" />
+        <EmptyState title="No lists yet" />
       ) : (
         <Card>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Dataset</TableHead>
-                <TableHead className="w-32">Entries</TableHead>
+                <TableHead>List</TableHead>
+                <TableHead className="w-24">Entries</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

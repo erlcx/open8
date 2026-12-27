@@ -24,7 +24,7 @@ import {
 import { useCreateLicenseType } from "../../lib/licenses";
 import { errorMessage } from "@open8/api-client";
 
-/** Create an owner-defined license type, then configure its fields on the detail page. */
+/** Makes a license, then opens it to choose what it says. */
 export function LicenseTypeFormDialog() {
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -72,20 +72,20 @@ export function LicenseTypeFormDialog() {
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button>
-          New license type
+          New license
         </Button>
       </DialogTrigger>
       <DialogContent>
         <form onSubmit={handleSubmit} noValidate>
           <Stack gap="md">
             <DialogHeader>
-              <DialogTitle>New license type</DialogTitle>
+              <DialogTitle>New license</DialogTitle>
               <DialogDescription>Next you choose what's written on it.</DialogDescription>
             </DialogHeader>
 
             {create.isError ? (
               <Alert variant="destructive">
-                <AlertTitle>Couldn't create the license type</AlertTitle>
+                <AlertTitle>Couldn't create the license</AlertTitle>
                 <AlertDescription>{errorMessage(create.error)}</AlertDescription>
               </Alert>
             ) : null}
@@ -122,7 +122,7 @@ export function LicenseTypeFormDialog() {
                 Cancel
               </Button>
               <Button type="submit" loading={create.isPending}>
-                Create license type
+                Create license
               </Button>
             </DialogFooter>
           </Stack>

@@ -10,6 +10,7 @@ import {
   DialogTrigger,
   EmptyState,
   ErrorState,
+  Forbidden,
   LoadingState,
   Stack,
   useToast
@@ -23,15 +24,15 @@ interface TemplatePickerDialogProps {
   category: TemplateCategory;
   /** Restrict record-field templates to one record type. */
   recordType?: FirstClassRecordType;
-  /** Restrict dataset templates to one built-in kind. */
+  /** Restrict list templates to one built-in kind. */
   datasetKind?: BuiltInDatasetKind;
-  /** Runs after a successful apply (e.g. navigate to a created license type). */
+  /** Runs after a successful apply (e.g. navigate to a created license). */
   onApplied?: (result: ApplyTemplateResult) => void;
 }
 
 const DESCRIPTIONS: Record<TemplateCategory, string> = {
   record_fields: "Adds the fields below. Fields you already have stay as they are.",
-  license_type: "Makes a new license type with these fields. You can change them after.",
+  license_type: "Makes a new license with these fields. You can change them after.",
   dataset: "Adds the entries below. Entries you already have stay as they are."
 };
 
@@ -84,7 +85,7 @@ export function TemplatePickerDialog({
             <LoadingState label="Loading templates…" />
           ) : query.isError ? (
             isForbidden(query.error) ? (
-              <ErrorState title="No access" description="You don't have permission to use templates." />
+              <Forbidden description="Your ranks don't let you use templates." />
             ) : (
               <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
             )

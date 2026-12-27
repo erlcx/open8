@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { cn } from "@open8/ui";
 
 import { api, type FieldDefinition } from "../../lib/api";
 import { formatDate, formatDateTime } from "../../lib/format";
@@ -8,9 +9,12 @@ import { getSelectOptions } from "./field-meta";
 /** Whether a field's value can be written out as text. */
 export const isReadable = (field: FieldDefinition) => field.type !== "image" && field.type !== "lookup";
 
+export const isEmpty = (value: unknown) =>
+  value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0);
+
 /** A stored value the way a person writes it, or null when there is none. */
 export function formatFieldValue(field: FieldDefinition, value: unknown): string | null {
-  if (value === undefined || value === null || value === "") return null;
+  if (isEmpty(value)) return null;
 
   switch (field.type) {
     case "boolean":
@@ -44,7 +48,17 @@ function formatMoney(amount: number, currency: unknown): string {
   });
 }
 
-/** A stored value: text, a picture, or the name of the dataset entry it points at. */
+/** "$" for "USD". */
+export function currencySymbol(currency: string): string {
+  const parts = new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency,
+    currencyDisplay: "narrowSymbol"
+  }).formatToParts(0);
+  return parts.find(({ type }) => type === "currency")?.value ?? currency;
+}
+
+/** A stored value: text, a picture, or the name of the list entry it points at. */
 export function FieldValueDisplay({ field, value }: { field: FieldDefinition; value: unknown }) {
   if (typeof value === "string" && value !== "") {
     if (field.type === "image") {
@@ -55,8 +69,11 @@ export function FieldValueDisplay({ field, value }: { field: FieldDefinition; va
     }
   }
   const text = isReadable(field) ? formatFieldValue(field, value) : null;
-  if (text === null) return <span className="text-muted-foreground">—</span>;
-  return <span className="whitespace-pre-line tabular-nums">{text}</span>;
+  if (text === null) return <span className="text-muted-foreground">Not filled in</span>;
+  // Codes and amounts stay on one line.
+  return (
+    <span className={cn("tabular-nums", text.length < 12 ? "whitespace-pre" : "whitespace-pre-line")}>{text}</span>
+  );
 }
 
 function LookupValue({ datasetId, entryId }: { datasetId: unknown; entryId: string }) {
@@ -71,7 +88,7 @@ function LookupValue({ datasetId, entryId }: { datasetId: unknown; entryId: stri
   }
   return (
     <span className="text-muted-foreground">
-      {dataset.isLoading ? "Loading…" : dataset.isError ? "Couldn't load the entry" : "Removed entry"}
+      {dataset.isLoading ? "Loading…" : dataset.isError ? "Couldn't load the entry" : "Deleted entry"}
     </span>
   );
 }

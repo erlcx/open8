@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Pencil } from "lucide-react";
 import {
   Alert,
   AlertDescription,
@@ -10,12 +11,14 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
+  IconButton,
   Stack,
   useToast
 } from "@open8/ui";
 
 import type { DatasetEntry, FieldDefinition } from "../../lib/api";
-import { useCreateDatasetEntry, useUpdateDatasetEntry } from "../../lib/datasets";
+import { useCreateDatasetEntry, useDeleteDatasetEntry, useUpdateDatasetEntry } from "../../lib/datasets";
+import { useConfirm } from "../../lib/use-confirm";
 import { errorMessage } from "@open8/api-client";
 import { FieldValueForm, type FieldValues } from "./field-value-form";
 
@@ -24,22 +27,25 @@ interface EntryFormDialogProps {
   fields: FieldDefinition[];
   /** When provided, edits this entry instead of creating one. */
   entry?: DatasetEntry;
-  trigger?: React.ReactNode;
+  /** What that entry is called. */
+  name?: string;
 }
 
-export function EntryFormDialog({ trigger, ...form }: EntryFormDialogProps) {
+export function EntryFormDialog(form: EntryFormDialogProps) {
   const [open, setOpen] = useState(false);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        {trigger ?? (
-          <Button>
-            Add entry
-          </Button>
+        {form.entry ? (
+          <IconButton size="sm" label={`Edit ${form.name}`}>
+            <Pencil aria-hidden />
+          </IconButton>
+        ) : (
+          <Button>Add entry</Button>
         )}
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <EntryForm {...form} onClose={() => setOpen(false)} />
       </DialogContent>
     </Dialog>
@@ -51,12 +57,15 @@ function EntryForm({
   datasetRef,
   fields,
   entry,
+  name,
   onClose
-}: Omit<EntryFormDialogProps, "trigger"> & { onClose: () => void }) {
+}: EntryFormDialogProps & { onClose: () => void }) {
   const isEdit = Boolean(entry);
   const { toast } = useToast();
   const create = useCreateDatasetEntry(datasetRef);
   const update = useUpdateDatasetEntry(datasetRef);
+  const remove = useDeleteDatasetEntry(datasetRef);
+  const { confirm, dialog } = useConfirm();
   const mutation = isEdit ? update : create;
 
   const [values, setValues] = useState<FieldValues>(entry?.values ?? {});
@@ -68,7 +77,7 @@ function EntryForm({
         { entryId: entry.id, values },
         {
           onSuccess: () => {
-            toast({ title: "Entry updated", variant: "success" });
+            toast({ title: "Entry saved", variant: "success" });
             onClose();
           }
         }
@@ -87,7 +96,7 @@ function EntryForm({
     <form onSubmit={handleSubmit} noValidate>
       <Stack gap="md">
         <DialogHeader>
-          <DialogTitle>{isEdit ? "Edit entry" : "Add entry"}</DialogTitle>
+          <DialogTitle>{isEdit ? `Edit ${name}` : "Add entry"}</DialogTitle>
         </DialogHeader>
 
         {mutation.isError ? (
@@ -100,6 +109,30 @@ function EntryForm({
         <FieldValueForm fields={fields} values={values} onChange={setValues} />
 
         <DialogFooter>
+          {entry ? (
+            <Button
+              type="button"
+              variant="ghost"
+              className="text-destructive hover:text-destructive sm:mr-auto"
+              disabled={mutation.isPending}
+              onClick={() =>
+                confirm({
+                  title: `Delete ${name}?`,
+                  description: "Records keep what was filled in from it.",
+                  confirmLabel: "Delete entry",
+                  destructive: true,
+                  // Errors propagate: the question stays open and reports them.
+                  onConfirm: async () => {
+                    await remove.mutateAsync(entry.id);
+                    toast({ title: `Deleted ${name}`, variant: "success" });
+                    onClose();
+                  }
+                })
+              }
+            >
+              Delete entry
+            </Button>
+          ) : null}
           <Button type="button" variant="outline" onClick={onClose} disabled={mutation.isPending}>
             Cancel
           </Button>
@@ -108,6 +141,7 @@ function EntryForm({
           </Button>
         </DialogFooter>
       </Stack>
+      {dialog}
     </form>
   );
 }

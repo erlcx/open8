@@ -19,27 +19,25 @@ export function RecordSchemaPage() {
   // the URL is bad (the invalid case bails out just below).
   const fields = useRecordFields(valid ? recordType : "character");
   const datasets = useDatasets();
-  usePageTitle(valid ? `${RECORD_TYPE_BY_KEY[recordType].label} fields` : undefined);
+  usePageTitle(valid ? `${RECORD_TYPE_BY_KEY[recordType].label} form` : undefined);
 
   if (!valid) {
-    return <ErrorState title="Unknown record type" description="This record type doesn't exist." />;
+    return <ErrorState title="There's no form like that" />;
   }
 
   const meta = RECORD_TYPE_BY_KEY[recordType];
 
   if (!viewer.canReadSchemas) {
     return (
-      <Forbidden
-        description="You don't have permission to view this community's record schemas."
-      />
+      <Forbidden description="Your ranks don't let you see the record forms." />
     );
   }
 
   return (
     <Stack gap="lg">
       <PageHeader
-        breadcrumb={<BackLink to="/settings/record-forms">Record schemas</BackLink>}
-        title={`${meta.label} fields`}
+        breadcrumb={<BackLink to="/settings/record-forms">Record forms</BackLink>}
+        title={`${meta.label} form`}
         actions={
           viewer.canManageSchemas ? (
             <TemplatePickerDialog category="record_fields" recordType={recordType} />

@@ -21,22 +21,20 @@ export function RecordSchemasPage() {
 
   if (!viewer.canReadSchemas) {
     return (
-      <Forbidden
-        description="You don't have permission to view this community's record schemas."
-      />
+      <Forbidden description="Your ranks don't let you see the record forms." />
     );
   }
 
   return (
     <Stack gap="lg">
-      <PageHeader title="Record schemas" />
+      <PageHeader title="Record forms" />
 
       <Card>
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Record</TableHead>
-              <TableHead className="w-32">Fields</TableHead>
+              <TableHead>Form</TableHead>
+              <TableHead className="w-24">Fields</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -62,7 +60,7 @@ function RecordTypeRow({ meta }: { meta: RecordTypeMeta }) {
         >
           <span className="font-semibold group-hover:underline">{meta.label}</span>
           {fields.data ? (
-            <span className="line-clamp-1 text-[13px] text-muted-foreground">
+            <span className="line-clamp-2 text-[13px] text-muted-foreground">
               {fields.data.map((field) => field.label).join(", ")}
             </span>
           ) : null}

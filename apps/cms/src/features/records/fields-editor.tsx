@@ -18,12 +18,12 @@ import { useDeleteField, useReorderFields, type FieldScopeRef } from "../../lib/
 import { errorMessage } from "@open8/api-client";
 import { useConfirm } from "../../lib/use-confirm";
 import { FieldFormDialog } from "./field-form-dialog";
-import { FIELD_NOUNS, FIELD_TYPE_LABELS, configSummary, type FieldNoun } from "./field-meta";
+import { FIELD_NOUNS, describeType, type FieldNoun } from "./field-meta";
 
 interface FieldsEditorProps {
   scope: FieldScopeRef;
   fields: FieldDefinition[];
-  /** Datasets, for resolving lookup binding names in config summaries. */
+  /** The community's lists, to name the one a field picks from. */
   datasets: DatasetListItem[];
   canManage: boolean;
   /** What these are called here. Applications call them questions; see {@link FIELD_NOUNS}. */
@@ -31,10 +31,8 @@ interface FieldsEditorProps {
 }
 
 /**
- * The custom-field schema editor: an ordered list of field definitions with
- * reorder, edit, and remove. Shared by record-type configuration, the dataset
- * "Fields" tab, license types and application forms — the {@link FieldScopeRef}
- * and the {@link FieldNoun} are the only differences.
+ * What a form asks for, in order. Shared by record forms, lists, licenses and applications;
+ * the {@link FieldScopeRef} and the {@link FieldNoun} are the only differences.
  */
 export function FieldsEditor({
   scope,
@@ -65,7 +63,7 @@ export function FieldsEditor({
   // Errors propagate: the confirm dialog keeps itself open and reports them.
   async function handleDelete(field: FieldDefinition) {
     await remove.mutateAsync(field.id);
-    toast({ title: `Removed ${field.label}`, variant: "success" });
+    toast({ title: `Deleted ${field.label}`, variant: "success" });
   }
 
   if (ordered.length === 0) {
@@ -91,7 +89,7 @@ export function FieldsEditor({
         <TableHeader>
           <TableRow>
             <TableHead>{words.one}</TableHead>
-            <TableHead className="hidden sm:table-cell">Type</TableHead>
+            <TableHead className="hidden sm:table-cell">Answer</TableHead>
             {canManage ? (
               <TableHead className="w-px">
                 <span className="sr-only">Actions</span>
@@ -101,9 +99,7 @@ export function FieldsEditor({
         </TableHeader>
         <TableBody>
           {ordered.map((field, index) => {
-            const type = [FIELD_TYPE_LABELS[field.type], configSummary(field, datasets)]
-              .filter(Boolean)
-              .join(", ");
+            const type = describeType(field, datasets);
             return (
               <TableRow key={field.id}>
                 <TableCell>

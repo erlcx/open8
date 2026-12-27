@@ -5,28 +5,13 @@ export interface RecordTypeMeta {
   label: string;
 }
 
-/** The five first-class record types owners configure custom fields for. */
+/** The forms people fill in, in the order they show up in the CAD. */
 export const RECORD_TYPES: RecordTypeMeta[] = [
-  {
-    type: "character",
-    label: "Character"
-  },
-  {
-    type: "vehicle",
-    label: "Vehicle"
-  },
-  {
-    type: "citation",
-    label: "Citation"
-  },
-  {
-    type: "warrant",
-    label: "Warrant"
-  },
-  {
-    type: "arrest",
-    label: "Arrest"
-  }
+  { type: "character", label: "Character" },
+  { type: "vehicle", label: "Vehicle" },
+  { type: "citation", label: "Citation" },
+  { type: "warrant", label: "Warrant" },
+  { type: "arrest", label: "Arrest" }
 ];
 
 export const RECORD_TYPE_BY_KEY = Object.fromEntries(

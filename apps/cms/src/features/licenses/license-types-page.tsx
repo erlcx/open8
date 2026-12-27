@@ -29,16 +29,14 @@ export function LicenseTypesPage() {
 
   if (!viewer.canReadSchemas) {
     return (
-      <Forbidden
-        description="You don't have permission to view this community's license types."
-      />
+      <Forbidden description="Your ranks don't let you see the licenses." />
     );
   }
 
   return (
     <Stack gap="lg">
       <PageHeader
-        title="License types"
+        title="Licenses"
         count={query.data?.length}
         actions={
           viewer.canManageSchemas ? (
@@ -58,7 +56,7 @@ export function LicenseTypesPage() {
       />
 
       {query.isPending ? (
-        <LoadingState label="Loading license types…" />
+        <LoadingState label="Loading licenses…" />
       ) : query.isError ? (
         isForbidden(query.error) ? (
           <Forbidden />
@@ -66,14 +64,14 @@ export function LicenseTypesPage() {
           <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
         )
       ) : query.data.length === 0 ? (
-        <EmptyState title="No license types yet" />
+        <EmptyState title="No licenses yet" />
       ) : (
         <Card>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>License type</TableHead>
-                <TableHead className="w-32">Fields</TableHead>
+                <TableHead>License</TableHead>
+                <TableHead className="w-24">Fields</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

@@ -3,23 +3,20 @@ import type { FieldType } from "@open8/types";
 import type { AutoFillRule, DatasetListItem, FieldDefinition, SelectOption } from "../../lib/api";
 
 /**
- * What one of these is called in the surface being edited. Records, datasets and
- * licenses build *fields*, each with a *label*. An application builds *questions* —
- * "Label" gave the person writing an application form no idea that the box they
- * were typing in was the question applicants would read.
+ * What one of these is called where it's edited. Records, lists and licenses have *fields*,
+ * each with a *name*. An application has *questions*.
  */
 export type FieldNoun = "field" | "question";
 
 export const FIELD_NOUNS: Record<
   FieldNoun,
   {
-    /** Column header over the list, and the word in "Add …". */
     one: string;
     add: string;
-    addTitle: string;
-    editTitle: string;
-    /** The text input people type the wording into. */
+    edit: string;
+    /** The box people type the wording into, and what to say when it's empty. */
     labelField: string;
+    missing: string;
     placeholder: string;
     emptyTitle: string;
   }
@@ -27,44 +24,34 @@ export const FIELD_NOUNS: Record<
   field: {
     one: "Field",
     add: "Add field",
-    addTitle: "Add field",
-    editTitle: "Edit field",
-    labelField: "Label",
+    edit: "Edit field",
+    labelField: "Name",
+    missing: "Enter a name.",
     placeholder: "Date of birth",
     emptyTitle: "No fields yet"
   },
   question: {
     one: "Question",
     add: "Add question",
-    addTitle: "Add question",
-    editTitle: "Edit question",
+    edit: "Edit question",
     labelField: "Question",
+    missing: "Write the question.",
     placeholder: "Why do you want to join?",
     emptyTitle: "No questions yet"
   }
 };
 
-export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
-  text: "Text",
-  number: "Number",
-  money: "Money",
-  date: "Date",
-  boolean: "Yes / No",
-  select: "Choice",
-  lookup: "Dataset entry",
-  image: "Image"
+/** The kinds of answer, most used first. */
+export const FIELD_TYPES: Record<FieldType, { label: string; example: string }> = {
+  text: { label: "Text", example: "Main Street" },
+  select: { label: "Choice", example: "Valid or suspended" },
+  lookup: { label: "From a list", example: "An offense" },
+  number: { label: "Number", example: "42" },
+  money: { label: "Money", example: "$250" },
+  date: { label: "Date", example: "Mar 12, 2026" },
+  boolean: { label: "Yes or no", example: "" },
+  image: { label: "Picture", example: "A mugshot" }
 };
-
-export const FIELD_TYPE_OPTIONS: { value: FieldType; label: string; description: string }[] = [
-  { value: "text", label: "Text", description: "A line or a longer note." },
-  { value: "number", label: "Number", description: "A number, like a weight." },
-  { value: "money", label: "Money", description: "An amount, like a fine." },
-  { value: "date", label: "Date", description: "A date, optionally with a time." },
-  { value: "boolean", label: "Yes / No", description: "A switch." },
-  { value: "select", label: "Choice", description: "One or more from a list you write." },
-  { value: "lookup", label: "Dataset entry", description: "One entry from a dataset, like an offense from the penal code." },
-  { value: "image", label: "Image", description: "An uploaded picture." }
-];
 
 export function getSelectOptions(config: Record<string, unknown>): SelectOption[] {
   const options = config.options;
@@ -84,26 +71,25 @@ export function getAutoFillRules(config: Record<string, unknown>): AutoFillRule[
   );
 }
 
-/** A short, human description of a field's type-specific config for list rows. */
-export function configSummary(field: FieldDefinition, datasets: DatasetListItem[]): string | null {
-  switch (field.type) {
+/** What kind of answer a field takes, in a few words: "From a list, Penal Code". */
+export function describeType(field: FieldDefinition, lists: DatasetListItem[]): string {
+  return [FIELD_TYPES[field.type].label, detailOf(field, lists)].filter(Boolean).join(", ");
+}
+
+function detailOf({ type, config }: FieldDefinition, lists: DatasetListItem[]): string | null {
+  switch (type) {
     case "money":
-      return typeof field.config.currency === "string" ? field.config.currency : null;
-    case "select": {
-      const count = getSelectOptions(field.config).length;
-      const multiple = field.config.multiple === true ? ", pick several" : "";
-      return `${count} option${count === 1 ? "" : "s"}${multiple}`;
-    }
-    case "lookup": {
-      const dataset = datasets.find((entry) => entry.id === field.config.datasetId);
-      const name = dataset?.name ?? "No dataset chosen";
-      const rules = getAutoFillRules(field.config).length;
-      return rules > 0 ? `${name}, fills in ${rules} more` : name;
-    }
+      return typeof config.currency === "string" && config.currency !== "USD" ? config.currency : null;
+    case "select":
+      return getSelectOptions(config)
+        .map((option) => option.label)
+        .join(" / ");
+    case "lookup":
+      return lists.find((list) => list.id === config.datasetId)?.name ?? null;
     case "text":
-      return field.config.multiline === true ? "several lines" : null;
+      return config.multiline === true ? "several lines" : null;
     case "date":
-      return field.config.includeTime === true ? "with a time" : null;
+      return config.includeTime === true ? "with the time" : null;
     default:
       return null;
   }

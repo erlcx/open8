@@ -30,6 +30,7 @@ import { BackLink } from "../../components/back-link";
 import { DeleteSection } from "../../components/delete-section";
 import { useDraft } from "../../lib/use-draft";
 import { usePageTitle } from "../../lib/use-page-title";
+import { useSearchParamState } from "../../lib/use-search-param";
 import { alreadySaved, useUnsavedChanges } from "../../lib/use-unsaved-changes";
 import { useCommunityContext } from "../communities/community-layout";
 import { FieldsEditor } from "../records/fields-editor";
@@ -40,12 +41,11 @@ export function LicenseTypeDetailPage() {
   const query = useLicenseType(typeRef);
   usePageTitle(query.data?.name);
   const datasets = useDatasets();
+  const [tab, setTab] = useSearchParamState("tab", "fields", { replace: true });
 
   if (!viewer.canReadSchemas) {
     return (
-      <Forbidden
-        description="You don't have permission to view this community's license types."
-      />
+      <Forbidden description="Your ranks don't let you see the licenses." />
     );
   }
 
@@ -53,14 +53,14 @@ export function LicenseTypeDetailPage() {
     <Stack gap="lg">
       {query.data ? (
         <PageHeader
-          breadcrumb={<BackLink to="/settings/licenses">License types</BackLink>}
+          breadcrumb={<BackLink to="/settings/licenses">Licenses</BackLink>}
           title={query.data.name}
           description={query.data.description}
         />
       ) : null}
 
       {query.isPending ? (
-        <LoadingState label="Loading license type…" />
+        <LoadingState label="Loading license…" />
       ) : query.isError ? (
         isForbidden(query.error) ? (
           <Forbidden />
@@ -68,7 +68,7 @@ export function LicenseTypeDetailPage() {
           <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
         )
       ) : (
-        <Tabs defaultValue="fields">
+        <Tabs value={tab} onValueChange={setTab}>
           <TabsList>
             <TabsTrigger value="fields">Fields</TabsTrigger>
             {viewer.canManageSchemas ? <TabsTrigger value="settings">Settings</TabsTrigger> : null}
@@ -118,7 +118,7 @@ function LicenseTypeSettingsTab({
     edit(next);
     update.mutate(
       { ...next, description: next.description || null },
-      { onSuccess: () => toast({ title: "License type updated", variant: "success" }) }
+      { onSuccess: () => toast({ title: "License saved", variant: "success" }) }
     );
   }
 
@@ -133,7 +133,7 @@ function LicenseTypeSettingsTab({
       <form onSubmit={handleSave} className="flex flex-col gap-4">
         {update.isError ? (
           <Alert variant="destructive">
-            <AlertTitle>Couldn't save the license type</AlertTitle>
+            <AlertTitle>Couldn't save the license</AlertTitle>
             <AlertDescription>{errorMessage(update.error)}</AlertDescription>
           </Alert>
         ) : null}
@@ -171,8 +171,8 @@ function LicenseTypeSettingsTab({
 
       <DeleteSection
         name={licenseType.name}
-        noun="license type"
-        consequence="Licenses people already hold stay valid, but nobody can get a new one."
+        noun="license"
+        consequence="People who already have it keep it, but nobody can get a new one."
         onDelete={handleDelete}
       />
     </Stack>

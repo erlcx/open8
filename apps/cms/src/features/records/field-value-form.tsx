@@ -21,6 +21,7 @@ import { isTextFormat, matchesTextFormat, TEXT_VALUE_LIMIT, textFormats } from "
 import { api, type DatasetEntry, type FieldDefinition } from "../../lib/api";
 import { CommunityImagePicker } from "@open8/ui";
 import { entryDetail, entryLabel } from "./entry-label";
+import { currencySymbol } from "./field-value-display";
 import { getAutoFillRules, getSelectOptions } from "./field-meta";
 
 export type FieldValues = Record<string, unknown>;
@@ -136,11 +137,16 @@ function FieldValueInput({ field, value, onChange }: FieldValueInputProps) {
       );
     }
     case "number":
-    case "money":
-      return (
+    case "money": {
+      const symbol =
+        field.type === "money" && typeof field.config.currency === "string"
+          ? currencySymbol(field.config.currency)
+          : null;
+      const input = (
         <FieldControl>
           <Input
             type="number"
+            className={symbol ? "min-w-0 flex-1" : undefined}
             value={typeof value === "number" ? value : ""}
             // The API is the authority on these bounds; mirroring them here just
             // means the spinner and the browser catch it before a failed save.
@@ -148,10 +154,18 @@ function FieldValueInput({ field, value, onChange }: FieldValueInputProps) {
             max={typeof field.config.max === "number" ? field.config.max : undefined}
             step={field.config.integer === true ? 1 : undefined}
             onChange={(event) => onChange(event.target.value === "" ? undefined : Number(event.target.value))}
-            placeholder={field.type === "money" && typeof field.config.currency === "string" ? field.config.currency : undefined}
           />
         </FieldControl>
       );
+      return symbol ? (
+        <span className="flex items-center gap-2 text-sm text-muted-foreground">
+          {symbol}
+          {input}
+        </span>
+      ) : (
+        input
+      );
+    }
     case "date":
       return (
         <FieldControl>
@@ -249,7 +263,7 @@ function LookupValueInput({
   const labelFields = dataset.data?.fields ?? [];
 
   if (!datasetId) {
-    return <FieldDescription>No dataset is chosen for this field yet.</FieldDescription>;
+    return <FieldDescription>No list is chosen for this field yet.</FieldDescription>;
   }
   if (dataset.isError) {
     return (
