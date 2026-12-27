@@ -159,7 +159,7 @@ function LoginPageView({
         </div>
       </main>
 
-      <footer className="mx-auto w-full max-w-xs pb-6 text-xs text-muted-foreground">
+      <footer className="mx-auto w-full max-w-xs pb-6 text-center text-xs text-muted-foreground">
         <a
           href={SOURCE_URL}
           target="_blank"
