@@ -1,8 +1,10 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { and, eq, gt, lt, ne } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, ne } from "drizzle-orm";
+import { isInternalSecret } from "@open8/service-config";
 import { db, ensurePlatformAccountForAuthUser, recordAuditLog, schema } from "@open8/db";
 
+import { findCommunity } from "../lib/access";
 import { env } from "../lib/env";
 import { conflict, unauthorized, validationError } from "../lib/errors";
 
@@ -30,10 +32,50 @@ async function resolveToken(token: string) {
   return { session, user };
 }
 
+/**
+ * Uploaded images are public files, so not everyone signed in may store them: active
+ * members, the owner while setting the site up, and people a form asks for an image.
+ */
+async function canUpload(robloxUserId: string): Promise<boolean> {
+  const community = await findCommunity();
+  if (!community) return env.ownerRobloxId !== "" && robloxUserId === env.ownerRobloxId;
+
+  const [membership] = await db
+    .select({ status: schema.communityMemberships.status })
+    .from(schema.communityMemberships)
+    .innerJoin(
+      schema.platformAccounts,
+      eq(schema.communityMemberships.accountId, schema.platformAccounts.id)
+    )
+    .where(eq(schema.platformAccounts.userId, robloxUserId));
+  if (membership?.status === "active") return true;
+  if (membership && membership.status !== "removed") return false;
+  if (community.accessMode !== "application") return false;
+
+  const [imageQuestion] = await db
+    .select({ id: schema.recordFieldDefinitions.id })
+    .from(schema.recordFieldDefinitions)
+    .innerJoin(
+      schema.applicationForms,
+      eq(schema.recordFieldDefinitions.targetId, schema.applicationForms.id)
+    )
+    .where(
+      and(
+        eq(schema.recordFieldDefinitions.recordType, "application_form"),
+        eq(schema.recordFieldDefinitions.type, "image"),
+        eq(schema.applicationForms.kind, "community"),
+        eq(schema.applicationForms.status, "open"),
+        isNull(schema.applicationForms.archivedAt)
+      )
+    )
+    .limit(1);
+  return imageQuestion !== undefined;
+}
+
 export async function registerInternalAuthRoutes(app: FastifyInstance) {
   await app.register(async (internal) => {
     internal.addHook("preHandler", async (request) => {
-      if (request.headers["x-internal-secret"] !== env.internalSecret) {
+      if (!isInternalSecret(request.headers["x-internal-secret"])) {
         throw unauthorized("Invalid internal secret");
       }
     });
@@ -41,6 +83,11 @@ export async function registerInternalAuthRoutes(app: FastifyInstance) {
     internal.get("/internal/auth/users/:id", async (request) => {
       const { id } = request.params as { id: string };
       return { user: (await db.query.user.findFirst({ where: eq(schema.user.id, id) })) ?? null };
+    });
+
+    internal.get("/internal/auth/users/:id/can-upload", async (request) => {
+      const { id } = request.params as { id: string };
+      return { allowed: await canUpload(id) };
     });
 
     internal.post("/internal/auth/login", async (request) => {
@@ -115,7 +162,7 @@ export async function registerInternalAuthRoutes(app: FastifyInstance) {
       const body = (request.body ?? {}) as Record<string, unknown>;
       const token = requiredString(body.token, "token");
       const resolved = await resolveToken(token);
-      if (!resolved) return { accountId: null };
+      if (!resolved) return { accountId: null, unlinkedDiscordUserId: null };
       const account = await ensurePlatformAccountForAuthUser({
         id: resolved.user.id,
         name: resolved.user.name,
@@ -148,7 +195,11 @@ export async function registerInternalAuthRoutes(app: FastifyInstance) {
         objectId: account.id,
         metadata: body.disconnect === true ? {} : { discordUserId, discordUsername }
       });
-      return { accountId: account.id };
+      return {
+        accountId: account.id,
+        unlinkedDiscordUserId:
+          account.discordUserId === discordUserId ? null : account.discordUserId
+      };
     });
   });
 }

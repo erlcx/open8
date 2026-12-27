@@ -11,7 +11,7 @@ import {
 } from "@aws-sdk/client-s3";
 
 import { env } from "./env";
-import { resizeToWebp, type SizeVariant } from "./images";
+import { resizeToWebp, variantLabels, type SizeVariant } from "./images";
 
 const client = new S3Client({
   endpoint: env.s3.endpoint,
@@ -30,14 +30,18 @@ const EXTENSION_BY_TYPE: Record<string, string> = {
   "image/gif": "gif"
 };
 
-export const allowedImageTypes = Object.keys(EXTENSION_BY_TYPE);
-
 const IMMUTABLE_CACHE = "public, max-age=31536000, immutable";
+
+/** Where originals live. Anything else, like the variants stored next to them, isn't served by key. */
+const ORIGINAL_KEY = /^(uploads|avatars|system|branding)(\/\w[\w.-]*)+$/;
+
+export function isOriginalKey(key: string): boolean {
+  return ORIGINAL_KEY.test(key);
+}
 
 /** Generate a collision-free, date-partitioned object key for an upload. */
 export function buildImageKey(contentType: string, prefix = "uploads") {
-  const ext = EXTENSION_BY_TYPE[contentType] ?? "bin";
-  return `${prefix}/${new Date().getUTCFullYear()}/${randomUUID()}.${ext}`;
+  return `${prefix}/${new Date().getUTCFullYear()}/${randomUUID()}.${EXTENSION_BY_TYPE[contentType]}`;
 }
 
 export async function putImage(key: string, body: Buffer, contentType: string) {
@@ -52,8 +56,12 @@ export async function putImage(key: string, body: Buffer, contentType: string) {
   );
 }
 
-export async function deleteObject(key: string) {
-  await client.send(new DeleteObjectCommand({ Bucket: env.s3.bucket, Key: key }));
+/** Delete an image and every size made from it. */
+export async function deleteImage(key: string) {
+  const keys = [key, ...variantLabels.map((label) => variantKey(key, label))];
+  await Promise.all(
+    keys.map((Key) => client.send(new DeleteObjectCommand({ Bucket: env.s3.bucket, Key })))
+  );
 }
 
 /** Store an object with custom metadata (used to stamp system assets with their

@@ -1,23 +1,31 @@
 import "./lib/load-env";
 import type { Readable } from "node:stream";
-import Fastify from "fastify";
+import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import cors from "@fastify/cors";
 import multipart from "@fastify/multipart";
+import { isInternalSecret } from "@open8/service-config";
+import { closeOnSignal, createLimiter, isWriteFromAnotherSite } from "@open8/service-config/server";
 
 import { env } from "./lib/env";
-import { normalizeOriginal, parseSize, resizeToWebp, type SizeVariant } from "./lib/images";
 import {
-  allowedImageTypes,
+  normalizeOriginal,
+  parseSize,
+  resizeToWebp,
+  UnsupportedImageError,
+  type SizeVariant
+} from "./lib/images";
+import {
   buildImageKey,
-  deleteObject,
+  deleteImage,
   getObject,
   getOrCreateVariant,
+  isOriginalKey,
   keyFromPublicUrl,
   publicUrl,
   putImage,
   storageProblem
 } from "./lib/storage";
-import { resolveSession } from "./lib/session";
+import { canUpload, resolveSession } from "./lib/session";
 import {
   listBrandingAssets,
   listSystemAssets,
@@ -57,7 +65,20 @@ function isAllowedIngestUrl(value: string): boolean {
   return ALLOWED_INGEST_HOSTS.some((allowed) => host === allowed || host.endsWith(`.${allowed}`));
 }
 
-const app = Fastify({ logger: true });
+const badImage = (error: unknown) => ({
+  error: {
+    code: "validation_error",
+    message:
+      error instanceof UnsupportedImageError
+        ? "Unsupported image type. Use PNG, JPEG, WebP, or GIF."
+        : "The image could not be processed. It may be damaged or too large."
+  }
+});
+
+/** How many images one account can store. */
+const uploadAllowed = createLimiter(10 * 60_000, 60);
+
+const app = Fastify({ logger: true, trustProxy: "loopback" });
 
 await app.register(cors, {
   origin: env.corsOrigins,
@@ -68,15 +89,30 @@ await app.register(multipart, {
   limits: { fileSize: env.maxUploadBytes, files: 1 }
 });
 
+app.addHook("onRequest", async (request, reply) => {
+  reply.header("x-content-type-options", "nosniff");
+  if (isWriteFromAnotherSite(request)) {
+    return reply
+      .status(403)
+      .send({ error: { code: "forbidden", message: "This request came from another site" } });
+  }
+});
+
+async function requireInternalSecret(request: FastifyRequest, reply: FastifyReply) {
+  if (!isInternalSecret(request.headers["x-internal-secret"])) {
+    return reply
+      .status(401)
+      .send({ error: { code: "unauthorized", message: "Invalid internal secret" } });
+  }
+}
+
 app.get("/health", async () => ({ ok: true, service: "open8-cdn" }));
 
 /** For the CMS status page, asked for by the API. */
-app.get("/v1/internal/status", async (request, reply) => {
-  if (request.headers["x-internal-secret"] !== env.internalSecret) {
-    return reply.status(401).send({ error: { code: "unauthorized", message: "Invalid internal secret" } });
-  }
-  return { missing: [], problem: await storageProblem() };
-});
+app.get("/v1/internal/status", { preHandler: requireInternalSecret }, async () => ({
+  missing: [],
+  problem: await storageProblem()
+}));
 
 /** Platform system-asset catalog (default rank insignia, department icons, and the
  * ER:LC live-map image) resolved to stable public URLs. Public, read-only metadata;
@@ -98,16 +134,20 @@ app.post("/v1/images", async (request, reply) => {
   if (!session) {
     return reply.status(401).send({ error: { code: "unauthorized", message: "Sign in to upload images" } });
   }
+  if (!(await canUpload(session.user.id))) {
+    return reply
+      .status(403)
+      .send({ error: { code: "forbidden", message: "Only members can upload images" } });
+  }
+  if (!uploadAllowed(session.user.id)) {
+    return reply.status(429).send({
+      error: { code: "rate_limited", message: "That's a lot of images. Try again in a few minutes." }
+    });
+  }
 
   const file = await request.file();
   if (!file) {
     return reply.status(400).send({ error: { code: "validation_error", message: "No file was uploaded" } });
-  }
-
-  if (!allowedImageTypes.includes(file.mimetype)) {
-    return reply
-      .status(400)
-      .send({ error: { code: "validation_error", message: "Unsupported image type. Use PNG, JPEG, WebP, or GIF." } });
   }
 
   let buffer: Buffer;
@@ -119,18 +159,16 @@ app.post("/v1/images", async (request, reply) => {
       .send({ error: { code: "payload_too_large", message: "Image exceeds the maximum upload size" } });
   }
 
-  let normalized: Buffer;
+  let image: Awaited<ReturnType<typeof normalizeOriginal>>;
   try {
-    normalized = await normalizeOriginal(buffer, file.mimetype);
+    image = await normalizeOriginal(buffer);
   } catch (err) {
     request.log.error({ err }, "failed to process upload");
-    return reply
-      .status(400)
-      .send({ error: { code: "validation_error", message: "The image could not be processed" } });
+    return reply.status(400).send(badImage(err));
   }
 
-  const key = buildImageKey(file.mimetype);
-  await putImage(key, normalized, file.mimetype);
+  const key = buildImageKey(image.contentType);
+  await putImage(key, image.body, image.contentType);
 
   return reply.status(201).send({ key, url: publicUrl(key) });
 });
@@ -138,11 +176,7 @@ app.post("/v1/images", async (request, reply) => {
 /** Internal, secret-gated server-to-server route: cache an external image (a
  * Roblox avatar) into our bucket and optionally delete a previously-stored copy
  * so it refreshes. Not for browser callers — protected by a shared secret. */
-app.post("/v1/internal/images/ingest", async (request, reply) => {
-  if (request.headers["x-internal-secret"] !== env.internalSecret) {
-    return reply.status(401).send({ error: { code: "unauthorized", message: "Invalid internal secret" } });
-  }
-
+app.post("/v1/internal/images/ingest", { preHandler: requireInternalSecret }, async (request, reply) => {
   const body = (typeof request.body === "object" && request.body ? request.body : {}) as {
     url?: unknown;
     replaces?: unknown;
@@ -158,7 +192,8 @@ app.post("/v1/internal/images/ingest", async (request, reply) => {
 
   let response: Response;
   try {
-    response = await fetch(sourceUrl);
+    // A redirect could leave the allowed hosts.
+    response = await fetch(sourceUrl, { redirect: "error", signal: AbortSignal.timeout(10_000) });
   } catch (err) {
     request.log.error({ err }, "failed to fetch source image");
     return reply.status(502).send({ error: { code: "fetch_failed", message: "Could not fetch the source image" } });
@@ -169,13 +204,6 @@ app.post("/v1/internal/images/ingest", async (request, reply) => {
       .send({ error: { code: "fetch_failed", message: `Source responded ${response.status}` } });
   }
 
-  const contentType = (response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
-  if (!allowedImageTypes.includes(contentType)) {
-    return reply
-      .status(400)
-      .send({ error: { code: "validation_error", message: "Unsupported image type" } });
-  }
-
   const buffer = Buffer.from(await response.arrayBuffer());
   if (buffer.length > env.maxUploadBytes) {
     return reply
@@ -183,25 +211,23 @@ app.post("/v1/internal/images/ingest", async (request, reply) => {
       .send({ error: { code: "payload_too_large", message: "Image exceeds the maximum size" } });
   }
 
-  let normalized: Buffer;
+  let image: Awaited<ReturnType<typeof normalizeOriginal>>;
   try {
-    normalized = await normalizeOriginal(buffer, contentType);
+    image = await normalizeOriginal(buffer);
   } catch (err) {
     request.log.error({ err }, "failed to process source image");
-    return reply
-      .status(400)
-      .send({ error: { code: "validation_error", message: "The image could not be processed" } });
+    return reply.status(400).send(badImage(err));
   }
 
-  const key = buildImageKey(contentType, "avatars");
-  await putImage(key, normalized, contentType);
+  const key = buildImageKey(image.contentType, "avatars");
+  await putImage(key, image.body, image.contentType);
 
   // Best-effort cleanup of the prior copy, but only when it's one of ours.
   if (replaces) {
     const oldKey = keyFromPublicUrl(replaces);
     if (oldKey && oldKey !== key) {
       try {
-        await deleteObject(oldKey);
+        await deleteImage(oldKey);
       } catch (err) {
         request.log.warn({ err, key: oldKey }, "failed to delete replaced image");
       }
@@ -211,12 +237,11 @@ app.post("/v1/internal/images/ingest", async (request, reply) => {
   return reply.status(201).send({ key, url: publicUrl(key) });
 });
 
-/** Public image serving. Supports `?size=` to
- * fetch a derived WebP variant (named preset, bare width, or `WxH`); variants
- * are generated on first request and cached in S3 thereafter. */
+/** Public image serving. `?size=` fetches a smaller WebP variant, generated on the first
+ * request and cached in S3 thereafter. */
 app.get("/*", async (request, reply) => {
   const key = (request.params as Record<string, string>)["*"];
-  if (!key) {
+  if (!isOriginalKey(key)) {
     return reply.status(404).send(notFound);
   }
 
@@ -295,6 +320,8 @@ app.listen({
   host: "0.0.0.0",
   port: env.port
 });
+
+closeOnSignal(() => app.close());
 
 // Copy the packaged system and branding assets into the bucket in the background.
 // Deliberately not awaited so it never blocks or delays startup: until it finishes

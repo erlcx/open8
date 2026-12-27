@@ -4,6 +4,8 @@ export const env = {
   port: Number(process.env.PORT ?? 4002),
   /** Auth service used to validate the uploader's session. */
   authServiceUrl: serviceUrl("AUTH_SERVICE_URL"),
+  /** Platform API, which knows who may upload. */
+  apiServiceUrl: serviceUrl("API_SERVICE_URL"),
   corsOrigins: siteOrigins,
   /** Required on the server-to-server internal routes (e.g. caching a Roblox avatar). */
   internalSecret,

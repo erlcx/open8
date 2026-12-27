@@ -19,7 +19,8 @@ export async function resolveSession(request: FastifyRequest): Promise<AuthSessi
         cookie: request.headers.cookie ?? "",
         authorization: request.headers.authorization ?? "",
         "x-forwarded-for": request.ip
-      }
+      },
+      signal: AbortSignal.timeout(10_000)
     });
   } catch {
     return null;
@@ -30,4 +31,17 @@ export async function resolveSession(request: FastifyRequest): Promise<AuthSessi
   }
 
   return (await response.json()) as AuthSessionResponse;
+}
+
+/** Ask the platform API whether this person may store images. */
+export async function canUpload(userId: string): Promise<boolean> {
+  const response = await fetch(
+    `${env.apiServiceUrl}/internal/auth/users/${encodeURIComponent(userId)}/can-upload`,
+    {
+      headers: { "x-internal-secret": env.internalSecret },
+      signal: AbortSignal.timeout(10_000)
+    }
+  );
+  if (!response.ok) throw new Error(`Upload check failed with status ${response.status}`);
+  return ((await response.json()) as { allowed: boolean }).allowed;
 }
