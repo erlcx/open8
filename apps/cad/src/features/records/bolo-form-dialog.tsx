@@ -12,7 +12,7 @@ import {
 } from "@open8/ui";
 import type { BoloType } from "@open8/types";
 
-import { api, type Bolo, type CivilianSummary, type VehicleSummary } from "../../lib/api";
+import { api, type Bolo, type CharacterName, type VehicleSummary } from "../../lib/api";
 import { toDateTimeInput } from "../../lib/dates";
 import { invalidateBolos } from "../../lib/query";
 import { DialogForm } from "./form-dialog";
@@ -39,7 +39,7 @@ export function BoloForm({
   const queryClient = useQueryClient();
 
   const [type, setType] = useState<BoloType>(bolo?.type ?? subject?.type ?? "person");
-  const [character, setCharacter] = useState<CivilianSummary | null>(null);
+  const [character, setCharacter] = useState<CharacterName | null>(null);
   const [vehicle, setVehicle] = useState<VehicleSummary | null>(null);
   const [title, setTitle] = useState(bolo?.title ?? "");
   const [description, setDescription] = useState(bolo?.description ?? "");

@@ -74,6 +74,7 @@ const readers: Record<string, Role[]> = {
   "/cad/settings/players": admins,
   "/cad/members": admins,
   "/cad/civilians": cadUsers,
+  "/cad/character-names": cadUsers,
   "/cad/vehicles": cadUsers,
   "/cad/records/:recordType": cadUsers,
   "/cad/units": cadUsers,

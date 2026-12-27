@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, ChevronsUpDown } from "lucide-react";
 import {
@@ -10,13 +10,14 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  PersonAvatar,
   Popover,
   PopoverContent,
   PopoverTrigger,
   useFieldControlProps
 } from "@open8/ui";
 
-import { api, type OwnerSummary, type CivilianSummary, type VehicleSummary } from "../../lib/api";
+import { api, type CharacterName, type OwnerSummary, type VehicleSummary } from "../../lib/api";
 import { errorMessage } from "@open8/api-client";
 import { useDebounced } from "../../lib/use-debounced";
 
@@ -24,6 +25,7 @@ interface PickerItem<T> {
   value: string;
   label: string;
   sublabel?: string | null;
+  icon?: ReactNode;
   data: T;
 }
 
@@ -99,6 +101,7 @@ function AsyncPicker<T>({
                       aria-hidden
                       className={`size-4 ${item.value === selectedValue ? "opacity-100" : "opacity-0"}`}
                     />
+                    {item.icon}
                     <span className="flex flex-col">
                       <span>{item.label}</span>
                       {item.sublabel ? (
@@ -145,27 +148,28 @@ export function MemberPicker({
   );
 }
 
-/** Pick a character (for registering a vehicle against its owner). */
+/** Pick a character (who a record, BOLO or vehicle is about). */
 export function CharacterPicker({
   value,
   onChange
 }: {
-  value: CivilianSummary | null;
-  onChange: (character: CivilianSummary) => void;
+  value: CharacterName | null;
+  onChange: (character: CharacterName) => void;
 }) {
   return (
-    <AsyncPicker<CivilianSummary>
+    <AsyncPicker<CharacterName>
       selectedValue={value?.id ?? null}
       selectedLabel={value?.displayName ?? null}
       placeholder="Choose a character"
       emptyText="No matching characters."
       queryKey={["cad", "character-picker"]}
       fetchItems={async (search) => {
-        const result = await api.searchCivilians(search || undefined);
-        return result.characters.map((character) => ({
+        const characters = await api.findCharacters(search || undefined);
+        return characters.map((character) => ({
           value: character.id,
           label: character.displayName,
-          sublabel: character.owner.displayName,
+          sublabel: character.playedBy,
+          icon: <PersonAvatar name={character.displayName} src={character.idPhotoUrl} size="sm" />,
           data: character
         }));
       }}

@@ -119,6 +119,15 @@ export interface Character {
   updatedAt: string;
 }
 
+/** Enough of a character to pick them in a form. */
+export interface CharacterName {
+  id: string;
+  displayName: string;
+  idPhotoUrl: string | null;
+  /** The member's name. Missing for people who can't look characters up. */
+  playedBy?: string | null;
+}
+
 export interface CivilianSummary extends Character {
   owner: OwnerSummary;
   /** A BOLO is out on them or on a vehicle of theirs. */
@@ -767,6 +776,11 @@ export const api = {
   searchCivilians: (search?: string) =>
     request<{ characters: CivilianSummary[]; fields: FieldDefinition[] }>(
       `/v1/cad/civilians${qs({ search })}`
+    ),
+
+  findCharacters: (search?: string) =>
+    request<{ characters: CharacterName[] }>(`/v1/cad/character-names${qs({ search })}`).then(
+      (res) => res.characters
     ),
 
   getCivilian: (characterId: string) =>

@@ -5,7 +5,9 @@ import { startApi, type TestApi } from "./harness";
 
 const members: Record<string, PermissionKey[]> = {
   detective: ["cad.access", "cad.records.read"],
-  clerk: ["cad.access", "cad.civilians.manage", "cad.vehicles.manage"]
+  clerk: ["cad.access", "cad.civilians.manage", "cad.vehicles.manage"],
+  writer: ["cad.access", "cad.citations.manage"],
+  viewer: ["cad.access"]
 };
 
 let api: TestApi;
@@ -118,5 +120,20 @@ describe("records", () => {
       { action: "vehicle.flagged", metadata: { flag: "Stolen" } },
       { action: "vehicle.created" }
     ]);
+  });
+
+  it("let someone who only writes them find a character by name and photo", async () => {
+    const { id } = await character("Nora Castillo");
+    const search = "/v1/cad/character-names?search=castillo";
+    expect(await api.must("writer", "GET", search)).toEqual({
+      characters: [{ id, displayName: "Nora Castillo", idPhotoUrl: null }]
+    });
+    expect((await api.must("detective", "GET", search)).characters[0].playedBy).toBeTruthy();
+    await api.must("writer", "POST", "/v1/cad/records/citation", { characterId: id, values: {} });
+
+    expect((await api.call("viewer", "GET", search)).status).toBe(403);
+    for (const path of ["/v1/cad/civilians", `/v1/cad/civilians/${id}`]) {
+      expect((await api.call("writer", "GET", path)).status, path).toBe(403);
+    }
   });
 });

@@ -4,7 +4,7 @@ import { Field, FieldControl, FieldLabel, Input } from "@open8/ui";
 
 import {
   api,
-  type CivilianSummary,
+  type CharacterName,
   type FieldDefinition,
   type LeoRecord,
   type LeoRecordType,
@@ -37,7 +37,7 @@ export function RecordForm({
   const isEdit = Boolean(record);
   const queryClient = useQueryClient();
 
-  const [character, setCharacter] = useState<CivilianSummary | null>(null);
+  const [character, setCharacter] = useState<CharacterName | null>(null);
   const [occurredAt, setOccurredAt] = useState(toDateTimeInput(record?.occurredAt ?? new Date()));
   const [values, setValues] = useState<Record<string, unknown>>(record?.values ?? {});
 

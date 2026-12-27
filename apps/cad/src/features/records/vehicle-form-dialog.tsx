@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Field, FieldControl, FieldLabel, Input } from "@open8/ui";
 
-import { api, type CivilianSummary, type FieldDefinition, type Vehicle } from "../../lib/api";
+import { api, type CharacterName, type FieldDefinition, type Vehicle } from "../../lib/api";
 import { DialogForm } from "./form-dialog";
 import { FieldValueForm } from "./field-value-form";
 import { CharacterPicker } from "./pickers";
@@ -26,7 +26,7 @@ export function VehicleForm({
   const isEdit = Boolean(vehicle);
   const queryClient = useQueryClient();
 
-  const [character, setCharacter] = useState<CivilianSummary | null>(null);
+  const [character, setCharacter] = useState<CharacterName | null>(null);
   const [plate, setPlate] = useState(vehicle?.plate ?? "");
   const [values, setValues] = useState<Record<string, unknown>>(vehicle?.values ?? {});
 

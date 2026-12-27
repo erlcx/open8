@@ -129,6 +129,57 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
   );
 
   /**
+   * Finding a character for a form: enough to pick the right one. Whoever may look people up
+   * also sees who plays them.
+   */
+  app.get(
+    "/v1/cad/character-names",
+    async (request: FastifyRequest<{ Querystring: { search?: string } }>) => {
+      const { access } = await requireCadAccess(request, "civilians", "vehicles", ...recordModules);
+      const c = caps(access);
+      const looksUp = c.canReadRecords || c.canManageCivilians;
+      const writes =
+        c.canManageCitations ||
+        c.canManageWarrants ||
+        c.canManageArrests ||
+        c.canManageBolos ||
+        c.canManageVehicles;
+      if (!looksUp && !writes) throw forbidden();
+
+      const search = optionalQueryString(request.query.search, "search", 120);
+      const rows = await db
+        .select({
+          id: schema.characters.id,
+          displayName: schema.characters.displayName,
+          idPhotoUrl: schema.characters.idPhotoUrl,
+          playedBy: schema.platformAccounts.displayName
+        })
+        .from(schema.characters)
+        .innerJoin(
+          schema.communityMemberships,
+          eq(schema.characters.membershipId, schema.communityMemberships.id)
+        )
+        .innerJoin(
+          schema.platformAccounts,
+          eq(schema.communityMemberships.accountId, schema.platformAccounts.id)
+        )
+        .where(
+          and(
+            isNull(schema.characters.archivedAt),
+            search ? ilike(schema.characters.displayName, `%${search}%`) : undefined
+          )
+        )
+        .orderBy(schema.characters.displayName, schema.characters.id)
+        .limit(50);
+      return {
+        characters: rows.map(({ playedBy, ...character }) =>
+          looksUp ? { ...character, playedBy } : character
+        )
+      };
+    }
+  );
+
+  /**
    * A full civilian profile: the character + its configured fields, the owning
    * member (incl. the Roblox id used for the live in-game cross-reference), and
    * the character's associated vehicles, licenses, and records.
