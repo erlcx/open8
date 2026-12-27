@@ -72,6 +72,9 @@
 
   --success: 147 47% 56%;
   --success-foreground: 213 23% 9%;
+  /* A large area filled with it, under white text: you're on air. */
+  --success-solid: 151 57% 27%;
+  --success-solid-foreground: 0 0% 100%;
 
   --warning: 39 77% 60%;
   --warning-foreground: 213 23% 9%;

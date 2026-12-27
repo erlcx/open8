@@ -50,6 +50,8 @@ module.exports = {
         success: {
           DEFAULT: withAlpha("--success"),
           foreground: withAlpha("--success-foreground"),
+          solid: withAlpha("--success-solid"),
+          "solid-foreground": withAlpha("--success-solid-foreground"),
         },
         warning: {
           DEFAULT: withAlpha("--warning"),
