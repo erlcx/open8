@@ -75,7 +75,7 @@ export const defaultCadLists: CadLists = {
     { key: "available", label: "Available", color: "success" },
     { key: "busy", label: "Busy", color: "warning" },
     { key: "en_route", label: "En route", color: "info" },
-    { key: "on_scene", label: "On scene", color: "primary" },
+    { key: "on_scene", label: "On scene", color: "info" },
     { key: "transporting", label: "Transporting", color: "info" },
     { key: "off_duty", label: "Off duty", color: "neutral" }
   ],

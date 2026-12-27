@@ -65,7 +65,11 @@ export async function registerCadFireRoutes(app: FastifyInstance) {
         .select({
           incident: schema.cadIncidentReports,
           authorName: schema.platformAccounts.displayName,
-          departmentName: schema.departments.name,
+          department: {
+            name: schema.departments.name,
+            shortName: schema.departments.shortName,
+            color: schema.departments.color
+          },
           callNumber: schema.cadCalls.callNumber
         })
         .from(schema.cadIncidentReports)
@@ -91,7 +95,7 @@ export async function registerCadFireRoutes(app: FastifyInstance) {
         incidents: rows.map((row) => ({
           ...row.incident,
           authorName: row.authorName,
-          departmentName: row.departmentName,
+          department: row.department,
           callNumber: row.callNumber,
           patientNoteCount: counts.patient.get(row.incident.id) ?? 0,
           rescueLogCount: counts.rescue.get(row.incident.id) ?? 0
@@ -154,7 +158,9 @@ export async function registerCadFireRoutes(app: FastifyInstance) {
 
       return {
         incident: { ...incident, authorName: author },
-        department: department ? { id: department.id, name: department.name } : null,
+        department: department
+          ? { name: department.name, shortName: department.shortName, color: department.color }
+          : null,
         call: call ? { id: call.id, callNumber: call.callNumber, type: call.type, status: call.status } : null,
         patientCareNotesEnabled: settings.fireEms.patientCareNotes,
         patientNotes: patientNotes.map((row) => ({

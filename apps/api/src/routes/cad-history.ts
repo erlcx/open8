@@ -234,7 +234,7 @@ function callsQuery(window: Window) {
     .select(
       entryColumns("call", {
         id: schema.cadCalls.id,
-        title: sql`'Call #' || ${schema.cadCalls.callNumber} || ' — ' || ${schema.cadCalls.type}`,
+        title: sql`'Call #' || ${schema.cadCalls.callNumber} || ' ' || ${schema.cadCalls.type}`,
         status: schema.cadCalls.status,
         occurredAt: ts,
         callId: schema.cadCalls.id,
@@ -254,7 +254,7 @@ function unitsQuery(window: Window) {
     .select(
       entryColumns("unit", {
         id: schema.cadUnits.id,
-        title: sql`concat(${schema.cadUnits.callsign} || ' — ', ${name})`,
+        title: sql`concat(${schema.cadUnits.callsign} || ', ', ${name})`,
         subtitle: schema.departments.name,
         status: sql`'off duty'`,
         occurredAt: ts
@@ -300,7 +300,7 @@ function bolosQuery(window: Window) {
     );
 }
 
-const recordTitles = { warrant: "Warrant — ", citation: "Citation — ", arrest: "Arrest — " };
+const recordTitles = { warrant: "Warrant", citation: "Citation", arrest: "Arrest" };
 
 /** Closed states per type. Arrests have no status, so they are always history. */
 const closedStatuses: Record<keyof typeof recordTitles, CivilianRecordStatus[] | null> = {
@@ -316,7 +316,7 @@ function recordsQuery(recordType: keyof typeof recordTitles, window: Window) {
     .select(
       entryColumns(recordType, {
         id: schema.civilianRecords.id,
-        title: sql`${recordTitles[recordType]}::text || ${schema.characters.displayName}`,
+        title: sql`${recordTitles[recordType]}::text`,
         subtitle: schema.characters.displayName,
         status: schema.civilianRecords.status,
         occurredAt: ts,

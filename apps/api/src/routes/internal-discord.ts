@@ -940,7 +940,7 @@ export async function registerInternalDiscordRoutes(app: FastifyInstance) {
         units: units.map((unit) => ({
           memberName: unit.memberName,
           callsign: unit.callsign,
-          departmentName: unit.departmentName,
+          departmentName: unit.department?.name ?? null,
           statusName: optionLabel(unitStatuses, unit.status),
           assignedCallNumber: unit.assignedCallNumber
         }))

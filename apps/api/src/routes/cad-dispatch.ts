@@ -894,10 +894,7 @@ export interface UnitSummary {
   memberName: string;
   robloxUserId: string | null;
   departmentId: string | null;
-  departmentName: string | null;
-  departmentIconUrl: string | null;
-  departmentShortName: string | null;
-  departmentColor: string | null;
+  department: { name: string; shortName: string | null; color: string } | null;
   callsign: string | null;
   status: string;
   assignedCallId: string | null;
@@ -910,7 +907,7 @@ export interface UnitSummary {
 /**
  * Active units, optionally restricted to those assigned to a set of calls. Resolves
  * the member name (membership override → account), the live-match Roblox id, the
- * department name, and the assigned-call number in one query.
+ * department, and the assigned-call number in one query.
  */
 async function loadUnitSummaries(callIds?: string[]): Promise<UnitSummary[]> {
   if (callIds && callIds.length === 0) return [];
@@ -921,10 +918,11 @@ async function loadUnitSummaries(callIds?: string[]): Promise<UnitSummary[]> {
       membershipDisplayName: schema.communityMemberships.displayName,
       accountDisplayName: schema.platformAccounts.displayName,
       robloxUserId: schema.platformAccounts.robloxUserId,
-      departmentName: schema.departments.name,
-      departmentIconUrl: schema.departments.iconUrl,
-      departmentShortName: schema.departments.shortName,
-      departmentColor: schema.departments.color,
+      department: {
+        name: schema.departments.name,
+        shortName: schema.departments.shortName,
+        color: schema.departments.color
+      },
       assignedCallNumber: schema.cadCalls.callNumber
     })
     .from(schema.cadUnits)
@@ -952,10 +950,7 @@ async function loadUnitSummaries(callIds?: string[]): Promise<UnitSummary[]> {
     memberName: row.membershipDisplayName ?? row.accountDisplayName,
     robloxUserId: row.robloxUserId,
     departmentId: row.unit.departmentId,
-    departmentName: row.departmentName,
-    departmentIconUrl: row.departmentIconUrl,
-    departmentShortName: row.departmentShortName,
-    departmentColor: row.departmentColor,
+    department: row.department,
     callsign: row.unit.callsign,
     status: row.unit.status,
     assignedCallId: row.unit.assignedCallId,
