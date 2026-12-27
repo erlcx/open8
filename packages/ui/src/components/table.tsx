@@ -22,7 +22,7 @@ export const Table = React.forwardRef<HTMLTableElement, TableProps>(
       <table ref={ref} className={cn("w-full caption-bottom text-sm", className)} {...props} />
     );
     if (!scroll) return table;
-    return <div className="w-full overflow-x-auto scrollbar-thin">{table}</div>;
+    return <div className="relative w-full overflow-x-auto scrollbar-thin">{table}</div>;
   },
 );
 Table.displayName = "Table";
