@@ -20,29 +20,13 @@ export function getAutoFillRules(config: Record<string, unknown>): AutoFillRule[
   );
 }
 
-/** A readable label for a dataset entry, taken from its first filled field. */
-export function entryLabel(entry: DatasetEntry, fields: FieldDefinition[]): string {
-  for (const field of fields) {
-    const value = readable(entry.values[field.key]);
-    if (value) return value;
-  }
-  return entry.id.slice(0, 8);
-}
-
-/**
- * The next filled field after the one {@link entryLabel} used, or null.
- *
- * A penal-code dataset holds a code and a title, and the picker only ever showed
- * the code — "PC 1001" and nothing else, so writing a citation meant knowing the
- * code book by heart. Showing this underneath the label gives the offence back.
- */
-export function entryDetail(entry: DatasetEntry, fields: FieldDefinition[]): string | null {
-  const shown = entryLabel(entry, fields);
-  for (const field of fields) {
-    const value = readable(entry.values[field.key]);
-    if (value && value !== shown) return value;
-  }
-  return null;
+/** The entry by its first two filled fields, such as "Speeding, PC 1001". */
+export function entryName(entry: DatasetEntry, fields: FieldDefinition[]): string {
+  const [first, second] = fields
+    .map((field) => readable(entry.values[field.key]))
+    .filter((value) => value !== null);
+  if (!first) return "Unnamed";
+  return second && second !== first ? `${first}, ${second}` : first;
 }
 
 function readable(value: unknown): string | null {

@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   Checkbox,
+  Combobox,
+  CommunityImagePicker,
   Field,
   FieldControl,
   FieldDescription,
@@ -13,12 +15,13 @@ import {
   SelectValue,
   Stack,
   Switch,
-  Textarea
+  Textarea,
+  useFieldControlProps
 } from "@open8/ui";
 
 import { api, type DatasetEntry, type FieldDefinition } from "../../lib/api";
-import { CommunityImagePicker } from "@open8/ui";
-import { entryDetail, entryLabel, getAutoFillRules, getSelectOptions } from "./field-meta";
+import { errorMessage } from "@open8/api-client";
+import { entryName, getAutoFillRules, getSelectOptions } from "./field-meta";
 
 export type FieldValues = Record<string, unknown>;
 
@@ -34,11 +37,7 @@ interface FieldValueFormProps {
   autoFill?: boolean;
 }
 
-/**
- * A dynamic form rendered from an owner-configured field schema — the CAD's
- * staff create/edit surface for a character/vehicle/record's custom fields.
- * Renders the community's configured fields, never a hardcoded form.
- */
+/** The fields the community set up for a character, vehicle or record. */
 export function FieldValueForm({ fields, values, onChange, autoFill }: FieldValueFormProps) {
   function set(key: string, value: unknown) {
     onChange({ ...values, [key]: value });
@@ -117,8 +116,6 @@ function FieldValueInput({ field, value, onChange }: FieldValueInputProps) {
           <Input
             type="number"
             value={typeof value === "number" ? value : ""}
-            // The API is the authority on these bounds; mirroring them here just
-            // means the spinner and the browser catch it before a failed save.
             min={typeof field.config.min === "number" ? field.config.min : undefined}
             max={typeof field.config.max === "number" ? field.config.max : undefined}
             step={field.config.integer === true ? 1 : undefined}
@@ -144,7 +141,11 @@ function FieldValueInput({ field, value, onChange }: FieldValueInputProps) {
         </FieldControl>
       );
     case "boolean":
-      return <Switch checked={value === true} onCheckedChange={(checked) => onChange(checked)} />;
+      return (
+        <FieldControl>
+          <Switch checked={value === true} onCheckedChange={(checked) => onChange(checked)} />
+        </FieldControl>
+      );
     case "select":
       return <SelectValueInput field={field} value={value} onChange={onChange} />;
     case "image":
@@ -173,6 +174,7 @@ function SelectValueInput({
   value: unknown;
   onChange: (value: unknown) => void;
 }) {
+  const fieldProps = useFieldControlProps();
   const options = getSelectOptions(field.config);
 
   if (field.config.multiple === true) {
@@ -200,7 +202,7 @@ function SelectValueInput({
 
   return (
     <Select value={typeof value === "string" ? value : ""} onValueChange={onChange}>
-      <SelectTrigger>
+      <SelectTrigger {...fieldProps}>
         <SelectValue placeholder="Choose" />
       </SelectTrigger>
       <SelectContent>
@@ -234,32 +236,21 @@ function LookupValueInput({
   const labelFields = dataset.data?.fields ?? [];
 
   if (!datasetId) {
-    return <FieldDescription>This lookup isn't bound to a dataset yet.</FieldDescription>;
+    return <FieldDescription>No list has been chosen for this field yet.</FieldDescription>;
+  }
+  if (dataset.isError) {
+    return <p className="text-sm text-destructive">Couldn't load the list. {errorMessage(dataset.error)}</p>;
   }
 
   return (
-    <Select
-      value={typeof value === "string" ? value : ""}
-      onValueChange={(entryId) => onChange(entryId, entries.find((entry) => entry.id === entryId))}
-    >
-      <SelectTrigger>
-        <SelectValue placeholder={dataset.isPending ? "Loading…" : "Choose an entry"} />
-      </SelectTrigger>
-      <SelectContent>
-        {entries.map((entry) => {
-          const detail = entryDetail(entry, labelFields);
-          return (
-            <SelectItem key={entry.id} value={entry.id}>
-              <span className="flex flex-col">
-                <span>{entryLabel(entry, labelFields)}</span>
-                {detail ? (
-                  <span className="text-xs text-muted-foreground">{detail}</span>
-                ) : null}
-              </span>
-            </SelectItem>
-          );
-        })}
-      </SelectContent>
-    </Select>
+    <Combobox
+      value={typeof value === "string" ? value : undefined}
+      onChange={(entryId) => onChange(entryId, entries.find((entry) => entry.id === entryId))}
+      disabled={dataset.isPending}
+      placeholder={dataset.isPending ? "Loading…" : "Choose"}
+      searchPlaceholder="Search"
+      emptyText="No matches."
+      options={entries.map((entry) => ({ value: entry.id, label: entryName(entry, labelFields) }))}
+    />
   );
 }

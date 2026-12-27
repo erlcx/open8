@@ -1,27 +1,13 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  Button,
-  Field,
-  FieldControl,
-  FieldLabel,
-  Input,
-  PanelFooter,
-  useToast
-} from "@open8/ui";
+import { Field, FieldControl, FieldLabel, Input } from "@open8/ui";
 
 import { api, type CivilianSummary, type FieldDefinition, type Vehicle } from "../../lib/api";
-import { errorMessage } from "@open8/api-client";
+import { DialogForm } from "./form-dialog";
 import { FieldValueForm } from "./field-value-form";
 import { CharacterPicker } from "./pickers";
 
-/**
- * The vehicle register/edit form — plain content for a floating window (the CAD
- * popup model), no modal.
- */
+/** Register or edit a vehicle. Goes inside a `FormDialog`. */
 export function VehicleForm({
   fields,
   vehicle,
@@ -32,13 +18,12 @@ export function VehicleForm({
   fields: FieldDefinition[];
   /** Edit mode when set; otherwise registers a new vehicle. */
   vehicle?: Vehicle;
-  /** Pre-scoped owner (e.g. registering from a civilian profile) — hides the picker. */
+  /** Pre-scoped owner (e.g. registering from the owner's page) — hides the picker. */
   lockedCharacter?: { id: string; displayName: string };
   onSaved: (vehicle: Vehicle) => void;
   onCancel: () => void;
 }) {
   const isEdit = Boolean(vehicle);
-  const { toast } = useToast();
   const queryClient = useQueryClient();
 
   const [character, setCharacter] = useState<CivilianSummary | null>(null);
@@ -64,7 +49,6 @@ export function VehicleForm({
       if (isEdit) {
         queryClient.invalidateQueries({ queryKey: ["cad", "vehicle", saved.id] });
       }
-      toast({ title: isEdit ? "Vehicle updated" : "Vehicle registered", variant: "success" });
       onSaved(saved);
     }
   });
@@ -72,58 +56,39 @@ export function VehicleForm({
   const canSubmit = plate.trim().length > 0 && (isEdit || characterId !== null);
 
   return (
-    <form
-      className="flex h-full flex-col"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (canSubmit) mutation.mutate();
-      }}
+    <DialogForm
+      submitLabel={isEdit ? "Save changes" : "Register vehicle"}
+      canSubmit={canSubmit}
+      pending={mutation.isPending}
+      error={mutation.error}
+      onSubmit={() => mutation.mutate()}
+      onCancel={onCancel}
     >
-      <div className="min-h-0 flex-1 space-y-4 overflow-auto px-4 pb-4 pt-1">
-        {mutation.isError ? (
-          <Alert variant="destructive">
-            <AlertTitle>Couldn't save vehicle</AlertTitle>
-            <AlertDescription>{errorMessage(mutation.error)}</AlertDescription>
-          </Alert>
-        ) : null}
-
-        {!isEdit && !lockedCharacter ? (
-          <Field required>
-            <FieldLabel>Owner</FieldLabel>
-            <CharacterPicker value={character} onChange={setCharacter} />
-          </Field>
-        ) : null}
-        {lockedCharacter ? (
-          <p className="text-sm text-muted-foreground">Registering to {lockedCharacter.displayName}.</p>
-        ) : null}
-
+      {isEdit ? null : lockedCharacter ? (
+        <p className="text-sm text-muted-foreground">Owned by {lockedCharacter.displayName}.</p>
+      ) : (
         <Field required>
-          <FieldLabel>Plate</FieldLabel>
-          <FieldControl>
-            <Input
-              value={plate}
-              onChange={(event) => setPlate(event.target.value)}
-              placeholder="ABC-123"
-              maxLength={16}
-              className="uppercase"
-              autoFocus
-              required
-            />
-          </FieldControl>
+          <FieldLabel>Owner</FieldLabel>
+          <CharacterPicker value={character} onChange={setCharacter} />
         </Field>
+      )}
 
-        <FieldValueForm fields={fields} values={values} onChange={setValues} />
-      </div>
+      <Field required>
+        <FieldLabel>Plate</FieldLabel>
+        <FieldControl>
+          <Input
+            value={plate}
+            onChange={(event) => setPlate(event.target.value)}
+            placeholder="XFL809"
+            maxLength={16}
+            className="uppercase placeholder:normal-case"
+            autoFocus
+            required
+          />
+        </FieldControl>
+      </Field>
 
-      <PanelFooter className="justify-end">
-        <Button type="button" variant="outline" onClick={onCancel} disabled={mutation.isPending}>
-          Cancel
-        </Button>
-        <Button type="submit" loading={mutation.isPending} disabled={!canSubmit}>
-          {isEdit ? "Save changes" : "Register vehicle"}
-        </Button>
-      </PanelFooter>
-    </form>
+      <FieldValueForm fields={fields} values={values} onChange={setValues} />
+    </DialogForm>
   );
 }

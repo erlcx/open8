@@ -3,9 +3,7 @@ import { DescriptionItem, DescriptionList } from "@open8/ui";
 import type { FieldDefinition } from "../../lib/api";
 import { SectionEmpty } from "../../components/section";
 import { FieldValueDisplay } from "./field-value-display";
-
-const isFilled = (value: unknown) =>
-  value !== undefined && value !== null && value !== "" && !(Array.isArray(value) && value.length === 0);
+import { isFilled } from "./shared";
 
 /** The filled-in fields of a record, in the order the community set. */
 export function FieldGrid({

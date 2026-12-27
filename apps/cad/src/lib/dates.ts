@@ -23,3 +23,9 @@ export function formatDateTime(value: string): string {
   const today = date.toDateString() === new Date().toDateString();
   return today ? formatTime(value) : `${day(date)}, ${formatTime(value)}`;
 }
+
+/** A moment as a `datetime-local` input wants it: local time, to the minute. */
+export function toDateTimeInput(value: string | Date): string {
+  const date = new Date(value);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}

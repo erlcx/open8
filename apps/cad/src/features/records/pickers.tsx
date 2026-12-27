@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, ChevronsUpDown } from "lucide-react";
 import {
   Button,
+  cn,
   Command,
   CommandEmpty,
   CommandGroup,
@@ -11,20 +12,13 @@ import {
   CommandList,
   Popover,
   PopoverContent,
-  PopoverTrigger
+  PopoverTrigger,
+  useFieldControlProps
 } from "@open8/ui";
 
 import { api, type OwnerSummary, type CivilianSummary, type VehicleSummary } from "../../lib/api";
-
-/** Debounce a changing value so server search isn't fired on every keystroke. */
-function useDebounced<T>(value: T, delayMs: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const id = setTimeout(() => setDebounced(value), delayMs);
-    return () => clearTimeout(id);
-  }, [value, delayMs]);
-  return debounced;
-}
+import { errorMessage } from "@open8/api-client";
+import { useDebounced } from "../../lib/use-debounced";
 
 interface PickerItem<T> {
   value: string;
@@ -52,9 +46,10 @@ function AsyncPicker<T>({
   fetchItems,
   onSelect
 }: AsyncPickerProps<T>) {
+  const fieldProps = useFieldControlProps();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const search = useDebounced(query, 250);
+  const search = useDebounced(query.trim());
 
   const items = useQuery({
     queryKey: [...queryKey, search],
@@ -66,13 +61,14 @@ function AsyncPicker<T>({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
+          {...fieldProps}
           type="button"
           variant="outline"
           role="combobox"
           aria-expanded={open}
           className="w-full justify-between font-normal"
         >
-          <span className={selectedLabel ? "" : "text-muted-foreground"}>
+          <span className={cn("truncate", !selectedLabel && "text-muted-foreground")}>
             {selectedLabel ?? placeholder}
           </span>
           <ChevronsUpDown aria-hidden className="size-4 opacity-50" />
@@ -84,6 +80,8 @@ function AsyncPicker<T>({
           <CommandList>
             {items.isPending ? (
               <div className="px-3 py-4 text-sm text-muted-foreground">Searching…</div>
+            ) : items.isError ? (
+              <p className="px-3 py-4 text-sm text-destructive">{errorMessage(items.error)}</p>
             ) : (items.data?.length ?? 0) === 0 ? (
               <CommandEmpty>{emptyText}</CommandEmpty>
             ) : (

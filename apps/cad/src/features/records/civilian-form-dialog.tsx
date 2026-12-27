@@ -1,28 +1,13 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  Button,
-  CommunityImagePicker,
-  Field,
-  FieldControl,
-  FieldLabel,
-  Input,
-  PanelFooter,
-  useToast
-} from "@open8/ui";
+import { CommunityImagePicker, Field, FieldControl, FieldLabel, Input } from "@open8/ui";
 
 import { api, type Character, type FieldDefinition, type OwnerSummary } from "../../lib/api";
-import { errorMessage } from "@open8/api-client";
+import { DialogForm } from "./form-dialog";
 import { FieldValueForm } from "./field-value-form";
 import { MemberPicker } from "./pickers";
 
-/**
- * The character register/edit form — plain content for a floating window (the CAD
- * popup model), no modal.
- */
+/** Add a character for a member, or edit one. Goes inside a `FormDialog`. */
 export function CivilianForm({
   fields,
   character,
@@ -30,13 +15,12 @@ export function CivilianForm({
   onCancel
 }: {
   fields: FieldDefinition[];
-  /** Edit mode when set; otherwise registers a new character on a member's behalf. */
+  /** Edit mode when set; otherwise adds one. */
   character?: Character;
   onSaved: (character: Character) => void;
   onCancel: () => void;
 }) {
   const isEdit = Boolean(character);
-  const { toast } = useToast();
   const queryClient = useQueryClient();
 
   const [owner, setOwner] = useState<OwnerSummary | null>(null);
@@ -64,7 +48,6 @@ export function CivilianForm({
       if (isEdit) {
         queryClient.invalidateQueries({ queryKey: ["cad", "civilian", saved.id] });
       }
-      toast({ title: isEdit ? "Civilian updated" : "Civilian created", variant: "success" });
       onSaved(saved);
     }
   });
@@ -72,66 +55,48 @@ export function CivilianForm({
   const canSubmit = displayName.trim().length > 0 && (isEdit || owner !== null);
 
   return (
-    <form
-      className="flex h-full flex-col"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (canSubmit) mutation.mutate();
-      }}
+    <DialogForm
+      submitLabel={isEdit ? "Save changes" : "Add character"}
+      canSubmit={canSubmit}
+      pending={mutation.isPending}
+      error={mutation.error}
+      onSubmit={() => mutation.mutate()}
+      onCancel={onCancel}
     >
-      <div className="min-h-0 flex-1 space-y-4 overflow-auto px-4 pb-4 pt-1">
-        {mutation.isError ? (
-          <Alert variant="destructive">
-            <AlertTitle>Couldn't save civilian</AlertTitle>
-            <AlertDescription>{errorMessage(mutation.error)}</AlertDescription>
-          </Alert>
-        ) : null}
-
-        {!isEdit ? (
-          <Field required>
-            <FieldLabel>Owner</FieldLabel>
-            <MemberPicker value={owner} onChange={setOwner} />
-          </Field>
-        ) : null}
-
+      {!isEdit ? (
         <Field required>
-          <FieldLabel>Display name</FieldLabel>
-          <FieldControl>
-            <Input
-              value={displayName}
-              onChange={(event) => setDisplayName(event.target.value)}
-              placeholder="John Doe"
-              maxLength={120}
-              autoFocus
-              required
-            />
-          </FieldControl>
+          <FieldLabel>Played by</FieldLabel>
+          <MemberPicker value={owner} onChange={setOwner} />
         </Field>
+      ) : null}
 
-        <Field>
-          <FieldLabel>ID photo</FieldLabel>
-          <CommunityImagePicker
-            api={api}
-            scope="character_photo"
-            subjectType="character"
-            subjectId={character?.id ?? null}
-            value={idPhotoUrl}
-            onChange={setIdPhotoUrl}
+      <Field required>
+        <FieldLabel>Name</FieldLabel>
+        <FieldControl>
+          <Input
+            value={displayName}
+            onChange={(event) => setDisplayName(event.target.value)}
+            placeholder="Tariq Okafor"
+            maxLength={120}
+            autoFocus
+            required
           />
-        </Field>
+        </FieldControl>
+      </Field>
 
-        <FieldValueForm fields={fields} values={values} onChange={setValues} />
-      </div>
+      <Field>
+        <FieldLabel>ID photo</FieldLabel>
+        <CommunityImagePicker
+          api={api}
+          scope="character_photo"
+          subjectType="character"
+          subjectId={character?.id ?? null}
+          value={idPhotoUrl}
+          onChange={setIdPhotoUrl}
+        />
+      </Field>
 
-      <PanelFooter className="justify-end">
-        <Button type="button" variant="outline" onClick={onCancel} disabled={mutation.isPending}>
-          Cancel
-        </Button>
-        <Button type="submit" loading={mutation.isPending} disabled={!canSubmit}>
-          {isEdit ? "Save changes" : "Create civilian"}
-        </Button>
-      </PanelFooter>
-    </form>
+      <FieldValueForm fields={fields} values={values} onChange={setValues} />
+    </DialogForm>
   );
 }

@@ -1,17 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  Button,
-  Field,
-  FieldControl,
-  FieldLabel,
-  Input,
-  PanelFooter,
-  useToast
-} from "@open8/ui";
+import { Field, FieldControl, FieldLabel, Input } from "@open8/ui";
 
 import {
   api,
@@ -21,44 +10,35 @@ import {
   type LeoRecordType,
   type RecordCharacterRef
 } from "../../lib/api";
-import { errorMessage } from "@open8/api-client";
+import { toDateTimeInput } from "../../lib/dates";
+import { DialogForm } from "./form-dialog";
 import { FieldValueForm } from "./field-value-form";
 import { CharacterPicker } from "./pickers";
+import { recordTypes } from "./record-types";
 
-/** Format a date for a `datetime-local` input (local time, minute precision). */
-function toLocalInput(value: string | Date): string {
-  const date = new Date(value);
-  const offset = date.getTimezoneOffset();
-  return new Date(date.getTime() - offset * 60_000).toISOString().slice(0, 16);
-}
-
-/** The LEO-record create/edit form — plain content for a floating window, no modal. */
+/** Write or edit a citation, warrant or arrest. Goes inside a `FormDialog`. */
 export function RecordForm({
   recordType,
   fields,
   record,
   lockedCharacter,
-  noun,
   onSaved,
   onCancel
 }: {
   recordType: LeoRecordType;
   fields: FieldDefinition[];
-  /** Edit mode when set; otherwise creates a new record. Carries its subject
-   *  when opened from a record detail, so editing can name who it's against. */
+  /** Edit mode when set, with who it's about; otherwise a new record. */
   record?: LeoRecord & { character?: RecordCharacterRef };
-  /** Pre-scoped subject (e.g. created from a civilian profile) — hides the picker. */
+  /** Who it is about, when that is already known. */
   lockedCharacter?: { id: string; displayName: string };
-  noun: string;
   onSaved: (record: LeoRecord) => void;
   onCancel: () => void;
 }) {
   const isEdit = Boolean(record);
-  const { toast } = useToast();
   const queryClient = useQueryClient();
 
   const [character, setCharacter] = useState<CivilianSummary | null>(null);
-  const [occurredAt, setOccurredAt] = useState(toLocalInput(record?.occurredAt ?? new Date()));
+  const [occurredAt, setOccurredAt] = useState(toDateTimeInput(record?.occurredAt ?? new Date()));
   const [values, setValues] = useState<Record<string, unknown>>(record?.values ?? {});
 
   const characterId = lockedCharacter?.id ?? character?.id ?? null;
@@ -82,76 +62,48 @@ export function RecordForm({
       if (isEdit) {
         queryClient.invalidateQueries({ queryKey: ["cad", "record", recordType, saved.id] });
       }
-      toast({ title: isEdit ? `${noun} updated` : `${noun} created`, variant: "success" });
       onSaved(saved);
     }
   });
 
   const canSubmit = isEdit || characterId !== null;
 
+  const about = record?.character ?? lockedCharacter;
+
   return (
-    <form
-      className="flex h-full flex-col"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (canSubmit) mutation.mutate();
-      }}
+    <DialogForm
+      submitLabel={isEdit ? "Save changes" : recordTypes[recordType].issueLabel}
+      canSubmit={canSubmit}
+      pending={mutation.isPending}
+      error={mutation.error}
+      onSubmit={() => mutation.mutate()}
+      onCancel={onCancel}
     >
-      <div className="min-h-0 flex-1 space-y-4 overflow-auto px-4 pb-4 pt-1">
-        {mutation.isError ? (
-          <Alert variant="destructive">
-            <AlertTitle>Couldn't save {noun.toLowerCase()}</AlertTitle>
-            <AlertDescription>{errorMessage(mutation.error)}</AlertDescription>
-          </Alert>
-        ) : null}
-
-        {!isEdit && !lockedCharacter ? (
-          <Field required>
-            <FieldLabel>Subject</FieldLabel>
-            <CharacterPicker value={character} onChange={setCharacter} />
-          </Field>
-        ) : null}
-        {/* The subject can't be reassigned once a record exists, but editing a
-            warrant that never says who it's against is worse than useless. */}
-        {isEdit && record?.character ? (
-          <Field>
-            <FieldLabel>Subject</FieldLabel>
-            <p className="font-semibold">{record.character.displayName}</p>
-          </Field>
-        ) : null}
-        {!isEdit && lockedCharacter ? (
-          <p className="text-sm text-muted-foreground">Against {lockedCharacter.displayName}.</p>
-        ) : null}
-
+      {about ? (
         <Field>
-          <FieldLabel>Date / time</FieldLabel>
-          <FieldControl>
-            <Input
-              type="datetime-local"
-              value={occurredAt}
-              onChange={(event) => setOccurredAt(event.target.value)}
-            />
-          </FieldControl>
+          <FieldLabel>Character</FieldLabel>
+          <p className="font-semibold">{about.displayName}</p>
         </Field>
+      ) : isEdit ? null : (
+        <Field required>
+          <FieldLabel>Character</FieldLabel>
+          <CharacterPicker value={character} onChange={setCharacter} />
+        </Field>
+      )}
 
-        {/* Auto-fill on create only (e.g. a penal-code lookup seeds the fine). */}
-        <FieldValueForm
-          fields={fields}
-          values={values}
-          onChange={setValues}
-          autoFill={!isEdit}
-        />
-      </div>
+      {/* Choosing an offense fills in the charge and fine, on a new record only. */}
+      <FieldValueForm fields={fields} values={values} onChange={setValues} autoFill={!isEdit} />
 
-      <PanelFooter className="justify-end">
-        <Button type="button" variant="outline" onClick={onCancel} disabled={mutation.isPending}>
-          Cancel
-        </Button>
-        <Button type="submit" loading={mutation.isPending} disabled={!canSubmit}>
-          {isEdit ? "Save changes" : `Create ${noun.toLowerCase()}`}
-        </Button>
-      </PanelFooter>
-    </form>
+      <Field>
+        <FieldLabel>Date and time</FieldLabel>
+        <FieldControl>
+          <Input
+            type="datetime-local"
+            value={occurredAt}
+            onChange={(event) => setOccurredAt(event.target.value)}
+          />
+        </FieldControl>
+      </Field>
+    </DialogForm>
   );
 }
