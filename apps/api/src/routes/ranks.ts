@@ -1,6 +1,6 @@
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from "fastify";
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
-import { db, schema } from "@open8/db";
+import { db, schema, type DbExecutor } from "@open8/db";
 import {
   canManageDepartment,
   canRankGrant,
@@ -194,8 +194,8 @@ export async function registerRankRoutes(app: FastifyInstance) {
       }
 
       const rank = await db.transaction(async (tx) => {
-        await ensureRankNameAvailable(input.departmentId, input.name);
-        const position = input.position ?? (await nextRankPosition(input.departmentId));
+        await ensureRankNameAvailable(tx, input.departmentId, input.name);
+        const position = input.position ?? (await nextRankPosition(tx, input.departmentId));
 
         const [created] = await tx
           .insert(schema.ranks)
@@ -290,7 +290,7 @@ export async function registerRankRoutes(app: FastifyInstance) {
       const context = await requireRequestContext(request);
       const access = await getCommunityAccess(context);
 
-      const rank = await ensureRank(request.params.rankId);
+      const rank = await ensureRank(db, request.params.rankId);
       if (!canManageInDepartment(access.subject, "cms.departments.read", rank.departmentId)) {
         throw forbidden();
       }
@@ -310,7 +310,7 @@ export async function registerRankRoutes(app: FastifyInstance) {
         throw validationError("At least one rank field must be provided");
       }
 
-      const current = await ensureRank(request.params.rankId);
+      const current = await ensureRank(db, request.params.rankId);
       const nextDepartmentId =
         input.values.departmentId === undefined ? current.departmentId : input.values.departmentId;
 
@@ -358,7 +358,7 @@ export async function registerRankRoutes(app: FastifyInstance) {
       }
 
       if (nextName !== current.name || nextDepartmentId !== current.departmentId) {
-        await ensureRankNameAvailable(nextDepartmentId ?? null, nextName as string, current.id);
+        await ensureRankNameAvailable(db, nextDepartmentId ?? null, nextName as string, current.id);
       }
 
       const [rank] = await db
@@ -390,7 +390,7 @@ export async function registerRankRoutes(app: FastifyInstance) {
       const context = await requireRequestContext(request);
       const access = await getCommunityAccess(context);
 
-      const rank = await ensureRank(request.params.rankId);
+      const rank = await ensureRank(db, request.params.rankId);
       if (rank.systemKey) {
         throw blocked("Built-in ranks (Owner, Everyone) can't be deleted.");
       }
@@ -492,7 +492,7 @@ export async function applyRankAssignment(
   const actorAccountId = access.membership.accountId;
 
   const result = await db.transaction(async (tx) => {
-    const rank = await ensureRank(rankId);
+    const rank = await ensureRank(tx, rankId);
     if (rank.systemKey) {
       throw blocked("System ranks (Owner, Everyone) can't be assigned directly.");
     }
@@ -505,10 +505,10 @@ export async function applyRankAssignment(
       effectiveRankKeys(rank.isAdmin, rankScope(rank.departmentId), rank.permissions),
       rank.departmentId
     );
-    const membership = await ensureActiveMember(membershipId);
+    const membership = await ensureActiveMember(tx, membershipId);
 
     if (rank.departmentId) {
-      await ensureMemberInDepartment(rank.departmentId, membership.id);
+      await ensureMemberInDepartment(tx, rank.departmentId, membership.id);
     }
 
     const existing = await tx.query.memberRankAssignments.findFirst({
@@ -590,11 +590,11 @@ export async function applyRankRemoval(
   const actorAccountId = access.membership.accountId;
 
   const result = await db.transaction(async (tx) => {
-    const rank = await ensureRank(rankId);
+    const rank = await ensureRank(tx, rankId);
     if (!canManageInDepartment(access.subject, "cms.members.manage", rank.departmentId)) {
       throw forbidden();
     }
-    const membership = await ensureMember(membershipId);
+    const membership = await ensureMember(tx, membershipId);
     const assignment = await tx.query.memberRankAssignments.findFirst({
       where: and(
         eq(schema.memberRankAssignments.rankId, rank.id),
@@ -637,7 +637,7 @@ export async function applyRankRemoval(
 
 
 async function getRankDetail(rankId: string) {
-  const rank = await ensureRank(rankId);
+  const rank = await ensureRank(db, rankId);
   const members = await db
     .select({
       assignment: schema.memberRankAssignments,
@@ -658,8 +658,8 @@ async function getRankDetail(rankId: string) {
   return { ...rank, members };
 }
 
-async function ensureRank(rankId: string) {
-  const rank = await db.query.ranks.findFirst({
+async function ensureRank(tx: DbExecutor, rankId: string) {
+  const rank = await tx.query.ranks.findFirst({
     where: and(eq(schema.ranks.id, rankId), isNull(schema.ranks.archivedAt))
   });
 
@@ -682,8 +682,8 @@ async function ensureDepartment(departmentId: string) {
   return department;
 }
 
-async function ensureMember(membershipId: string) {
-  const membership = await db.query.communityMemberships.findFirst({
+async function ensureMember(tx: DbExecutor, membershipId: string) {
+  const membership = await tx.query.communityMemberships.findFirst({
     where: eq(schema.communityMemberships.id, membershipId)
   });
 
@@ -694,8 +694,8 @@ async function ensureMember(membershipId: string) {
   return membership;
 }
 
-async function ensureActiveMember(membershipId: string) {
-  const membership = await ensureMember(membershipId);
+async function ensureActiveMember(tx: DbExecutor, membershipId: string) {
+  const membership = await ensureMember(tx, membershipId);
   if (membership.status !== "active") {
     throw blocked("Only active members can be assigned ranks");
   }
@@ -703,8 +703,8 @@ async function ensureActiveMember(membershipId: string) {
   return membership;
 }
 
-async function ensureMemberInDepartment(departmentId: string, membershipId: string) {
-  const assignment = await db.query.memberDepartmentAssignments.findFirst({
+async function ensureMemberInDepartment(tx: DbExecutor, departmentId: string, membershipId: string) {
+  const assignment = await tx.query.memberDepartmentAssignments.findFirst({
     where: and(
       eq(schema.memberDepartmentAssignments.departmentId, departmentId),
       eq(schema.memberDepartmentAssignments.membershipId, membershipId),
@@ -719,12 +719,12 @@ async function ensureMemberInDepartment(departmentId: string, membershipId: stri
   return assignment;
 }
 
-async function ensureRankNameAvailable(
+async function ensureRankNameAvailable(tx: DbExecutor, 
   departmentId: string | null | undefined,
   name: string,
   exceptRankId?: string
 ) {
-  const existing = await db.query.ranks.findFirst({
+  const existing = await tx.query.ranks.findFirst({
     where: and(
       departmentId ? eq(schema.ranks.departmentId, departmentId) : isNull(schema.ranks.departmentId),
       eq(schema.ranks.name, name),
@@ -737,8 +737,8 @@ async function ensureRankNameAvailable(
   }
 }
 
-async function nextRankPosition(departmentId: string | null | undefined) {
-  const ranks = await db
+async function nextRankPosition(tx: DbExecutor, departmentId: string | null | undefined) {
+  const ranks = await tx
     .select({ position: schema.ranks.position })
     .from(schema.ranks)
     .where(

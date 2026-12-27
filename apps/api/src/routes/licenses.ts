@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
-import { db, schema } from "@open8/db";
+import { db, schema, type DbExecutor } from "@open8/db";
 import { hasCommunityPermission } from "@open8/permissions";
 import { licenseStatuses, type AuditActionType, type LicenseStatus } from "@open8/types";
 
@@ -103,7 +103,7 @@ export async function registerLicenseRoutes(app: FastifyInstance) {
 
       const licenseType = await db.transaction(async (tx) => {
         const slug = await uniqueSlug(input.name!, (candidate) =>
-          licenseTypeSlugTaken(candidate)
+          licenseTypeSlugTaken(tx, candidate)
         );
 
         const [created] = await tx
@@ -165,7 +165,7 @@ export async function registerLicenseRoutes(app: FastifyInstance) {
         patch.name = input.name;
         if (input.name !== current.name) {
           patch.slug = await uniqueSlug(input.name, (candidate) =>
-            licenseTypeSlugTaken(candidate, current.id)
+            licenseTypeSlugTaken(db, candidate, current.id)
           );
         }
       }
@@ -623,8 +623,8 @@ async function ensureLicense(licenseId: string) {
   return row[0];
 }
 
-async function licenseTypeSlugTaken(slug: string, excludeId?: string) {
-  const existing = await db.query.licenseTypes.findFirst({
+async function licenseTypeSlugTaken(tx: DbExecutor, slug: string, excludeId?: string) {
+  const existing = await tx.query.licenseTypes.findFirst({
     where: and(
       eq(schema.licenseTypes.slug, slug),
       excludeId ? ne(schema.licenseTypes.id, excludeId) : undefined

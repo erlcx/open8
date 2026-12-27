@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { and, desc, eq, ilike, isNull, ne } from "drizzle-orm";
-import { db, schema } from "@open8/db";
+import { db, schema, type DbExecutor } from "@open8/db";
 import { hasCommunityPermission } from "@open8/permissions";
 
 import { getCommunityAccess, type CommunityAccess } from "../lib/access";
@@ -136,7 +136,7 @@ export async function registerVehicleRoutes(app: FastifyInstance) {
         const patch: Partial<typeof schema.vehicles.$inferInsert> = { updatedAt: new Date() };
         if (input.plate !== undefined) {
           const plate = normalizePlate(input.plate);
-          await ensurePlateAvailable(plate, current.id);
+          await ensurePlateAvailable(tx, plate, current.id);
           patch.plate = plate;
         }
         if (input.valuesProvided) {
@@ -225,7 +225,7 @@ export async function applyVehicleCreate(
   }
 
   const plate = normalizePlate(input.plate);
-  await ensurePlateAvailable(plate);
+  await ensurePlateAvailable(db, plate);
   const scope = vehicleScope();
 
   return db.transaction(async (tx) => {
@@ -312,8 +312,8 @@ async function ensureVehicle(vehicleId: string) {
   return row[0];
 }
 
-async function ensurePlateAvailable(plate: string, excludeId?: string) {
-  const existing = await db.query.vehicles.findFirst({
+async function ensurePlateAvailable(tx: DbExecutor, plate: string, excludeId?: string) {
+  const existing = await tx.query.vehicles.findFirst({
     where: and(
       eq(schema.vehicles.plate, plate),
       isNull(schema.vehicles.archivedAt),

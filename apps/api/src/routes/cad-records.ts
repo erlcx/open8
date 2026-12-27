@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { and, asc, desc, eq, ilike, inArray, isNull, ne, or } from "drizzle-orm";
-import { db, schema } from "@open8/db";
+import { db, schema, type DbExecutor } from "@open8/db";
 import { cadCapabilities, type CadCapabilities } from "@open8/permissions";
 import { citationStatuses, warrantStatuses, type CivilianRecordStatus } from "@open8/types";
 
@@ -384,7 +384,7 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
       const input = parseVehicleBody(request.body, { requireCore: true });
       const character = await ensureCharacter(input.characterId!);
       const plate = normalizePlate(input.plate!);
-      await ensurePlateAvailable(plate);
+      await ensurePlateAvailable(db, plate);
       const scope = vehicleScope();
 
       const vehicle = await db.transaction(async (tx) => {
@@ -434,7 +434,7 @@ export async function registerCadRecordRoutes(app: FastifyInstance) {
         const patch: Partial<typeof schema.vehicles.$inferInsert> = { updatedAt: new Date() };
         if (input.plate !== undefined) {
           const plate = normalizePlate(input.plate);
-          await ensurePlateAvailable(plate, current.id);
+          await ensurePlateAvailable(tx, plate, current.id);
           patch.plate = plate;
         }
         if (input.valuesProvided) {
@@ -1039,8 +1039,8 @@ function normalizePlate(value: string) {
   return value.trim().toUpperCase();
 }
 
-async function ensurePlateAvailable(plate: string, excludeId?: string) {
-  const existing = await db.query.vehicles.findFirst({
+async function ensurePlateAvailable(tx: DbExecutor, plate: string, excludeId?: string) {
+  const existing = await tx.query.vehicles.findFirst({
     where: and(
       eq(schema.vehicles.plate, plate),
       isNull(schema.vehicles.archivedAt),

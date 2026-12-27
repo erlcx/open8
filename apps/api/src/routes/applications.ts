@@ -1,6 +1,6 @@
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from "fastify";
 import { and, desc, eq, inArray, isNull, ne } from "drizzle-orm";
-import { db, schema } from "@open8/db";
+import { db, schema, type DbExecutor } from "@open8/db";
 import { hasDepartmentPermission, hasCommunityPermission } from "@open8/permissions";
 import {
   applicationFormKinds,
@@ -111,7 +111,7 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
 
       const form = await db.transaction(async (tx) => {
         const slug = await uniqueSlug(input.title!, (candidate) =>
-          formSlugTaken(candidate)
+          formSlugTaken(tx, candidate)
         );
 
         const [created] = await tx
@@ -189,7 +189,7 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
         patch.title = input.title;
         if (input.title !== current.title) {
           patch.slug = await uniqueSlug(input.title, (candidate) =>
-            formSlugTaken(candidate, current.id)
+            formSlugTaken(db, candidate, current.id)
           );
         }
       }
@@ -813,7 +813,7 @@ export async function applyApplicationAccept(
       if (!membership) {
         const slug = await uniqueSlug(
           account.displayName ?? account.robloxUsername ?? "member",
-          (candidate) => formMemberSlugTaken(candidate)
+          (candidate) => formMemberSlugTaken(tx, candidate)
         );
         [membership] = await tx
           .insert(schema.communityMemberships)
@@ -1338,8 +1338,8 @@ async function writeFieldAudit(
   });
 }
 
-async function formSlugTaken(slug: string, excludeId?: string) {
-  const existing = await db.query.applicationForms.findFirst({
+async function formSlugTaken(tx: DbExecutor, slug: string, excludeId?: string) {
+  const existing = await tx.query.applicationForms.findFirst({
     where: and(
       eq(schema.applicationForms.slug, slug),
       excludeId ? ne(schema.applicationForms.id, excludeId) : undefined
@@ -1348,8 +1348,8 @@ async function formSlugTaken(slug: string, excludeId?: string) {
   return Boolean(existing);
 }
 
-async function formMemberSlugTaken(slug: string) {
-  const existing = await db.query.communityMemberships.findFirst({
+async function formMemberSlugTaken(tx: DbExecutor, slug: string) {
+  const existing = await tx.query.communityMemberships.findFirst({
     where: eq(schema.communityMemberships.slug, slug)
   });
   return Boolean(existing);

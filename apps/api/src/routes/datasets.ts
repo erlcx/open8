@@ -94,7 +94,7 @@ export async function registerDatasetRoutes(app: FastifyInstance) {
 
       const dataset = await db.transaction(async (tx) => {
         const slug = await uniqueSlug(input.name, (candidate) =>
-          datasetSlugTaken(candidate)
+          datasetSlugTaken(tx, candidate)
         );
 
         const [created] = await tx
@@ -175,7 +175,7 @@ export async function registerDatasetRoutes(app: FastifyInstance) {
       // Keep the URL slug in sync with the name.
       if (input.values.name && input.values.name !== current.name) {
         input.values.slug = await uniqueSlug(input.values.name, (candidate) =>
-          datasetSlugTaken(candidate, current.id)
+          datasetSlugTaken(db, candidate, current.id)
         );
       }
 

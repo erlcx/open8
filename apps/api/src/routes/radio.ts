@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
-import { db, schema } from "@open8/db";
+import { db, schema, type DbExecutor } from "@open8/db";
 import { hasCommunityPermission } from "@open8/permissions";
 import {
   radioTransmitModes,
@@ -233,7 +233,7 @@ export async function registerRadioRoutes(app: FastifyInstance) {
 
       const input = await parseCreateChannelBody(request.body);
       const slug = await uniqueSlug(input.name, (candidate) =>
-        channelSlugTaken(candidate)
+        channelSlugTaken(db, candidate)
       );
 
       const channel = await db.transaction(async (tx) => {
@@ -295,7 +295,7 @@ export async function registerRadioRoutes(app: FastifyInstance) {
         // Keep the URL slug in step with a renamed channel.
         if (typeof input.values.name === "string" && input.values.name !== current.name) {
           input.values.slug = await uniqueSlug(input.values.name, (candidate) =>
-            channelSlugTaken(candidate, current.id)
+            channelSlugTaken(tx, candidate, current.id)
           );
         }
         const [updated] = await tx
@@ -545,8 +545,8 @@ async function ensureChannel(ref: string) {
   return channel;
 }
 
-async function channelSlugTaken(slug: string, excludeId?: string) {
-  const existing = await db.query.radioChannels.findFirst({
+async function channelSlugTaken(tx: DbExecutor, slug: string, excludeId?: string) {
+  const existing = await tx.query.radioChannels.findFirst({
     where: and(
       eq(schema.radioChannels.slug, slug),
       isNull(schema.radioChannels.archivedAt),

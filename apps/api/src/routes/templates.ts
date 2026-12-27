@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { eq, max } from "drizzle-orm";
-import { db, schema } from "@open8/db";
+import { db, schema, type DbExecutor } from "@open8/db";
 import { hasCommunityPermission } from "@open8/permissions";
 import type { FieldType } from "@open8/types";
 
@@ -140,7 +140,7 @@ async function applyLicenseTypeTemplate(accountId: string, template: LicenseType
 
   return db.transaction(async (tx) => {
     const slug = await uniqueSlug(template.name, (candidate) =>
-      licenseTypeSlugTaken(candidate)
+      licenseTypeSlugTaken(tx, candidate)
     );
 
     const [licenseType] = await tx
@@ -330,8 +330,8 @@ function autoFillCompatible(source: FieldType, target: FieldType) {
 
 // --- helpers ----------------------------------------------------------------
 
-async function licenseTypeSlugTaken(slug: string) {
-  const existing = await db.query.licenseTypes.findFirst({
+async function licenseTypeSlugTaken(tx: DbExecutor, slug: string) {
+  const existing = await tx.query.licenseTypes.findFirst({
     where: eq(schema.licenseTypes.slug, slug)
   });
   return Boolean(existing);

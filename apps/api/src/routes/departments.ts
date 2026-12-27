@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { and, asc, count, eq, inArray, isNull, ne } from "drizzle-orm";
-import { db, schema } from "@open8/db";
+import { db, schema, type DbExecutor } from "@open8/db";
 import {
   canManageDepartment,
   hasCommunityPermission,
@@ -174,7 +174,7 @@ export async function registerDepartmentRoutes(app: FastifyInstance) {
         throw validationError("At least one department field must be provided");
       }
 
-      const current = await ensureDepartment(request.params.departmentId);
+      const current = await ensureDepartment(db, request.params.departmentId);
       // Keep the URL slug in sync with the short name.
       if (typeof input.values.shortName === "string" && input.values.shortName !== current.shortName) {
         input.values.slug = await uniqueSlug(input.values.shortName, (candidate) =>
@@ -218,7 +218,7 @@ export async function registerDepartmentRoutes(app: FastifyInstance) {
         throw forbidden();
       }
 
-      const current = await ensureDepartment(request.params.departmentId);
+      const current = await ensureDepartment(db, request.params.departmentId);
       const [department] = await db
         .update(schema.departments)
         .set({
@@ -271,8 +271,8 @@ async function assignDepartmentMember(request: FastifyRequest<{ Params: Departme
   }
 
   const result = await db.transaction(async (tx) => {
-    const department = await ensureDepartment(request.params.departmentId);
-    const membership = await ensureActiveMember(request.params.membershipId);
+    const department = await ensureDepartment(tx, request.params.departmentId);
+    const membership = await ensureActiveMember(tx, request.params.membershipId);
     const existing = await tx.query.memberDepartmentAssignments.findFirst({
       where: and(
         eq(schema.memberDepartmentAssignments.departmentId, department.id),
@@ -327,7 +327,7 @@ async function setDepartmentMemberCallsign(request: FastifyRequest<{ Params: Dep
   const reason = optionalString(body.reason, "reason", 500);
 
   const result = await db.transaction(async (tx) => {
-    const department = await ensureDepartment(request.params.departmentId);
+    const department = await ensureDepartment(tx, request.params.departmentId);
     const assignment = await tx.query.memberDepartmentAssignments.findFirst({
       where: and(
         eq(schema.memberDepartmentAssignments.departmentId, department.id),
@@ -392,8 +392,8 @@ async function removeDepartmentMember(request: FastifyRequest<{ Params: Departme
   }
 
   const result = await db.transaction(async (tx) => {
-    const department = await ensureDepartment(request.params.departmentId);
-    const membership = await ensureMember(request.params.membershipId);
+    const department = await ensureDepartment(tx, request.params.departmentId);
+    const membership = await ensureMember(tx, request.params.membershipId);
     const assignment = await tx.query.memberDepartmentAssignments.findFirst({
       where: and(
         eq(schema.memberDepartmentAssignments.departmentId, department.id),
@@ -435,7 +435,7 @@ async function removeDepartmentMember(request: FastifyRequest<{ Params: Departme
 
 
 async function getDepartmentDetail(departmentId: string) {
-  const department = await ensureDepartment(departmentId);
+  const department = await ensureDepartment(db, departmentId);
 
   const [members, ranks, memberRanks] = await Promise.all([
     db
@@ -526,9 +526,9 @@ function stripDeprecatedDepartmentSettings(settings: Record<string, unknown>) {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function ensureDepartment(ref: string) {
+async function ensureDepartment(tx: DbExecutor, ref: string) {
   // Resolve by id when given a UUID, otherwise by URL slug.
-  const department = await db.query.departments.findFirst({
+  const department = await tx.query.departments.findFirst({
     where: and(
       UUID_PATTERN.test(ref) ? eq(schema.departments.id, ref) : eq(schema.departments.slug, ref),
       isNull(schema.departments.archivedAt)
@@ -542,8 +542,8 @@ async function ensureDepartment(ref: string) {
   return department;
 }
 
-async function ensureMember(membershipId: string) {
-  const membership = await db.query.communityMemberships.findFirst({
+async function ensureMember(tx: DbExecutor, membershipId: string) {
+  const membership = await tx.query.communityMemberships.findFirst({
     where: eq(schema.communityMemberships.id, membershipId)
   });
 
@@ -554,8 +554,8 @@ async function ensureMember(membershipId: string) {
   return membership;
 }
 
-async function ensureActiveMember(membershipId: string) {
-  const membership = await ensureMember(membershipId);
+async function ensureActiveMember(tx: DbExecutor, membershipId: string) {
+  const membership = await ensureMember(tx, membershipId);
   if (membership.status !== "active") {
     throw blocked("Only active members can be assigned to departments");
   }

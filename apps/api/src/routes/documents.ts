@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
-import { db, schema } from "@open8/db";
+import { db, schema, type DbExecutor } from "@open8/db";
 import { hasCommunityPermission } from "@open8/permissions";
 import {
   documentStatuses,
@@ -130,7 +130,7 @@ export async function registerDocumentRoutes(app: FastifyInstance) {
 
       const document = await db.transaction(async (tx) => {
         const slug = await uniqueSlug(input.title!, (candidate) =>
-          slugTaken(candidate)
+          slugTaken(tx, candidate)
         );
 
         const [created] = await tx
@@ -203,7 +203,7 @@ export async function registerDocumentRoutes(app: FastifyInstance) {
         patch.title = input.title;
         if (input.title !== current.title) {
           patch.slug = await uniqueSlug(input.title, (candidate) =>
-            slugTaken(candidate, current.id)
+            slugTaken(db, candidate, current.id)
           );
         }
       }
@@ -527,8 +527,8 @@ async function resolveAccountRefs(ids: (string | null)[]): Promise<Map<string, A
   );
 }
 
-async function slugTaken(slug: string, excludeId?: string) {
-  const existing = await db.query.documents.findFirst({
+async function slugTaken(tx: DbExecutor, slug: string, excludeId?: string) {
+  const existing = await tx.query.documents.findFirst({
     where: eq(schema.documents.slug, slug)
   });
   return existing ? existing.id !== excludeId : false;
