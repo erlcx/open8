@@ -34,10 +34,9 @@ export function JoinPage() {
       <CommunityCard community={community}>
         {viewer.isMember ? null : (
           <p role="status">
-            This link doesn't work any more. Ask whoever sent it for a new one
-            {viewer.membershipStatus === null && community.accessMode !== "private"
-              ? ", or join another way."
-              : "."}
+            This link doesn't work any more.
+            {/* A new one wouldn't work either for someone who was a member before. */}
+            {viewer.membershipStatus === null ? " Ask whoever sent it for a new one." : null}
           </p>
         )}
         <WayIn community={community} viewer={viewer} />
