@@ -55,7 +55,8 @@ const valuesOf = (community: CommunityRecord): CommunityFieldValues => ({
   discordInviteUrl: community.discordInviteUrl ?? "",
   website: community.settings.socials?.website ?? "",
   youtube: community.settings.socials?.youtube ?? "",
-  twitter: community.settings.socials?.twitter ?? ""
+  twitter: community.settings.socials?.twitter ?? "",
+  warningPointLimit: community.warningPointLimit?.toString() ?? ""
 });
 
 const links: { key: keyof CommunityFieldValues; label: string; placeholder: string; isUrl?: boolean }[] = [
@@ -110,7 +111,8 @@ export function CommunitySettingsPage() {
         description: next.description || null,
         accentColor: next.accentColor || null,
         erlcServerCode: next.erlcServerCode || null,
-        settings: { ...community.settings, socials }
+        settings: { ...community.settings, socials },
+        warningPointLimit: next.warningPointLimit ? Number(next.warningPointLimit) : null
       },
       {
         onSuccess: () => toast({ title: "Changes saved", variant: "success" }),
@@ -245,6 +247,31 @@ export function CommunitySettingsPage() {
                   </FieldControl>
                 </Field>
               ))}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Warnings</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <Field error={errors.warningPointLimit}>
+                <FieldLabel>Point limit</FieldLabel>
+                <FieldControl>
+                  <Input
+                    value={values.warningPointLimit}
+                    onChange={(event) => setField("warningPointLimit", event.target.value)}
+                    placeholder="10"
+                    inputMode="numeric"
+                    maxLength={4}
+                    className="w-28"
+                  />
+                </FieldControl>
+                <FieldDescription>
+                  Staff see when someone's warnings add up to this. Nothing happens to them automatically. Leave it
+                  empty for no limit.
+                </FieldDescription>
+              </Field>
             </CardContent>
           </Card>
 

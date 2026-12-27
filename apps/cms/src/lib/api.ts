@@ -32,8 +32,11 @@ import type {
   ImageScope,
   LicenseStatus,
   MemberStatus,
+  OwnWarning,
   RecordType,
+  StaffWarning,
   StatusCheck,
+  WarnablePerson,
   WarrantStatus
 } from "@open8/types";
 
@@ -77,6 +80,8 @@ export interface CommunityRecord extends Community {
   cadEnabled: boolean;
   radioEnabled: boolean;
   settings: CommunitySettings;
+  /** Staff are told when someone's warnings add up to this. */
+  warningPointLimit: number | null;
 }
 
 /** Free-form persisted community settings (socials, CAD access). */
@@ -88,6 +93,16 @@ export interface CommunitySettings {
   };
   cadAccess?: Record<string, unknown>;
   [key: string]: unknown;
+}
+
+export interface GiveWarningInput {
+  membershipId: string;
+  /** Null when it's about the community. */
+  departmentId: string | null;
+  points: number;
+  reason: string;
+  /** The last day it counts, or null for always. */
+  expiresOn: string | null;
 }
 
 /** Backend-derived capabilities for the current viewer of a community. */
@@ -205,7 +220,9 @@ export interface CreateCommunityInput {
   owner?: { department: string; rank: string } | null;
 }
 
-export type UpdateCommunityInput = Partial<Omit<CreateCommunityInput, "departments" | "owner">>;
+export type UpdateCommunityInput = Partial<
+  Omit<CreateCommunityInput, "departments" | "owner"> & Pick<CommunityRecord, "warningPointLimit">
+>;
 
 /** Platform account fields exposed alongside a membership row. */
 export interface MemberAccount {
@@ -1590,6 +1607,36 @@ export const api = {
 
   addMembers: (input: AddMembersInput) =>
     request<AddMembersResult>("/v1/members/add", { method: "POST", body: JSON.stringify(input) }),
+
+  listWarnings: (offset: number) =>
+    request<{ appeals: StaffWarning[]; warnings: StaffWarning[]; total: number; pointLimit: number | null }>(
+      `/v1/warnings?offset=${offset}`
+    ),
+
+  getMemberWarnings: (membershipId: string) =>
+    request<{ warnings: StaffWarning[]; points: number; pointLimit: number | null; canGive: boolean }>(
+      `/v1/members/${membershipId}/warnings`
+    ),
+
+  listWarnablePeople: () =>
+    request<{ people: WarnablePerson[]; departments: { id: string; name: string }[] }>("/v1/warnings/people"),
+
+  listOwnWarnings: () => request<{ warnings: OwnWarning[] }>("/v1/my-warnings").then((res) => res.warnings),
+
+  giveWarning: (input: GiveWarningInput) =>
+    request<{ id: string }>("/v1/warnings", { method: "POST", body: JSON.stringify(input) }),
+
+  withdrawWarning: (id: string, reason: string) =>
+    request<{ ok: true }>(`/v1/warnings/${id}/withdraw`, { method: "POST", body: JSON.stringify({ reason }) }),
+
+  appealWarning: (id: string, appeal: string) =>
+    request<{ ok: true }>(`/v1/warnings/${id}/appeal`, { method: "POST", body: JSON.stringify({ appeal }) }),
+
+  answerAppeal: (id: string, decision: "accept" | "deny", answer: string) =>
+    request<{ ok: true }>(`/v1/warnings/${id}/appeal/${decision}`, {
+      method: "POST",
+      body: JSON.stringify({ answer: answer || null })
+    }),
 
   listPendingMembers: () =>
     request<{ members: PendingMember[] }>("/v1/pending-members").then((res) => res.members),

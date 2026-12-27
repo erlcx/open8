@@ -55,6 +55,7 @@ export interface CommunityFieldValues {
   youtube: string;
   /** X (formerly Twitter) profile URL. */
   twitter: string;
+  warningPointLimit: string;
 }
 
 export type CommunityFieldErrors = Partial<Record<keyof CommunityFieldValues, string>>;
@@ -91,6 +92,11 @@ export function validateCommunityFields(values: CommunityFieldValues): Community
   }
   if (values.accentColor && !HEX_COLOR.test(values.accentColor)) {
     errors.accentColor = "Use a color code like #2563eb.";
+  }
+
+  const limit = values.warningPointLimit;
+  if (limit && !(/^\d+$/.test(limit) && Number(limit) >= 1 && Number(limit) <= 1000)) {
+    errors.warningPointLimit = "Use a whole number from 1 to 1000.";
   }
 
   return errors;
