@@ -84,6 +84,8 @@ export async function registerDocumentRoutes(app: FastifyInstance) {
           .select({
             id: schema.departments.id,
             name: schema.departments.name,
+            shortName: schema.departments.shortName,
+            color: schema.departments.color,
             iconUrl: schema.departments.iconUrl
           })
           .from(schema.departments)

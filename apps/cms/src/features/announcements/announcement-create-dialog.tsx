@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus } from "lucide-react";
 import {
   Alert,
   AlertDescription,
@@ -26,13 +25,8 @@ import {
 import { useCreateAnnouncement } from "../../lib/announcements";
 import { errorMessage } from "@open8/api-client";
 
-interface AnnouncementCreateDialogProps {}
-
-/**
- * Create an announcement as a draft (visible only to staff), then write its body
- * and choose its audience on the detail page before publishing.
- */
-export function AnnouncementCreateDialog({}: AnnouncementCreateDialogProps) {
+/** Starts a draft and opens it for writing. */
+export function AnnouncementCreateDialog() {
   const { toast } = useToast();
   const navigate = useNavigate();
   const create = useCreateAnnouncement();
@@ -58,7 +52,7 @@ export function AnnouncementCreateDialog({}: AnnouncementCreateDialogProps) {
     event.preventDefault();
     const trimmed = title.trim();
     if (trimmed.length < 2) {
-      setError("Enter an announcement title.");
+      setError("Enter a title.");
       return;
     }
     setError(undefined);
@@ -79,7 +73,6 @@ export function AnnouncementCreateDialog({}: AnnouncementCreateDialogProps) {
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button>
-          <Plus aria-hidden />
           New announcement
         </Button>
       </DialogTrigger>
@@ -88,14 +81,12 @@ export function AnnouncementCreateDialog({}: AnnouncementCreateDialogProps) {
           <Stack gap="md">
             <DialogHeader>
               <DialogTitle>New announcement</DialogTitle>
-              <DialogDescription>
-                It starts as a draft only your staff can see — publish it when you're ready.
-              </DialogDescription>
+              <DialogDescription>It starts as a draft that only staff see.</DialogDescription>
             </DialogHeader>
 
             {create.isError ? (
               <Alert variant="destructive">
-                <AlertTitle>Couldn't create announcement</AlertTitle>
+                <AlertTitle>Couldn't create the announcement</AlertTitle>
                 <AlertDescription>{errorMessage(create.error)}</AlertDescription>
               </Alert>
             ) : null}
@@ -122,10 +113,10 @@ export function AnnouncementCreateDialog({}: AnnouncementCreateDialogProps) {
                   onChange={(event) => setSummary(event.target.value)}
                   rows={2}
                   maxLength={2000}
-                  placeholder="The server will be down Saturday from 2–4pm ET for updates."
+                  placeholder="The server will be down Saturday from 2 to 4 pm ET."
                 />
               </FieldControl>
-              <FieldDescription>A short line shown in the announcements feed.</FieldDescription>
+              <FieldDescription>One line, shown in the list.</FieldDescription>
             </Field>
 
             <DialogFooter>

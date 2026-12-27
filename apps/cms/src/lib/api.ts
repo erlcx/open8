@@ -1000,7 +1000,13 @@ export type UpdateDocumentInput = Partial<CreateDocumentInput>;
 
 /** Targeting options for the document editor (departments + non-system ranks). */
 export interface DocumentAudienceOptions {
-  departments: { id: string; name: string; iconUrl: string | null }[];
+  departments: {
+    id: string;
+    name: string;
+    shortName: string | null;
+    color: string;
+    iconUrl: string | null;
+  }[];
   ranks: {
     id: string;
     name: string;

@@ -9,45 +9,39 @@ import { cn } from "@open8/ui";
  * escapes it by default), so user content can't inject markup.
  */
 const components: Components = {
+  // The page already has its title, so headings in the text start one level below it.
   h1: ({ children }) => (
-    <h1 className="mt-6 mb-3 text-2xl font-semibold text-foreground first:mt-0">{children}</h1>
+    <h2 className="mb-3 mt-8 text-xl font-bold leading-7 first:mt-0">{children}</h2>
   ),
   h2: ({ children }) => (
-    <h2 className="mt-6 mb-3 text-xl font-semibold text-foreground first:mt-0">{children}</h2>
+    <h3 className="mb-2 mt-8 text-lg font-bold leading-6 first:mt-0">{children}</h3>
   ),
-  h3: ({ children }) => (
-    <h3 className="mt-5 mb-2 text-lg font-semibold text-foreground first:mt-0">{children}</h3>
-  ),
-  h4: ({ children }) => (
-    <h4 className="mt-4 mb-2 text-base font-semibold text-foreground first:mt-0">{children}</h4>
-  ),
-  p: ({ children }) => <p className="my-3 leading-7 first:mt-0 last:mb-0">{children}</p>,
+  h3: ({ children }) => <h4 className="mb-2 mt-6 font-semibold first:mt-0">{children}</h4>,
+  h4: ({ children }) => <h5 className="mb-2 mt-6 font-semibold first:mt-0">{children}</h5>,
+  p: ({ children }) => <p className="my-4 first:mt-0 last:mb-0">{children}</p>,
   a: ({ href, children }) => (
     <a
       href={href}
       target="_blank"
       rel="noreferrer noopener"
-      className="font-medium text-primary underline underline-offset-2 hover:opacity-80"
+      className="text-info underline underline-offset-2 hover:no-underline"
     >
       {children}
     </a>
   ),
-  ul: ({ children }) => <ul className="my-3 ml-6 list-disc space-y-1">{children}</ul>,
-  ol: ({ children }) => <ol className="my-3 ml-6 list-decimal space-y-1">{children}</ol>,
-  li: ({ children }) => <li className="leading-7">{children}</li>,
+  ul: ({ children }) => <ul className="my-4 ml-6 list-disc space-y-1">{children}</ul>,
+  ol: ({ children }) => <ol className="my-4 ml-6 list-decimal space-y-1">{children}</ol>,
   blockquote: ({ children }) => (
-    <blockquote className="my-4 border-l-2 border-border pl-4 text-muted-foreground italic">
+    <blockquote className="my-4 border-l-2 border-input pl-4 text-muted-foreground">
       {children}
     </blockquote>
   ),
   hr: () => <hr className="my-6 border-border" />,
-  strong: ({ children }) => <strong className="font-semibold text-foreground">{children}</strong>,
-  em: ({ children }) => <em className="italic">{children}</em>,
   code: ({ children }) => (
     <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.85em]">{children}</code>
   ),
   pre: ({ children }) => (
-    <pre className="my-4 overflow-x-auto rounded-md bg-muted p-4 text-sm [&>code]:bg-transparent [&>code]:p-0">
+    <pre className="my-4 overflow-x-auto rounded bg-muted p-4 text-sm [&>code]:bg-transparent [&>code]:p-0">
       {children}
     </pre>
   ),
@@ -67,17 +61,26 @@ const components: Components = {
       src={typeof src === "string" ? src : undefined}
       alt={alt ?? ""}
       loading="lazy"
-      className="my-4 max-h-[32rem] w-auto max-w-full border border-border object-contain"
+      className="my-4 max-h-[32rem] w-auto max-w-full rounded object-contain"
     />
   )
 };
 
 export function Markdown({ children, className }: { children: string; className?: string }) {
   return (
-    <div className={cn("text-sm text-foreground", className)}>
+    <div className={cn("break-words text-base leading-[26px]", className)}>
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
         {children}
       </ReactMarkdown>
     </div>
   );
+}
+
+/** A text without its opening heading, when that only says the page's title again. */
+export function withoutTitle(body: string, title: string) {
+  const [, heading, rest] = /^\s*#{1,3}[ \t]+(.+?)[ \t#]*(?:\r?\n|$)([\s\S]*)$/.exec(body) ?? [];
+  if (!heading) return body;
+  // "Pursuit Policy (Draft)" and "Pursuit Policy" are the same title.
+  const [a, b] = [heading, title].map((text) => text.replace(/\(.*\)/, "").trim().toLowerCase());
+  return a === b ? rest : body;
 }

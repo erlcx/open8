@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus } from "lucide-react";
 import {
   Alert,
   AlertDescription,
@@ -26,13 +25,8 @@ import {
 import { useCreateDocument } from "../../lib/documents";
 import { errorMessage } from "@open8/api-client";
 
-interface DocumentCreateDialogProps {}
-
-/**
- * Create a document as a draft (visible only to staff), then write its body and
- * set its audience on the detail page.
- */
-export function DocumentCreateDialog({}: DocumentCreateDialogProps) {
+/** Starts a draft and opens it for writing. */
+export function DocumentCreateDialog() {
   const { toast } = useToast();
   const navigate = useNavigate();
   const create = useCreateDocument();
@@ -58,7 +52,7 @@ export function DocumentCreateDialog({}: DocumentCreateDialogProps) {
     event.preventDefault();
     const trimmed = title.trim();
     if (trimmed.length < 2) {
-      setError("Enter a document title.");
+      setError("Enter a title.");
       return;
     }
     setError(undefined);
@@ -79,7 +73,6 @@ export function DocumentCreateDialog({}: DocumentCreateDialogProps) {
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button>
-          <Plus aria-hidden />
           New document
         </Button>
       </DialogTrigger>
@@ -88,12 +81,12 @@ export function DocumentCreateDialog({}: DocumentCreateDialogProps) {
           <Stack gap="md">
             <DialogHeader>
               <DialogTitle>New document</DialogTitle>
-              <DialogDescription>It starts as a draft only your staff can see.</DialogDescription>
+              <DialogDescription>It starts as a draft that only staff see.</DialogDescription>
             </DialogHeader>
 
             {create.isError ? (
               <Alert variant="destructive">
-                <AlertTitle>Couldn't create document</AlertTitle>
+                <AlertTitle>Couldn't create the document</AlertTitle>
                 <AlertDescription>{errorMessage(create.error)}</AlertDescription>
               </Alert>
             ) : null}
@@ -123,7 +116,7 @@ export function DocumentCreateDialog({}: DocumentCreateDialogProps) {
                   placeholder="Conduct expected of officers on patrol."
                 />
               </FieldControl>
-              <FieldDescription>A short line shown in the documents list.</FieldDescription>
+              <FieldDescription>One line, shown in the list.</FieldDescription>
             </Field>
 
             <DialogFooter>

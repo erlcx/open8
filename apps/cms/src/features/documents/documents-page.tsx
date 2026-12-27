@@ -1,6 +1,5 @@
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
-import { Search } from "lucide-react";
 import {
   Badge,
   Card,
@@ -9,8 +8,11 @@ import {
   Input,
   LoadingState,
   PageHeader,
-  SegmentedControl,
-  SegmentedControlItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Stack,
   Table,
   TableBody,
@@ -19,24 +21,18 @@ import {
   TableHeader,
   TableRow
 } from "@open8/ui";
-import { documentStatuses, type DocumentStatus } from "@open8/types";
 
-import type { DocumentAudienceOptions, DocumentListItem } from "../../lib/api";
 import { useDocuments, useDocumentAudienceOptions } from "../../lib/documents";
 import { errorMessage } from "@open8/api-client";
-import { AudienceBadge } from "../../components/audience-badge";
+import { Audience } from "../../components/audience";
 import { formatDate } from "../../lib/format";
 import { useSearchParamState } from "../../lib/use-search-param";
 import { useCommunityContext } from "../communities/community-layout";
 import { DocumentCreateDialog } from "./document-create-dialog";
-import { documentStatusBadge, documentStatusLabel, documentVisibilityLabel } from "./document-meta";
-
-type StatusFilter = "all" | DocumentStatus;
 
 export function DocumentsPage() {
-  const { community, viewer } = useCommunityContext();
+  const { viewer } = useCommunityContext();
   const query = useDocuments();
-  // Audience targets are manager-only; a reader sees the generic label.
   const audience = useDocumentAudienceOptions({ enabled: viewer.canManageDocuments });
 
   const [search, setSearch] = useSearchParamState("q", "", { replace: true });
@@ -54,134 +50,94 @@ export function DocumentsPage() {
     });
   }, [query.data, search, status]);
 
-  const filtering = search.trim() !== "" || status !== "all";
+  const { canManageDocuments } = viewer;
 
   return (
     <Stack gap="lg">
       <PageHeader
         title="Documents"
-        description="Write and share your community's policies, guides, and rules."
-        actions={viewer.canManageDocuments ? <DocumentCreateDialog /> : null}
+        count={query.data ? documents.length : undefined}
+        actions={
+          query.data ? (
+            <>
+              {query.data.length > 0 ? (
+                <Input
+                  type="search"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Code of Conduct"
+                  className="w-56"
+                  aria-label="Search documents"
+                />
+              ) : null}
+              {/* Everyone else is only ever sent what's published. */}
+              {canManageDocuments && query.data.length > 0 ? (
+                <Select value={status} onValueChange={setStatus}>
+                  <SelectTrigger className="w-40" aria-label="Status">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Any status</SelectItem>
+                    <SelectItem value="draft">Drafts</SelectItem>
+                    <SelectItem value="published">Published</SelectItem>
+                  </SelectContent>
+                </Select>
+              ) : null}
+              {canManageDocuments ? <DocumentCreateDialog /> : null}
+            </>
+          ) : null
+        }
       />
-
-      {query.data && query.data.length > 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <SegmentedControl
-            value={status}
-            onValueChange={(value) => value && setStatus(value as StatusFilter)}
-          >
-            <SegmentedControlItem value="all">All</SegmentedControlItem>
-            {documentStatuses.map((value) => (
-              <SegmentedControlItem key={value} value={value}>
-                {documentStatusLabel[value]}
-              </SegmentedControlItem>
-            ))}
-          </SegmentedControl>
-
-          <div className="relative w-full sm:w-72">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden
-            />
-            <Input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search policies and guides"
-              className="pl-9"
-              aria-label="Search documents"
-            />
-          </div>
-        </div>
-      ) : null}
 
       {query.isPending ? (
         <LoadingState label="Loading documents…" />
       ) : query.isError ? (
         <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
       ) : query.data.length === 0 ? (
-        <EmptyState
-          title={viewer.canManageDocuments ? "No documents yet" : "No documents shared with you"}
-          description={
-            viewer.canManageDocuments
-              ? "Policies, guides, and rules you write will show up here."
-              : "Policies and guides shared with you will show up here."
-          }
-        />
+        <EmptyState title="No documents yet" />
       ) : documents.length === 0 ? (
-        <EmptyState
-          title="No documents match your filters"
-          description="Try a different status or search term."
-        />
+        <EmptyState title="No documents match" />
       ) : (
-        <Card className="overflow-hidden p-0">
+        <Card>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Document</TableHead>
-                <TableHead>Audience</TableHead>
-                <TableHead>Updated</TableHead>
+                <TableHead>Title</TableHead>
+                {canManageDocuments ? <TableHead className="hidden sm:table-cell">Who can read it</TableHead> : null}
+                <TableHead className="hidden sm:table-cell">Updated</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {documents.map((document) => (
-                <DocumentRow
-                  key={document.id}
-                  document={document}
-                  audience={audience.data}
-                />
+                <TableRow key={document.id}>
+                  <TableCell>
+                    <Link
+                      to={`/documents/${document.slug}`}
+                      className="group block rounded-sm py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <span className="flex items-center gap-3">
+                        <span className="font-semibold group-hover:underline">{document.title}</span>
+                        {document.status === "draft" ? <Badge>Draft</Badge> : null}
+                      </span>
+                      {document.summary ? (
+                        <span className="block text-[13px] text-muted-foreground">{document.summary}</span>
+                      ) : null}
+                    </Link>
+                  </TableCell>
+                  {canManageDocuments ? (
+                    <TableCell className="hidden text-muted-foreground sm:table-cell">
+                      <Audience target={document} options={audience.data} />
+                    </TableCell>
+                  ) : null}
+                  <TableCell className="hidden text-muted-foreground sm:table-cell">
+                    {formatDate(document.updatedAt)}
+                  </TableCell>
+                </TableRow>
               ))}
             </TableBody>
           </Table>
         </Card>
       )}
-
-      {filtering && query.data && query.data.length > 0 ? (
-        <p className="text-xs text-muted-foreground">
-          Showing {documents.length} of {query.data.length} documents.
-        </p>
-      ) : null}
     </Stack>
-  );
-}
-
-function DocumentRow({
-  document,
-  audience
-}: {
-  document: DocumentListItem;
-  audience: DocumentAudienceOptions | undefined;
-}) {
-  return (
-    <TableRow>
-      <TableCell>
-        <Link
-          to={`/documents/${document.slug}`}
-          className="min-w-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <span className="flex items-center gap-2">
-            <span className="font-medium text-foreground hover:underline">{document.title}</span>
-            {document.status === "draft" ? (
-              <Badge variant={documentStatusBadge.draft}>{documentStatusLabel.draft}</Badge>
-            ) : null}
-          </span>
-          {document.summary ? (
-            <span className="block truncate text-xs text-muted-foreground">{document.summary}</span>
-          ) : null}
-        </Link>
-      </TableCell>
-      <TableCell>
-        <AudienceBadge
-          target={document}
-          options={audience}
-          fallbackLabel={documentVisibilityLabel[document.visibility]}
-        />
-      </TableCell>
-      <TableCell className="text-sm text-muted-foreground">
-        {formatDate(document.updatedAt)}
-        {document.updatedBy ? (
-          <span className="block text-xs">by {document.updatedBy.displayName}</span>
-        ) : null}
-      </TableCell>
-    </TableRow>
   );
 }

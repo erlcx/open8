@@ -1,33 +1,22 @@
 import { useRef, useState, type ChangeEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { ImagePlus, Pin, PinOff, Send, Trash2 } from "lucide-react";
+import { useNavigate, useParams } from "react-router-dom";
 import {
+  Badge,
   Alert,
   AlertDescription,
   AlertTitle,
-  Badge,
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
   Button,
   Card,
-  Checkbox,
-  Combobox,
-  DescriptionItem,
-  DescriptionList,
   Field,
   FieldControl,
   FieldDescription,
   FieldLabel,
   Forbidden,
   Input,
-  Label,
   LoadingState,
   ErrorState,
   PageHeader,
+  SaveBar,
   Select,
   SelectContent,
   SelectItem,
@@ -39,10 +28,9 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
-  Textarea,
   useToast
 } from "@open8/ui";
-import type { AnnouncementStatus, AnnouncementVisibility } from "@open8/types";
+import type { AnnouncementStatus } from "@open8/types";
 
 import { api, type AnnouncementAudienceOptions, type AnnouncementDetail } from "../../lib/api";
 import {
@@ -52,19 +40,16 @@ import {
   useUpdateAnnouncement
 } from "../../lib/announcements";
 import { errorMessage, isForbidden } from "@open8/api-client";
-import { AudienceBadge } from "../../components/audience-badge";
-import { Markdown } from "../../components/markdown";
-import { formatDate, formatDateTime } from "../../lib/format";
+import { Audience, AudienceFields, audienceOnly, audienceProblem } from "../../components/audience";
+import { BackLink } from "../../components/back-link";
+import { DeleteSection } from "../../components/delete-section";
+import { Markdown, withoutTitle } from "../../components/markdown";
+import { MarkdownEditor } from "../../components/markdown-editor";
+import { formatDateTime } from "../../lib/format";
 import { useConfirm } from "../../lib/use-confirm";
 import { useDraft } from "../../lib/use-draft";
 import { usePageTitle } from "../../lib/use-page-title";
 import { alreadySaved, useUnsavedChanges } from "../../lib/use-unsaved-changes";
-import {
-  announcementStatusBadge,
-  announcementStatusLabel,
-  announcementVisibilityHint,
-  announcementVisibilityLabel
-} from "./announcement-meta";
 
 export function AnnouncementDetailPage() {
   const { announcementRef = "" } = useParams<{ announcementRef: string }>();
@@ -78,29 +63,17 @@ export function AnnouncementDetailPage() {
     <Stack gap="lg">
       {query.data ? (
         <PageHeader
-          breadcrumb={
-            <Breadcrumb>
-              <BreadcrumbList>
-                <BreadcrumbItem>
-                  <BreadcrumbLink asChild>
-                    <Link to="/announcements">Announcements</Link>
-                  </BreadcrumbLink>
-                </BreadcrumbItem>
-                <BreadcrumbSeparator />
-                <BreadcrumbItem>
-                  <BreadcrumbPage>{query.data.title}</BreadcrumbPage>
-                </BreadcrumbItem>
-              </BreadcrumbList>
-            </Breadcrumb>
-          }
+          breadcrumb={<BackLink to="/announcements">Announcements</BackLink>}
           title={query.data.title}
-          description={query.data.summary ?? undefined}
+          description={query.data.summary}
           actions={
-            <HeaderActions
-              announcementRef={announcementRef}
-              announcement={query.data}
-              audience={audience.data}
-            />
+            query.data.canManage ? (
+              <HeaderActions
+                announcementRef={announcementRef}
+                announcement={query.data}
+                audience={audience.data}
+              />
+            ) : null
           }
         />
       ) : null}
@@ -114,11 +87,7 @@ export function AnnouncementDetailPage() {
           <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
         )
       ) : (
-        <AnnouncementTabs
-          announcementRef={announcementRef}
-          announcement={query.data}
-          audience={audience.data}
-        />
+        <AnnouncementTabs announcementRef={announcementRef} announcement={query.data} />
       )}
     </Stack>
   );
@@ -158,46 +127,32 @@ function HeaderActions({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <AudienceBadge
-        target={announcement}
-        options={audience}
-        fallbackLabel={announcementVisibilityLabel[announcement.visibility]}
-      />
-      {announcement.canManage ? (
-        <Badge variant={announcementStatusBadge[announcement.status]}>
-          {announcementStatusLabel[announcement.status]}
-        </Badge>
+    <>
+      {announcement.status === "draft" ? <Badge variant="neutral">Draft</Badge> : null}
+      <span className="text-sm text-muted-foreground">
+        <Audience target={announcement} options={audience} />
+      </span>
+      <Button variant="outline" onClick={togglePin} disabled={update.isPending}>
+        {announcement.pinned ? "Unpin" : "Pin"}
+      </Button>
+      {announcement.status === "draft" ? (
+        <Button onClick={publish} loading={update.isPending}>
+          Publish
+        </Button>
       ) : null}
-      {announcement.canManage ? (
-        <>
-          <Button variant="outline" size="sm" onClick={togglePin} loading={update.isPending}>
-            {announcement.pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
-            {announcement.pinned ? "Unpin" : "Pin"}
-          </Button>
-          {announcement.status === "draft" ? (
-            <Button size="sm" onClick={publish} loading={update.isPending}>
-              <Send aria-hidden />
-              Publish
-            </Button>
-          ) : null}
-        </>
-      ) : null}
-    </div>
+    </>
   );
 }
 
 function AnnouncementTabs({
   announcementRef,
-  announcement,
-  audience
+  announcement
 }: {
   announcementRef: string;
   announcement: AnnouncementDetail;
-  audience: AnnouncementAudienceOptions | undefined;
 }) {
   const canManage = announcement.canManage;
-  // A freshly created announcement is empty — drop managers straight into the editor.
+  // A new announcement has nothing to read yet, so whoever made it starts by writing.
   const defaultTab = canManage && !announcement.body.trim() ? "edit" : "content";
   return (
     <Tabs defaultValue={defaultTab}>
@@ -208,11 +163,10 @@ function AnnouncementTabs({
       </TabsList>
 
       <TabsContent value="content">
-        <ContentTab announcement={announcement} audience={audience} />
+        <ContentTab announcement={announcement} />
       </TabsContent>
 
-      {/* `forceMount`: both editing tabs hold an unsaved draft in local state, and
-          Radix unmounts inactive tab content. */}
+      {/* `forceMount` keeps unsaved text while another tab is open. Radix then leaves hiding it to us. */}
       {canManage ? (
         <TabsContent value="edit" forceMount className="data-[state=inactive]:hidden">
           <EditTab announcementRef={announcementRef} announcement={announcement} />
@@ -231,55 +185,17 @@ function AnnouncementTabs({
   );
 }
 
-function ContentTab({
-  announcement,
-  audience
-}: {
-  announcement: AnnouncementDetail;
-  audience: AnnouncementAudienceOptions | undefined;
-}) {
+/** The text itself, on something like a page. */
+function ContentTab({ announcement }: { announcement: AnnouncementDetail }) {
+  const text = withoutTitle(announcement.body, announcement.title).trim();
   return (
-    <Stack gap="md">
-      <Card className="p-6">
-        {announcement.body.trim() ? (
-          <Markdown>{announcement.body}</Markdown>
-        ) : (
-          <p className="text-sm text-muted-foreground">This announcement has no content yet.</p>
-        )}
-      </Card>
-
-      <Card className="p-5">
-        <DescriptionList columns={2}>
-          <DescriptionItem term="Audience">
-            <AudienceBadge
-              target={announcement}
-              options={audience}
-              fallbackLabel={announcementVisibilityLabel[announcement.visibility]}
-            />
-            {announcement.canManage ? (
-              <span className="mt-1 block text-xs text-muted-foreground">
-                {announcementVisibilityHint[announcement.visibility]}
-              </span>
-            ) : null}
-          </DescriptionItem>
-          <DescriptionItem term="Published">
-            {announcement.publishedAt ? formatDateTime(announcement.publishedAt) : "Not published yet"}
-          </DescriptionItem>
-          <DescriptionItem term="Last updated">
-            {formatDateTime(announcement.updatedAt)}
-            {announcement.updatedBy ? (
-              <span className="block text-xs text-muted-foreground">by {announcement.updatedBy.displayName}</span>
-            ) : null}
-          </DescriptionItem>
-          <DescriptionItem term="Created">
-            {formatDate(announcement.createdAt)}
-            {announcement.createdBy ? (
-              <span className="block text-xs text-muted-foreground">by {announcement.createdBy.displayName}</span>
-            ) : null}
-          </DescriptionItem>
-        </DescriptionList>
-      </Card>
-    </Stack>
+    <Card className="max-w-3xl px-5 py-6 sm:px-10 sm:py-9">
+      {text ? <Markdown>{text}</Markdown> : <p className="text-muted-foreground">Nothing written yet.</p>}
+      <p className="mt-8 text-[13px] text-muted-foreground">
+        {announcement.publishedAt ? formatDateTime(announcement.publishedAt) : "Not published yet"}
+        {announcement.createdBy ? `, by ${announcement.createdBy.displayName}` : null}
+      </p>
+    </Card>
   );
 }
 
@@ -293,7 +209,7 @@ function EditTab({
   const { toast } = useToast();
   const update = useUpdateAnnouncement(announcementRef);
 
-  const { draft, edit, dirty } = useDraft({
+  const { draft, edit, discard, dirty } = useDraft({
     title: announcement.title,
     summary: announcement.summary ?? "",
     body: announcement.body
@@ -304,7 +220,6 @@ function EditTab({
   function handleSave(event: React.FormEvent) {
     event.preventDefault();
     const next = { ...draft, title: draft.title.trim(), summary: draft.summary.trim() };
-    if (next.title.length < 2) return;
     edit(next);
     update.mutate(
       { ...next, summary: next.summary || null },
@@ -313,19 +228,19 @@ function EditTab({
   }
 
   return (
-    <form onSubmit={handleSave}>
-      <Stack gap="md">
-        {update.isError ? (
-          <Alert variant="destructive">
-            <AlertTitle>Couldn't save announcement</AlertTitle>
-            <AlertDescription>{errorMessage(update.error)}</AlertDescription>
-          </Alert>
-        ) : null}
+    <form onSubmit={handleSave} className="flex flex-col gap-4">
+      {update.isError ? (
+        <Alert variant="destructive">
+          <AlertTitle>Couldn't save the announcement</AlertTitle>
+          <AlertDescription>{errorMessage(update.error)}</AlertDescription>
+        </Alert>
+      ) : null}
 
+      <div className="grid gap-x-6 gap-y-4 lg:grid-cols-2">
         <Field required>
           <FieldLabel>Title</FieldLabel>
           <FieldControl>
-            <Input 
+            <Input
               value={draft.title}
               onChange={(event) => edit({ title: event.target.value })}
               maxLength={200}
@@ -333,54 +248,36 @@ function EditTab({
             />
           </FieldControl>
         </Field>
-
         <Field>
           <FieldLabel>Summary</FieldLabel>
           <FieldControl>
-            <Textarea
+            <Input
               value={draft.summary}
               onChange={(event) => edit({ summary: event.target.value })}
-              rows={2}
               maxLength={2000}
             />
           </FieldControl>
         </Field>
+      </div>
 
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <Label htmlFor="announcement-body">Body</Label>
-            <InsertImageButton
-              onInsert={(markdown) => edit({ body: insertAtCursor(bodyRef.current, markdown) })}
-            />
-          </div>
-          <p className="text-xs text-muted-foreground">Supports markdown.</p>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Textarea
-              id="announcement-body"
-              ref={bodyRef}
-              value={draft.body}
-              onChange={(event) => edit({ body: event.target.value })}
-              rows={16}
-              maxLength={100000}
-              className="font-mono text-xs"
-              placeholder={"## Server maintenance\n\nThe server will be down Saturday from 2–4pm ET…"}
-            />
-            <Card className="max-h-[28rem] overflow-auto p-4">
-              {draft.body.trim() ? (
-                <Markdown>{draft.body}</Markdown>
-              ) : (
-                <p className="text-sm text-muted-foreground">Preview shows up here as you type.</p>
-              )}
-            </Card>
-          </div>
-        </div>
+      <MarkdownEditor
+        inputRef={bodyRef}
+        value={draft.body}
+        onChange={(body) => edit({ body })}
+        placeholder="The server will be down Saturday from 2 to 4 pm ET."
+        actions={
+          <InsertImageButton
+            onInsert={(markdown) => edit({ body: insertAtCursor(bodyRef.current, markdown) })}
+          />
+        }
+      />
 
-        <div className="flex justify-end">
-          <Button type="submit" loading={update.isPending} disabled={!dirty}>
-            Save changes
-          </Button>
-        </div>
-      </Stack>
+      <SaveBar
+        dirty={dirty}
+        saving={update.isPending}
+        onDiscard={discard}
+        problem={draft.title.trim().length < 2 ? "Enter a title" : null}
+      />
     </form>
   );
 }
@@ -393,13 +290,12 @@ function SettingsTab({
   announcement: AnnouncementDetail;
 }) {
   const { toast } = useToast();
-  const { confirm, dialog } = useConfirm();
   const navigate = useNavigate();
   const update = useUpdateAnnouncement(announcementRef);
   const remove = useDeleteAnnouncement(announcementRef);
   const options = useAnnouncementAudienceOptions();
 
-  const { draft, edit, dirty } = useDraft({
+  const { draft, edit, discard, dirty } = useDraft({
     status: announcement.status,
     pinned: announcement.pinned,
     visibility: announcement.visibility,
@@ -407,30 +303,9 @@ function SettingsTab({
     visibleRankIds: announcement.visibleRankIds
   });
   useUnsavedChanges(dirty);
-  const { visibility, departmentId, visibleRankIds: rankIds } = draft;
-  const [error, setError] = useState<string | undefined>(undefined);
-
-  function toggleRank(id: string, checked: boolean) {
-    edit({ visibleRankIds: checked ? [...rankIds, id] : rankIds.filter((rankId) => rankId !== id) });
-  }
-
   function handleSave(event: React.FormEvent) {
     event.preventDefault();
-    if (visibility === "department" && !departmentId) {
-      setError("Choose the department that can read this.");
-      return;
-    }
-    if (visibility === "rank" && rankIds.length === 0) {
-      setError("Choose at least one rank that can read this.");
-      return;
-    }
-    setError(undefined);
-
-    const next = {
-      ...draft,
-      departmentId: visibility === "department" ? departmentId : "",
-      visibleRankIds: visibility === "rank" ? rankIds : []
-    };
+    const next = audienceOnly(draft);
     edit(next);
     update.mutate(
       { ...next, departmentId: next.departmentId || null },
@@ -445,184 +320,60 @@ function SettingsTab({
   }
 
   return (
-    <Stack gap="lg">
-      <Card>
-        <form onSubmit={handleSave} className="p-5">
-          <Stack gap="md">
-            {update.isError ? (
-              <Alert variant="destructive">
-                <AlertTitle>Couldn't save settings</AlertTitle>
-                <AlertDescription>{errorMessage(update.error)}</AlertDescription>
-              </Alert>
+    <Stack gap="lg" className="max-w-2xl">
+      <form onSubmit={handleSave} className="flex flex-col gap-4">
+        {update.isError ? (
+          <Alert variant="destructive">
+            <AlertTitle>Couldn't save the settings</AlertTitle>
+            <AlertDescription>{errorMessage(update.error)}</AlertDescription>
+          </Alert>
+        ) : null}
+        <Card className="flex flex-col gap-4 p-5">
+          <Field>
+            <FieldLabel>Status</FieldLabel>
+            <Select
+              value={draft.status}
+              onValueChange={(value) => edit({ status: value as AnnouncementStatus })}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="draft">Draft</SelectItem>
+                <SelectItem value="published">Published</SelectItem>
+              </SelectContent>
+            </Select>
+            {draft.status === "draft" ? (
+              <FieldDescription>Only staff see a draft.</FieldDescription>
             ) : null}
-
-            <Field>
-              <FieldLabel>Status</FieldLabel>
-              <Select
-                value={draft.status}
-                onValueChange={(value) => edit({ status: value as AnnouncementStatus })}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="draft">Draft — visible only to staff</SelectItem>
-                  <SelectItem value="published">Published — visible to its audience</SelectItem>
-                </SelectContent>
-              </Select>
-              <FieldDescription>Drafts stay hidden from members until you publish.</FieldDescription>
-            </Field>
-
-            <label className="flex items-center justify-between gap-4 rounded-md border border-border px-4 py-3">
-              <span>
-                <span className="block text-sm font-medium text-foreground">Pin to top</span>
-                <span className="block text-xs text-muted-foreground">
-                  Pinned announcements float to the top of the feed.
-                </span>
-              </span>
-              <Switch checked={draft.pinned} onCheckedChange={(pinned) => edit({ pinned })} aria-label="Pin to top" />
-            </label>
-
-            <Field>
-              <FieldLabel>Who can read this</FieldLabel>
-              <Select
-                value={visibility}
-                onValueChange={(value) => {
-                  edit({ visibility: value as AnnouncementVisibility });
-                  setError(undefined);
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="members">{announcementVisibilityLabel.members}</SelectItem>
-                  <SelectItem value="department">{announcementVisibilityLabel.department}</SelectItem>
-                  <SelectItem value="rank">{announcementVisibilityLabel.rank}</SelectItem>
-                  <SelectItem value="staff">{announcementVisibilityLabel.staff}</SelectItem>
-                </SelectContent>
-              </Select>
-              <FieldDescription>{announcementVisibilityHint[visibility]}</FieldDescription>
-            </Field>
-
-            {visibility === "department" ? (
-              <Field required error={error && !departmentId ? error : undefined}>
-                <FieldLabel>Department</FieldLabel>
-                <Combobox
-                  options={(options.data?.departments ?? []).map((department) => ({
-                    value: department.id,
-                    label: department.name,
-                    iconUrl: department.iconUrl
-                  }))}
-                  value={departmentId}
-                  onChange={(value) => {
-                    edit({ departmentId: value });
-                    setError(undefined);
-                  }}
-                  placeholder={options.isPending ? "Loading departments…" : "Choose a department"}
-                  searchPlaceholder="Search departments"
-                  emptyText="No departments"
-                  disabled={options.isPending}
-                  aria-label="Select a department"
-                />
-              </Field>
-            ) : null}
-
-            {visibility === "rank" ? (
-              <Field error={error && rankIds.length === 0 ? error : undefined}>
-                <FieldLabel>Ranks</FieldLabel>
-                <RankChecklist
-                  ranks={options.data?.ranks ?? []}
-                  loading={options.isPending}
-                  selected={rankIds}
-                  onToggle={toggleRank}
-                />
-              </Field>
-            ) : null}
-
-            <div className="flex justify-end">
-              <Button type="submit" loading={update.isPending} disabled={!dirty}>
-                Save settings
-              </Button>
-            </div>
-          </Stack>
-        </form>
-      </Card>
-
-      <Card className="border-destructive/40">
-        <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-sm font-medium text-foreground">Delete this announcement</p>
-            <p className="text-sm text-muted-foreground">
-              The announcement is removed from the feed. This can't be undone.
-            </p>
-          </div>
-          <Button
-            variant="destructive"
-            className="sm:shrink-0"
-            onClick={() =>
-              confirm({
-                title: `Delete ${announcement.title}?`,
-                description: "This removes the announcement from your community's feed.",
-                confirmLabel: "Delete announcement",
-                destructive: true,
-                onConfirm: handleDelete
-              })
-            }
-          >
-            <Trash2 aria-hidden />
-            Delete announcement
-          </Button>
-        </div>
-      </Card>
-
-      {dialog}
-    </Stack>
-  );
-}
-
-function RankChecklist({
-  ranks,
-  loading,
-  selected,
-  onToggle
-}: {
-  ranks: { id: string; name: string; departmentName: string | null }[];
-  loading: boolean;
-  selected: string[];
-  onToggle: (id: string, checked: boolean) => void;
-}) {
-  if (loading) {
-    return <LoadingState label="Loading ranks…" />;
-  }
-  if (ranks.length === 0) {
-    return (
-      <p className="rounded-md border border-border px-4 py-3 text-sm text-muted-foreground">
-        No ranks yet — add some first, or pick a different audience.
-      </p>
-    );
-  }
-
-  return (
-    <div className="divide-y divide-border rounded-md border border-border">
-      {ranks.map((rank) => (
-        <label
-          key={rank.id}
-          className="flex cursor-pointer items-center gap-3 px-4 py-2.5 hover:bg-muted/40"
-        >
-          <Checkbox
-            checked={selected.includes(rank.id)}
-            onCheckedChange={(checked) => onToggle(rank.id, checked === true)}
+          </Field>
+          <label className="flex cursor-pointer items-center justify-between gap-4 text-sm font-medium">
+            Keep it at the top of the list
+            <Switch checked={draft.pinned} onCheckedChange={(pinned) => edit({ pinned })} />
+          </label>
+          <AudienceFields
+            draft={draft}
+            edit={edit}
+            options={options.data}
+            error={options.error}
+            noun="announcements"
           />
-          <span className="min-w-0">
-            <span className="block text-sm font-medium text-foreground">{rank.name}</span>
-            <span className="block text-xs text-muted-foreground">
-              {rank.departmentName ?? "Community-wide rank"}
-            </span>
-          </span>
-        </label>
-      ))}
-    </div>
+        </Card>
+        <SaveBar
+          dirty={dirty}
+          saving={update.isPending}
+          onDiscard={discard}
+          problem={audienceProblem(draft)}
+        />
+      </form>
+
+      <DeleteSection
+        name={announcement.title}
+        noun="announcement"
+        consequence="It disappears from the list, for good."
+        onDelete={handleDelete}
+      />
+    </Stack>
   );
 }
 
@@ -678,7 +429,6 @@ function InsertImageButton({ onInsert }: { onInsert: (markdown: string) => void 
         loading={busy}
         onClick={() => inputRef.current?.click()}
       >
-        <ImagePlus aria-hidden />
         Insert image
       </Button>
     </>

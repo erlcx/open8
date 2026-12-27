@@ -1,23 +1,12 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { History, RotateCcw, Trash2 } from "lucide-react";
 import {
+  Badge,
   Alert,
   AlertDescription,
   AlertTitle,
-  Badge,
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
   Button,
   Card,
-  Checkbox,
-  Combobox,
-  DescriptionItem,
-  DescriptionList,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -31,9 +20,9 @@ import {
   FieldLabel,
   Forbidden,
   Input,
-  Label,
   LoadingState,
   PageHeader,
+  SaveBar,
   Select,
   SelectContent,
   SelectItem,
@@ -50,10 +39,9 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
-  Textarea,
   useToast
 } from "@open8/ui";
-import type { DocumentStatus, DocumentVisibility } from "@open8/types";
+import type { DocumentStatus } from "@open8/types";
 
 import type { DocumentAudienceOptions, DocumentDetail, DocumentVersion } from "../../lib/api";
 import {
@@ -65,23 +53,19 @@ import {
   useUpdateDocument
 } from "../../lib/documents";
 import { errorMessage, isForbidden } from "@open8/api-client";
-import { AudienceBadge } from "../../components/audience-badge";
-import { Markdown } from "../../components/markdown";
+import { Audience, AudienceFields, audienceOnly, audienceProblem } from "../../components/audience";
+import { BackLink } from "../../components/back-link";
+import { DeleteSection } from "../../components/delete-section";
+import { Markdown, withoutTitle } from "../../components/markdown";
+import { MarkdownEditor } from "../../components/markdown-editor";
 import { formatDate, formatDateTime } from "../../lib/format";
 import { useConfirm } from "../../lib/use-confirm";
 import { useDraft } from "../../lib/use-draft";
 import { usePageTitle } from "../../lib/use-page-title";
 import { alreadySaved, useUnsavedChanges } from "../../lib/use-unsaved-changes";
 import { useCommunityContext } from "../communities/community-layout";
-import {
-  documentStatusBadge,
-  documentStatusLabel,
-  documentVisibilityHint,
-  documentVisibilityLabel
-} from "./document-meta";
 
 export function DocumentDetailPage() {
-  const { viewer } = useCommunityContext();
   const { documentRef = "" } = useParams<{ documentRef: string }>();
   const query = useDocument(documentRef);
   usePageTitle(query.data?.title);
@@ -93,46 +77,13 @@ export function DocumentDetailPage() {
     <Stack gap="lg">
       {query.data ? (
         <PageHeader
-          breadcrumb={
-            <Breadcrumb>
-              <BreadcrumbList>
-                <BreadcrumbItem>
-                  <BreadcrumbLink asChild>
-                    <Link to="/documents">Documents</Link>
-                  </BreadcrumbLink>
-                </BreadcrumbItem>
-                <BreadcrumbSeparator />
-                <BreadcrumbItem>
-                  <BreadcrumbPage>{query.data.title}</BreadcrumbPage>
-                </BreadcrumbItem>
-              </BreadcrumbList>
-            </Breadcrumb>
-          }
+          breadcrumb={<BackLink to="/documents">Documents</BackLink>}
           title={query.data.title}
-          description={query.data.summary ?? undefined}
+          description={query.data.summary}
           actions={
-            <div className="flex items-center gap-2">
-              <AudienceBadge
-                target={query.data}
-                options={audience.data}
-                fallbackLabel={documentVisibilityLabel[query.data.visibility]}
-              />
-              {query.data.canManage ? (
-                <>
-                  <Badge variant={documentStatusBadge[query.data.status]}>
-                    {documentStatusLabel[query.data.status]}
-                  </Badge>
-                  {viewer.canReadAudit ? (
-                    <Button asChild variant="ghost" size="sm">
-                      <Link to={`/audit?objectId=${query.data.id}`}>
-                        <History aria-hidden />
-                        View in audit log
-                      </Link>
-                    </Button>
-                  ) : null}
-                </>
-              ) : null}
-            </div>
+            query.data.canManage ? (
+              <DocumentActions documentRef={documentRef} document={query.data} audience={audience.data} />
+            ) : null
           }
         />
       ) : null}
@@ -146,17 +97,13 @@ export function DocumentDetailPage() {
           <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
         )
       ) : (
-        <DocumentTabs
-          documentRef={documentRef}
-          document={query.data}
-          audience={audience.data}
-        />
+        <DocumentTabs documentRef={documentRef} document={query.data} />
       )}
     </Stack>
   );
 }
 
-function DocumentTabs({
+function DocumentActions({
   documentRef,
   document,
   audience
@@ -165,8 +112,51 @@ function DocumentTabs({
   document: DocumentDetail;
   audience: DocumentAudienceOptions | undefined;
 }) {
+  const { viewer } = useCommunityContext();
+  const { toast } = useToast();
+  const update = useUpdateDocument(documentRef);
+  const isDraft = document.status === "draft";
+
+  return (
+    <>
+      {isDraft ? <Badge variant="neutral">Draft</Badge> : null}
+      <span className="text-sm text-muted-foreground">
+        <Audience target={document} options={audience} />
+      </span>
+      {viewer.canReadAudit ? (
+        <Button asChild variant="ghost" size="sm">
+          <Link to={`/audit?objectId=${document.id}`}>View in audit log</Link>
+        </Button>
+      ) : null}
+      {isDraft ? (
+        <Button
+          loading={update.isPending}
+          onClick={() =>
+            update.mutate(
+              { status: "published" },
+              {
+                onSuccess: () => toast({ title: "Document published", variant: "success" }),
+                onError: (error) => toast({ title: errorMessage(error), variant: "destructive" })
+              }
+            )
+          }
+        >
+          Publish
+        </Button>
+      ) : null}
+    </>
+  );
+}
+
+function DocumentTabs({
+  documentRef,
+  document
+}: {
+  documentRef: string;
+  document: DocumentDetail;
+}) {
   const canManage = document.canManage;
-  // A freshly created document is empty — drop managers straight into the editor.
+  // A new document has nothing to read yet, so whoever made it starts by writing.
   const defaultTab = canManage && !document.body.trim() ? "edit" : "content";
   // Restoring a version starts the editor over, or saving a leftover draft would undo it.
   const [restores, setRestores] = useState(0);
@@ -180,16 +170,10 @@ function DocumentTabs({
       </TabsList>
 
       <TabsContent value="content">
-        <ContentTab document={document} audience={audience} />
+        <ContentTab document={document} />
       </TabsContent>
 
-      {/*
-        `forceMount` on the two editing tabs: Radix unmounts inactive content, and
-        both of these hold an unsaved draft in local state — switching to History
-        to check a version used to throw a 100k-character body away. Radix only
-        sets `hidden` on a panel it unmounts, so a force-mounted one has to be
-        hidden here or every tab renders at once.
-      */}
+      {/* `forceMount` keeps unsaved text while another tab is open. Radix then leaves hiding it to us. */}
       {canManage ? (
         <TabsContent value="edit" forceMount className="data-[state=inactive]:hidden">
           <EditTab key={restores} documentRef={documentRef} document={document} />
@@ -214,53 +198,17 @@ function DocumentTabs({
   );
 }
 
-function ContentTab({
-  document,
-  audience
-}: {
-  document: DocumentDetail;
-  audience: DocumentAudienceOptions | undefined;
-}) {
+/** The text itself, on something like a page. */
+function ContentTab({ document }: { document: DocumentDetail }) {
+  const text = withoutTitle(document.body, document.title).trim();
   return (
-    <Stack gap="md">
-      <Card className="p-6">
-        {document.body.trim() ? (
-          <Markdown>{document.body}</Markdown>
-        ) : (
-          <p className="text-sm text-muted-foreground">This document has no content yet.</p>
-        )}
-      </Card>
-
-      <Card className="p-5">
-        <DescriptionList columns={2}>
-          <DescriptionItem term="Audience">
-            <AudienceBadge
-              target={document}
-              options={audience}
-              fallbackLabel={documentVisibilityLabel[document.visibility]}
-            />
-            {document.canManage ? (
-              <span className="mt-1 block text-xs text-muted-foreground">
-                {documentVisibilityHint[document.visibility]}
-              </span>
-            ) : null}
-          </DescriptionItem>
-          <DescriptionItem term="Version">Version {document.currentVersion}</DescriptionItem>
-          <DescriptionItem term="Last updated">
-            {formatDateTime(document.updatedAt)}
-            {document.updatedBy ? (
-              <span className="block text-xs text-muted-foreground">by {document.updatedBy.displayName}</span>
-            ) : null}
-          </DescriptionItem>
-          <DescriptionItem term="Created">
-            {formatDate(document.createdAt)}
-            {document.createdBy ? (
-              <span className="block text-xs text-muted-foreground">by {document.createdBy.displayName}</span>
-            ) : null}
-          </DescriptionItem>
-        </DescriptionList>
-      </Card>
-    </Stack>
+    <Card className="max-w-3xl px-5 py-6 sm:px-10 sm:py-9">
+      {text ? <Markdown>{text}</Markdown> : <p className="text-muted-foreground">Nothing written yet.</p>}
+      <p className="mt-8 text-[13px] text-muted-foreground">
+        Version {document.currentVersion}, {formatDate(document.updatedAt)}
+        {document.updatedBy ? ` by ${document.updatedBy.displayName}` : null}
+      </p>
+    </Card>
   );
 }
 
@@ -274,7 +222,7 @@ function EditTab({
   const { toast } = useToast();
   const update = useUpdateDocument(documentRef);
 
-  const { draft, edit, dirty } = useDraft({
+  const { draft, edit, discard, dirty } = useDraft({
     title: document.title,
     summary: document.summary ?? "",
     body: document.body
@@ -284,7 +232,6 @@ function EditTab({
   function handleSave(event: React.FormEvent) {
     event.preventDefault();
     const next = { ...draft, title: draft.title.trim(), summary: draft.summary.trim() };
-    if (next.title.length < 2) return;
     edit(next);
     update.mutate(
       { ...next, summary: next.summary || null },
@@ -293,19 +240,19 @@ function EditTab({
   }
 
   return (
-    <form onSubmit={handleSave}>
-      <Stack gap="md">
-        {update.isError ? (
-          <Alert variant="destructive">
-            <AlertTitle>Couldn't save document</AlertTitle>
-            <AlertDescription>{errorMessage(update.error)}</AlertDescription>
-          </Alert>
-        ) : null}
+    <form onSubmit={handleSave} className="flex flex-col gap-4">
+      {update.isError ? (
+        <Alert variant="destructive">
+          <AlertTitle>Couldn't save the document</AlertTitle>
+          <AlertDescription>{errorMessage(update.error)}</AlertDescription>
+        </Alert>
+      ) : null}
 
+      <div className="grid gap-x-6 gap-y-4 lg:grid-cols-2">
         <Field required>
           <FieldLabel>Title</FieldLabel>
           <FieldControl>
-            <Input 
+            <Input
               value={draft.title}
               onChange={(event) => edit({ title: event.target.value })}
               maxLength={200}
@@ -313,48 +260,30 @@ function EditTab({
             />
           </FieldControl>
         </Field>
-
         <Field>
           <FieldLabel>Summary</FieldLabel>
           <FieldControl>
-            <Textarea
+            <Input
               value={draft.summary}
               onChange={(event) => edit({ summary: event.target.value })}
-              rows={2}
               maxLength={2000}
             />
           </FieldControl>
         </Field>
+      </div>
 
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="document-body">Body</Label>
-          <p className="text-xs text-muted-foreground">Supports markdown.</p>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Textarea
-              id="document-body"
-              value={draft.body}
-              onChange={(event) => edit({ body: event.target.value })}
-              rows={20}
-              maxLength={100000}
-              className="font-mono text-xs"
-              placeholder={"# Code of conduct\n\nAll members are expected to…"}
-            />
-            <Card className="max-h-[34rem] overflow-auto p-4">
-              {draft.body.trim() ? (
-                <Markdown>{draft.body}</Markdown>
-              ) : (
-                <p className="text-sm text-muted-foreground">Preview shows up here as you type.</p>
-              )}
-            </Card>
-          </div>
-        </div>
+      <MarkdownEditor
+        value={draft.body}
+        onChange={(body) => edit({ body })}
+        placeholder={"All members are expected to…\n\n## On patrol"}
+      />
 
-        <div className="flex justify-end">
-          <Button type="submit" loading={update.isPending} disabled={!dirty}>
-            Save changes
-          </Button>
-        </div>
-      </Stack>
+      <SaveBar
+        dirty={dirty}
+        saving={update.isPending}
+        onDiscard={discard}
+        problem={draft.title.trim().length < 2 ? "Enter a title" : null}
+      />
     </form>
   );
 }
@@ -367,43 +296,21 @@ function SettingsTab({
   document: DocumentDetail;
 }) {
   const { toast } = useToast();
-  const { confirm, dialog } = useConfirm();
   const navigate = useNavigate();
   const update = useUpdateDocument(documentRef);
   const remove = useDeleteDocument(documentRef);
   const options = useDocumentAudienceOptions();
 
-  const { draft, edit, dirty } = useDraft({
+  const { draft, edit, discard, dirty } = useDraft({
     status: document.status,
     visibility: document.visibility,
     departmentId: document.departmentId ?? "",
     visibleRankIds: document.visibleRankIds
   });
   useUnsavedChanges(dirty);
-  const { visibility, departmentId, visibleRankIds: rankIds } = draft;
-  const [error, setError] = useState<string | undefined>(undefined);
-
-  function toggleRank(id: string, checked: boolean) {
-    edit({ visibleRankIds: checked ? [...rankIds, id] : rankIds.filter((rankId) => rankId !== id) });
-  }
-
   function handleSave(event: React.FormEvent) {
     event.preventDefault();
-    if (visibility === "department" && !departmentId) {
-      setError("Choose the department that can read this.");
-      return;
-    }
-    if (visibility === "rank" && rankIds.length === 0) {
-      setError("Choose at least one rank that can read this.");
-      return;
-    }
-    setError(undefined);
-
-    const next = {
-      ...draft,
-      departmentId: visibility === "department" ? departmentId : "",
-      visibleRankIds: visibility === "rank" ? rankIds : []
-    };
+    const next = audienceOnly(draft);
     edit(next);
     update.mutate(
       { ...next, departmentId: next.departmentId || null },
@@ -418,174 +325,56 @@ function SettingsTab({
   }
 
   return (
-    <Stack gap="lg">
-      <Card>
-        <form onSubmit={handleSave} className="p-5">
-          <Stack gap="md">
-            {update.isError ? (
-              <Alert variant="destructive">
-                <AlertTitle>Couldn't save settings</AlertTitle>
-                <AlertDescription>{errorMessage(update.error)}</AlertDescription>
-              </Alert>
+    <Stack gap="lg" className="max-w-2xl">
+      <form onSubmit={handleSave} className="flex flex-col gap-4">
+        {update.isError ? (
+          <Alert variant="destructive">
+            <AlertTitle>Couldn't save the settings</AlertTitle>
+            <AlertDescription>{errorMessage(update.error)}</AlertDescription>
+          </Alert>
+        ) : null}
+        <Card className="flex flex-col gap-4 p-5">
+          <Field>
+            <FieldLabel>Status</FieldLabel>
+            <Select
+              value={draft.status}
+              onValueChange={(value) => edit({ status: value as DocumentStatus })}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="draft">Draft</SelectItem>
+                <SelectItem value="published">Published</SelectItem>
+              </SelectContent>
+            </Select>
+            {draft.status === "draft" ? (
+              <FieldDescription>Only staff see a draft.</FieldDescription>
             ) : null}
-
-            <Field>
-              <FieldLabel>Status</FieldLabel>
-              <Select
-                value={draft.status}
-                onValueChange={(value) => edit({ status: value as DocumentStatus })}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="draft">Draft — visible only to staff</SelectItem>
-                  <SelectItem value="published">Published — visible to its audience</SelectItem>
-                </SelectContent>
-              </Select>
-              <FieldDescription>Drafts stay hidden from members until you publish.</FieldDescription>
-            </Field>
-
-            <Field>
-              <FieldLabel>Who can read this</FieldLabel>
-              <Select
-                value={visibility}
-                onValueChange={(value) => {
-                  edit({ visibility: value as DocumentVisibility });
-                  setError(undefined);
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="members">{documentVisibilityLabel.members}</SelectItem>
-                  <SelectItem value="department">{documentVisibilityLabel.department}</SelectItem>
-                  <SelectItem value="rank">{documentVisibilityLabel.rank}</SelectItem>
-                  <SelectItem value="staff">{documentVisibilityLabel.staff}</SelectItem>
-                </SelectContent>
-              </Select>
-              <FieldDescription>{documentVisibilityHint[visibility]}</FieldDescription>
-            </Field>
-
-            {visibility === "department" ? (
-              <Field required error={error && !departmentId ? error : undefined}>
-                <FieldLabel>Department</FieldLabel>
-                <Combobox
-                  options={(options.data?.departments ?? []).map((department) => ({
-                    value: department.id,
-                    label: department.name,
-                    iconUrl: department.iconUrl
-                  }))}
-                  value={departmentId}
-                  onChange={(value) => {
-                    edit({ departmentId: value });
-                    setError(undefined);
-                  }}
-                  placeholder={options.isPending ? "Loading departments…" : "Choose a department"}
-                  searchPlaceholder="Search departments"
-                  emptyText="No departments"
-                  disabled={options.isPending}
-                  aria-label="Select a department"
-                />
-              </Field>
-            ) : null}
-
-            {visibility === "rank" ? (
-              <Field error={error && rankIds.length === 0 ? error : undefined}>
-                <FieldLabel>Ranks</FieldLabel>
-                <RankChecklist
-                  ranks={options.data?.ranks ?? []}
-                  loading={options.isPending}
-                  selected={rankIds}
-                  onToggle={toggleRank}
-                />
-              </Field>
-            ) : null}
-
-            <div className="flex justify-end">
-              <Button type="submit" loading={update.isPending} disabled={!dirty}>
-                Save settings
-              </Button>
-            </div>
-          </Stack>
-        </form>
-      </Card>
-
-      <Card className="border-destructive/40">
-        <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-sm font-medium text-foreground">Delete this document</p>
-            <p className="text-sm text-muted-foreground">
-              The document and its version history are removed. This can't be undone.
-            </p>
-          </div>
-          <Button
-            variant="destructive"
-            className="sm:shrink-0"
-            onClick={() =>
-              confirm({
-                title: `Delete ${document.title}?`,
-                description: "This removes the document and its full version history.",
-                confirmLabel: "Delete document",
-                destructive: true,
-                onConfirm: handleDelete
-              })
-            }
-          >
-            <Trash2 aria-hidden />
-            Delete document
-          </Button>
-        </div>
-      </Card>
-
-      {dialog}
-    </Stack>
-  );
-}
-
-function RankChecklist({
-  ranks,
-  loading,
-  selected,
-  onToggle
-}: {
-  ranks: { id: string; name: string; departmentName: string | null }[];
-  loading: boolean;
-  selected: string[];
-  onToggle: (id: string, checked: boolean) => void;
-}) {
-  if (loading) {
-    return <LoadingState label="Loading ranks…" />;
-  }
-  if (ranks.length === 0) {
-    return (
-      <p className="rounded-md border border-border px-4 py-3 text-sm text-muted-foreground">
-        No ranks yet — add some first, or pick a different audience.
-      </p>
-    );
-  }
-
-  return (
-    <div className="divide-y divide-border rounded-md border border-border">
-      {ranks.map((rank) => (
-        <label
-          key={rank.id}
-          className="flex cursor-pointer items-center gap-3 px-4 py-2.5 hover:bg-muted/40"
-        >
-          <Checkbox
-            checked={selected.includes(rank.id)}
-            onCheckedChange={(checked) => onToggle(rank.id, checked === true)}
+          </Field>
+          <AudienceFields
+            draft={draft}
+            edit={edit}
+            options={options.data}
+            error={options.error}
+            noun="documents"
           />
-          <span className="min-w-0">
-            <span className="block text-sm font-medium text-foreground">{rank.name}</span>
-            <span className="block text-xs text-muted-foreground">
-              {rank.departmentName ?? "Community-wide rank"}
-            </span>
-          </span>
-        </label>
-      ))}
-    </div>
+        </Card>
+        <SaveBar
+          dirty={dirty}
+          saving={update.isPending}
+          onDiscard={discard}
+          problem={audienceProblem(draft)}
+        />
+      </form>
+
+      <DeleteSection
+        name={document.title}
+        noun="document"
+        consequence="Every version goes with it, for good."
+        onDelete={handleDelete}
+      />
+    </Stack>
   );
 }
 
@@ -620,46 +409,43 @@ function HistoryTab({
   }
   if (query.data.length === 0) {
     return (
-      <EmptyState
-        title="No version history"
-        description="Past versions show up here as the document is edited."
-      />
+      <EmptyState title="No earlier versions" />
     );
   }
 
   return (
     <>
-      <Card className="overflow-hidden p-0">
+      <Card>
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>Version</TableHead>
-              <TableHead>Edited by</TableHead>
+              <TableHead className="hidden sm:table-cell">Edited by</TableHead>
               <TableHead>When</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
+              <TableHead>
+                <span className="sr-only">Actions</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {query.data.map((version) => (
               <TableRow key={version.id}>
-                <TableCell className="font-medium text-foreground">
-                  Version {version.version}
+                <TableCell>
+                  <span className="font-semibold">Version {version.version}</span>
                   {version.version === document.currentVersion ? (
-                    <Badge variant="info" className="ml-2">
-                      Current
-                    </Badge>
+                    <span className="ml-2 text-muted-foreground">Current</span>
                   ) : null}
                 </TableCell>
-                <TableCell className="text-sm text-muted-foreground">
-                  {version.editedBy?.displayName ?? "—"}
+                <TableCell className="hidden text-muted-foreground sm:table-cell">
+                  {version.editedBy?.displayName}
                 </TableCell>
-                <TableCell className="text-sm text-muted-foreground">
+                <TableCell className="text-muted-foreground">
                   {formatDateTime(version.createdAt)}
                 </TableCell>
                 <TableCell>
                   <div className="flex justify-end gap-2">
                     <Button
-                      variant="outline"
+                      variant="secondary"
                       size="sm"
                       aria-label={`View version ${version.version}`}
                       onClick={() => setViewing(version)}
@@ -674,14 +460,13 @@ function HistoryTab({
                         onClick={() =>
                           confirm({
                             title: `Restore version ${version.version}?`,
-                            description: `This replaces version ${document.currentVersion}, which is kept in history, and discards unsaved changes in the editor.`,
+                            description: `Version ${document.currentVersion} stays in the history. Unsaved changes in the editor are lost.`,
                             confirmLabel: `Restore version ${version.version}`,
                             onConfirm: () => handleRestore(version)
                           })
                         }
                         loading={restore.isPending && restore.variables === version.version}
                       >
-                        <RotateCcw aria-hidden />
                         Restore
                       </Button>
                     ) : null}
@@ -702,9 +487,9 @@ function HistoryTab({
             </DialogDescription>
           </DialogHeader>
           {viewing?.body.trim() ? (
-            <Markdown>{viewing.body}</Markdown>
+            <Markdown>{withoutTitle(viewing.body, viewing.title)}</Markdown>
           ) : (
-            <p className="text-sm text-muted-foreground">This version had no content.</p>
+            <p className="text-muted-foreground">Nothing was written yet.</p>
           )}
         </DialogContent>
       </Dialog>
