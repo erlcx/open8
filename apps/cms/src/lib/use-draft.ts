@@ -22,6 +22,8 @@ export function useDraft<T extends object>(saved: T) {
   return {
     draft,
     edit: (change: Partial<T>) => setDraft((current) => ({ ...current, ...change })),
+    /** Back to what's saved. */
+    discard: () => setDraft(saved),
     dirty: !same(draft, saved)
   };
 }
