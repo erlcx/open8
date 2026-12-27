@@ -9,7 +9,13 @@ import {
 } from "@open8/permissions";
 import type { CommunityAccessMode, CommunityBranding, MemberStatus } from "@open8/types";
 
-import { findCommunity, getCommunityAccess, type CommunityAccess } from "../lib/access";
+import {
+  findCommunity,
+  getCommunityAccess,
+  memberIdentity,
+  type CommunityAccess
+} from "../lib/access";
+import { accessChanged } from "../lib/access-changed";
 import { requireRequestContext, type RequestContext } from "../lib/context";
 import { env } from "../lib/env";
 import {
@@ -19,8 +25,9 @@ import {
   seedCommunityTemplateStructure,
   type CommunityTemplate
 } from "../lib/community-templates";
-import { blocked, conflict, forbidden, notFound, validationError } from "../lib/errors";
 import { broadcastCadAccessChanged } from "../lib/cad-realtime";
+import { triggerMemberSync } from "../lib/discord-sync";
+import { blocked, conflict, forbidden, notFound, validationError } from "../lib/errors";
 import { disconnectEveryone } from "../lib/radio-enforce";
 import { broadcastRadioAccessChanged } from "../lib/radio-realtime";
 import { slugify } from "../lib/slug";
@@ -146,7 +153,7 @@ export async function registerCommunityRoutes(app: FastifyInstance) {
         }
       });
 
-      return { community, membership };
+      return { community, membership: memberIdentity(membership) };
     });
 
     // Apply the template's referenced record templates (record schemas,
@@ -181,7 +188,7 @@ export async function registerCommunityRoutes(app: FastifyInstance) {
 
     return {
       community: access.community,
-      membership: access.membership,
+      membership: memberIdentity(access.membership),
       counts: await loadCommunityCounts(),
       viewer: buildViewerCapabilities(access),
       // "View as role": whether this caller may preview, and the rank (if any)
@@ -268,6 +275,9 @@ export async function registerCommunityRoutes(app: FastifyInstance) {
     }
 
     const input = parseUpdateCommunityBody(request.body);
+    if (input.values.settings) {
+      input.values.settings = { ...access.community.settings, ...input.values.settings };
+    }
     if (Object.keys(input.values).length === 0) {
       throw validationError("At least one community field must be provided");
     }
@@ -294,11 +304,14 @@ export async function registerCommunityRoutes(app: FastifyInstance) {
       }
     });
 
-    broadcastCadAccessChanged("community.updated");
-    if (community.radioEnabled !== access.community.radioEnabled) {
+    const { cadEnabled, radioEnabled } = access.community;
+    if (community.cadEnabled !== cadEnabled || community.radioEnabled !== radioEnabled) {
       broadcastRadioAccessChanged("community.updated");
       // Not awaited: a voice server that's down shouldn't hold up saving the settings.
-      if (!community.radioEnabled) void disconnectEveryone(request.log);
+      void accessChanged("community.updated", request.log);
+      if (radioEnabled && !community.radioEnabled) void disconnectEveryone(request.log);
+    } else {
+      broadcastCadAccessChanged("community.updated");
     }
     return { community };
   });
@@ -337,8 +350,16 @@ export async function registerCommunityRoutes(app: FastifyInstance) {
             ownerAccountId: input.targetAccountId,
             updatedAt: new Date()
           })
-          .where(eq(schema.community.id, access.community.id))
+          .where(
+            and(
+              eq(schema.community.id, access.community.id),
+              eq(schema.community.ownerAccountId, context.account.id)
+            )
+          )
           .returning();
+        if (!community) {
+          throw conflict("Ownership was already transferred");
+        }
 
         // Move the Owner system rank from the old owner to the new one.
         const ownerRank = await findOwnerRank(tx as unknown as DatabaseLike);
@@ -376,10 +397,16 @@ export async function registerCommunityRoutes(app: FastifyInstance) {
           }
         });
 
-        return { community, previousOwnerMembership: access.membership, newOwnerMembership: targetMembership };
+        return {
+          community,
+          previousOwnerMembership: memberIdentity(access.membership),
+          newOwnerMembership: memberIdentity(targetMembership)
+        };
       });
 
-      broadcastCadAccessChanged("community.ownership_transferred");
+      triggerMemberSync(result.previousOwnerMembership.id, request.log);
+      triggerMemberSync(result.newOwnerMembership.id, request.log);
+      await accessChanged("community.ownership_transferred", request.log);
       return result;
     }
   );
@@ -401,7 +428,7 @@ function parseCreateCommunityBody(body: unknown) {
     bannerUrl: optionalImage(value.bannerUrl, "bannerUrl"),
     accentColor: optionalAccentColor(value.accentColor),
     region: optionalNullableString(value.region, "region", 80),
-    timezone: optionalString(value.timezone, "timezone", 80) ?? "UTC",
+    timezone: optionalTimezone(value.timezone) ?? "UTC",
     discordInviteUrl: optionalUrl(value.discordInviteUrl, "discordInviteUrl"),
     erlcServerCode: optionalNullableString(value.erlcServerCode, "erlcServerCode", 80),
     accessMode: optionalAccessMode(value.accessMode) ?? "private",
@@ -425,7 +452,7 @@ function parseUpdateCommunityBody(body: unknown) {
   assignOptional(values, changedFields, "bannerUrl", optionalImage(value.bannerUrl, "bannerUrl"));
   assignOptional(values, changedFields, "accentColor", optionalAccentColor(value.accentColor));
   assignOptional(values, changedFields, "region", optionalNullableString(value.region, "region", 80));
-  assignOptional(values, changedFields, "timezone", optionalString(value.timezone, "timezone", 80));
+  assignOptional(values, changedFields, "timezone", optionalTimezone(value.timezone));
   assignOptional(values, changedFields, "discordInviteUrl", optionalUrl(value.discordInviteUrl, "discordInviteUrl"));
   assignOptional(values, changedFields, "erlcServerCode", optionalNullableString(value.erlcServerCode, "erlcServerCode", 80));
   assignOptional(values, changedFields, "accessMode", optionalAccessMode(value.accessMode));
@@ -648,6 +675,21 @@ function optionalUrl(value: unknown, field: string) {
   }
 
   return parsed;
+}
+
+function optionalTimezone(value: unknown) {
+  const timeZone = optionalString(value, "timezone", 80);
+  if (timeZone === undefined) {
+    return undefined;
+  }
+
+  try {
+    new Intl.DateTimeFormat("en", { timeZone });
+  } catch {
+    throw validationError("timezone must be a time zone name like Europe/London");
+  }
+
+  return timeZone;
 }
 
 function optionalAccentColor(value: unknown) {

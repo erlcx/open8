@@ -184,8 +184,8 @@ export async function registerDocumentRoutes(app: FastifyInstance) {
     async (request: FastifyRequest<{ Params: DocumentParams }>) => {
       const context = await requireRequestContext(request);
       const access = await getCommunityAccess(context);
-      const current = await ensureDocument(request.params.documentRef);
       requireDocumentsManage(access);
+      const current = await ensureDocument(request.params.documentRef);
 
       const input = await parseDocumentBody(request.body, {
         requireTitle: false,
@@ -254,8 +254,8 @@ export async function registerDocumentRoutes(app: FastifyInstance) {
     async (request: FastifyRequest<{ Params: DocumentParams }>) => {
       const context = await requireRequestContext(request);
       const access = await getCommunityAccess(context);
-      const current = await ensureDocument(request.params.documentRef);
       requireDocumentsManage(access);
+      const current = await ensureDocument(request.params.documentRef);
 
       await db.transaction(async (tx) => {
         await tx
@@ -288,12 +288,14 @@ export async function registerDocumentRoutes(app: FastifyInstance) {
       const access = await getCommunityAccess(context);
       const document = await ensureDocument(request.params.documentRef);
       await requireDocumentRead(access, document);
+      const readable = await loadReadableVersions(access, document);
 
-      const rows = await db
+      const all = await db
         .select()
         .from(schema.documentVersions)
         .where(eq(schema.documentVersions.documentId, document.id))
         .orderBy(desc(schema.documentVersions.version));
+      const rows = all.filter((row) => !readable || readable.has(row.version));
 
       const editors = await resolveAccountRefs(rows.map((row) => row.editedByAccountId));
       return { versions: rows.map((row) => serializeVersion(row, editors)) };
@@ -309,6 +311,10 @@ export async function registerDocumentRoutes(app: FastifyInstance) {
       await requireDocumentRead(access, document);
 
       const version = await ensureVersion(document.id, request.params.version);
+      const readable = await loadReadableVersions(access, document);
+      if (readable && !readable.has(version.version)) {
+        throw notFound("Document version was not found");
+      }
       const editors = await resolveAccountRefs([version.editedByAccountId]);
       return { version: serializeVersion(version, editors) };
     }
@@ -319,8 +325,8 @@ export async function registerDocumentRoutes(app: FastifyInstance) {
     async (request: FastifyRequest<{ Params: VersionParams }>) => {
       const context = await requireRequestContext(request);
       const access = await getCommunityAccess(context);
-      const current = await ensureDocument(request.params.documentRef);
       requireDocumentsManage(access);
+      const current = await ensureDocument(request.params.documentRef);
 
       const source = await ensureVersion(current.id, request.params.version);
 
@@ -376,8 +382,40 @@ function requireDocumentsManage(access: CommunityAccess) {
 async function requireDocumentRead(access: CommunityAccess, document: Document) {
   const audience = canReadAllDocuments(access) ? null : await loadMemberAudience(access.membership.id);
   if (!canReadDocument(audience, document)) {
-    throw forbidden("You do not have access to this document");
+    // The same answer as for one that doesn't exist, so titles can't be guessed.
+    throw notFound("Document was not found");
   }
+}
+
+/**
+ * Which versions the caller may read: all of them for staff (null). Everyone else gets
+ * the ones that were published to them at some point, going by the document's audit
+ * trail, so an unpublished draft stays private after a later version goes out.
+ */
+async function loadReadableVersions(access: CommunityAccess, document: Document) {
+  if (canReadAllDocuments(access)) return null;
+
+  const [audience, changes] = await Promise.all([
+    loadMemberAudience(access.membership.id),
+    db
+      .select({ metadata: schema.auditLogs.metadata })
+      .from(schema.auditLogs)
+      .where(
+        and(
+          eq(schema.auditLogs.objectType, "document"),
+          eq(schema.auditLogs.objectId, document.id),
+          inArray(schema.auditLogs.action, ["document.created", "document.updated"])
+        )
+      )
+  ]);
+  const states = changes.map(
+    ({ metadata }) => (metadata.next ?? metadata.document) as Document | undefined
+  );
+  return new Set(
+    [document, ...states]
+      .filter((state) => state && canReadDocument(audience, state))
+      .map((state) => state!.currentVersion)
+  );
 }
 
 /**

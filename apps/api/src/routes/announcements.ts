@@ -193,8 +193,8 @@ export async function registerAnnouncementRoutes(app: FastifyInstance) {
     async (request: FastifyRequest<{ Params: AnnouncementParams }>) => {
       const context = await requireRequestContext(request);
       const access = await getCommunityAccess(context);
-      const current = await ensureAnnouncement(request.params.announcementRef);
       requireAnnouncementsManage(access);
+      const current = await ensureAnnouncement(request.params.announcementRef);
 
       const input = await parseAnnouncementBody(request.body, {
         requireTitle: false,
@@ -262,8 +262,8 @@ export async function registerAnnouncementRoutes(app: FastifyInstance) {
     async (request: FastifyRequest<{ Params: AnnouncementParams }>) => {
       const context = await requireRequestContext(request);
       const access = await getCommunityAccess(context);
-      const current = await ensureAnnouncement(request.params.announcementRef);
       requireAnnouncementsManage(access);
+      const current = await ensureAnnouncement(request.params.announcementRef);
 
       await db.transaction(async (tx) => {
         await tx
@@ -312,7 +312,8 @@ async function requireAnnouncementRead(access: CommunityAccess, announcement: An
     ? null
     : await loadMemberAudience(access.membership.id);
   if (!canReadAnnouncement(audience, announcement)) {
-    throw forbidden("You do not have access to this announcement");
+    // The same answer as for one that doesn't exist, so titles can't be guessed.
+    throw notFound("Announcement was not found");
   }
 }
 

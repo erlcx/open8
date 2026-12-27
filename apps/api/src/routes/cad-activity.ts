@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@open8/db";
-import { cadCapabilities } from "@open8/permissions";
+import { cadCapabilities, type CadCapabilities } from "@open8/permissions";
 import type { CadActivityEntry } from "@open8/types";
 
 import { getCommunityAccess } from "../lib/access";
@@ -16,11 +16,23 @@ interface ActivityQuery {
 
 const LIMIT = 50;
 
+/** What has an activity feed, and who can open it: the same people who can open the thing. */
+const readableBy: Record<string, (can: CadCapabilities) => boolean> = {
+  character: (can) => can.canReadRecords || can.canManageCivilians,
+  vehicle: (can) => can.canReadRecords || can.canManageVehicles,
+  citation: (can) => can.canReadRecords || can.canManageCitations,
+  warrant: (can) => can.canReadRecords || can.canManageWarrants,
+  arrest: (can) => can.canReadRecords || can.canManageArrests,
+  cad_bolo: (can) => can.canReadRecords || can.canManageBolos,
+  cad_incident_report: (can) => can.canReadRecords || can.canManageFireEms,
+  cad_call: (can) =>
+    can.canManageCalls || can.canDispatch || can.canManageFireEms || can.canManageUnits
+};
+
 /**
- * A CAD entity's activity feed: the audit trail (who did what, when) for one
- * object, surfaced in-window. Gated on `cad.records.read` — the same trust
- * boundary as reading records — so actor attribution isn't exposed to every
- * operator. Read-only projection of the existing audit log; no new writes.
+ * A CAD entity's activity feed: the audit trail (who did what, when) for one object,
+ * surfaced in-window. The audit log covers the whole site, so only the types above can
+ * be asked for, and of the metadata only which fields changed is passed on.
  */
 export async function registerCadActivityRoutes(app: FastifyInstance) {
   app.get(
@@ -28,13 +40,14 @@ export async function registerCadActivityRoutes(app: FastifyInstance) {
     async (request: FastifyRequest<{ Querystring: ActivityQuery }>) => {
       const context = await requireRequestContext(request);
       const access = await getCommunityAccess(context);
-      if (!cadCapabilities(access.subject).canReadRecords) throw forbidden();
-
       const objectType = typeof request.query.objectType === "string" ? request.query.objectType.trim() : "";
       const objectId = typeof request.query.objectId === "string" ? request.query.objectId.trim() : "";
       if (!objectType || !objectId) {
         throw validationError("objectType and objectId are required");
       }
+
+      const canRead = Object.hasOwn(readableBy, objectType) ? readableBy[objectType] : undefined;
+      if (!canRead?.(cadCapabilities(access.subject))) throw forbidden();
 
       const rows = await db
         .select()
@@ -65,7 +78,7 @@ export async function registerCadActivityRoutes(app: FastifyInstance) {
         actorName: row.actorAccountId ? names.get(row.actorAccountId) ?? null : null,
         reason: row.reason,
         createdAt: row.createdAt.toISOString(),
-        metadata: row.metadata
+        metadata: { changedFields: row.metadata.changedFields ?? [] }
       }));
 
       return { entries };
