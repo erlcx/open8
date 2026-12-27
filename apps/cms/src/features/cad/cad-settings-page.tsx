@@ -1,15 +1,18 @@
-import { ClipboardList, Clock, Flame, Map as MapIcon, MonitorCog, Radio, Siren } from "lucide-react";
+import type { ReactNode } from "react";
 import {
   Button,
   Card,
+  CommunityImagePicker,
   ErrorState,
   Field,
   FieldControl,
+  FieldDescription,
   FieldLabel,
   Forbidden,
   Input,
   LoadingState,
   PageHeader,
+  SaveBar,
   Select,
   SelectContent,
   SelectItem,
@@ -21,467 +24,406 @@ import {
 } from "@open8/ui";
 import {
   builtInUnitStatuses,
-  type CadLists,
   type CadMapCalibration,
   type CadMapConfig,
-  type CadMapSource,
-  type CadModule
+  type CadMapSource
 } from "@open8/types";
-
-import { api, type CadOptionInput } from "../../lib/api";
-import { CommunityImagePicker } from "@open8/ui";
 import { errorMessage } from "@open8/api-client";
+
+import {
+  api,
+  type CadModuleSettings,
+  type CadSettingsResponse,
+  type CadSettingsUpdate
+} from "../../lib/api";
 import { useCadSettings, useUpdateCadSettings } from "../../lib/cad";
 import { useDraft } from "../../lib/use-draft";
 import { useUnsavedChanges } from "../../lib/use-unsaved-changes";
 import { useCommunityContext } from "../communities/community-layout";
-import { CadOptionsSection } from "./cad-options-section";
+import { CadOptionsEditor, toInput, toRows, type OptionRow } from "./cad-options-editor";
 
 export function CadSettingsPage() {
-  const { community, viewer } = useCommunityContext();
-  const { toast } = useToast();
-
+  const { viewer } = useCommunityContext();
   const query = useCadSettings({ enabled: viewer.canManageCadSettings });
-  const update = useUpdateCadSettings();
-
-  if (!viewer.canManageCadSettings) {
-    return (
-      <Stack gap="lg">
-        <PageHeader title="CAD modules" />
-        <Forbidden description="You don't have permission to configure the CAD." />
-      </Stack>
-    );
-  }
-
-  function toggle(key: CadModule, enabled: boolean) {
-    update.mutate(
-      { modules: { [key]: enabled } },
-      {
-        onSuccess: () => toast({ title: "CAD modules saved", variant: "success" }),
-        onError: (error) => toast({ title: errorMessage(error), variant: "destructive" })
-      }
-    );
-  }
 
   return (
-    <Stack gap="lg">
-      <PageHeader
-        title="CAD modules"
-        description="Choose which CAD tools your community runs. Enabling a module will allow your community to use it, while disabling it will hide it from the CAD."
-      />
-
-      {query.isPending ? (
-        <LoadingState label="Loading CAD modules…" />
+    <Stack gap="lg" className="max-w-3xl">
+      <PageHeader title="CAD modules" />
+      {!viewer.canManageCadSettings ? (
+        <Forbidden description="You don't have permission to configure the CAD." />
+      ) : query.isPending ? (
+        <LoadingState label="Loading CAD settings…" />
       ) : query.isError ? (
         <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
       ) : (
         <>
-          <Card className="divide-y divide-border p-0">
-            {query.data.catalog.map((module) => {
-              const enabled = query.data.settings.modules[module.key];
-              const inputId = `cad-module-${module.key}`;
-              return (
-                <div key={module.key} className="flex items-center justify-between gap-4 px-4 py-3.5">
-                  <label htmlFor={inputId} className="min-w-0 cursor-pointer">
-                    <div className="flex items-center gap-2 font-medium">
-                      <MonitorCog aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                      {module.label}
-                    </div>
-                    <p className="mt-0.5 text-sm text-muted-foreground">{module.description}</p>
-                  </label>
-                  <Switch
-                    id={inputId}
-                    checked={enabled}
-                    onCheckedChange={(checked) => toggle(module.key, checked)}
-                    aria-label={`${module.label} enabled`}
-                  />
-                </div>
-              );
-            })}
-          </Card>
-
-          <ListSections lists={query.data.settings} />
-
-          <LiveMapSection
-            source={query.data.settings.map.source}
-            imageUrl={query.data.settings.map.imageUrl}
-            calibration={query.data.settings.map.calibration}
-            calibrationSource={query.data.settings.map.calibrationSource ?? "community"}
-          />
-
-          <FireEmsSection
-            patientCareNotes={query.data.settings.fireEms.patientCareNotes}
-          />
-
-          <HistoryRetentionSection
-            retentionDays={query.data.settings.history.retentionDays}
-          />
+          <Switches {...query.data} />
+          <SavedSettings settings={query.data.settings} />
         </>
       )}
     </Stack>
   );
 }
 
-/** The lists the CAD offers: unit statuses, call priorities and incident types. */
-function ListSections({ lists }: { lists: CadLists }) {
-  const { toast } = useToast();
-  const update = useUpdateCadSettings();
-  const builtInNames = lists.unitStatuses
-    .filter(({ key }) => (builtInUnitStatuses as readonly string[]).includes(key))
-    .map(({ label }) => label);
-
-  const list = (name: keyof CadLists, title: string) => ({
-    title,
-    options: lists[name],
-    saving: update.isPending && update.variables[name] !== undefined,
-    onSave: (options: CadOptionInput[]) =>
-      update.mutate(
-        { [name]: options },
-        {
-          onSuccess: () => toast({ title: `${title} saved`, variant: "success" }),
-          onError: (error) => toast({ title: errorMessage(error), variant: "destructive" })
-        }
-      )
-  });
-
+function Section({
+  title,
+  description,
+  children
+}: {
+  title: string;
+  description?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <>
-      <CadOptionsSection
-        {...list("unitStatuses", "Unit statuses")}
-        icon={<Radio aria-hidden />}
-        description={`The CAD uses ${new Intl.ListFormat("en").format(builtInNames)} itself, so they can't be removed.`}
-        noun="status"
-        example="At hospital"
-        builtIn={builtInUnitStatuses}
-      />
-      <CadOptionsSection
-        {...list("callPriorities", "Call priorities")}
-        icon={<Siren aria-hidden />}
-        description="The top one is P1, and its calls come first on the board."
-        noun="priority"
-        example="Officer down"
-        defaultLabel="New calls start as"
-      />
-      <CadOptionsSection
-        {...list("incidentTypes", "Incident types")}
-        icon={<ClipboardList aria-hidden />}
-        description="What Fire/EMS can file an incident report as."
-        noun="type"
-        example="Hazmat"
-      />
-    </>
+    <section>
+      <h2 className="text-[17px] font-semibold leading-6">{title}</h2>
+      {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
+      <div className="mt-3">{children}</div>
+    </section>
   );
 }
 
-/**
- * Fire/EMS options. Patient care notes carry sensitive medical detail, so they're
- * opt-in; when off, the patient-note surface/endpoints are unavailable.
- */
-function FireEmsSection({
-  patientCareNotes
-}: {
-  patientCareNotes: boolean;
-}) {
+/** What the CAD has in it. Each switch saves at once. */
+function Switches({ settings, catalog }: CadSettingsResponse) {
   const { toast } = useToast();
   const update = useUpdateCadSettings();
 
-  return (
-    <Card className="p-5">
-      <Stack gap="md">
-        <div className="flex items-center gap-2">
-          <Flame aria-hidden className="size-4 text-muted-foreground" />
-          <h2 className="font-medium">Fire / EMS</h2>
-        </div>
-        <div className="flex items-center justify-between gap-4">
-          <label htmlFor="fire-ems-pcn" className="min-w-0 cursor-pointer">
-            <div className="font-medium">Patient care notes</div>
-            <p className="mt-0.5 text-sm text-muted-foreground">
-              Let Fire/EMS staff attach patient care notes to incident reports. These hold sensitive
-              detail, so they're off until you turn them on.
-            </p>
-          </label>
-          <Switch
-            id="fire-ems-pcn"
-            checked={patientCareNotes}
-            onCheckedChange={(checked) =>
-              update.mutate(
-                { fireEms: { patientCareNotes: checked } },
-                {
-                  onSuccess: () => toast({ title: "Patient care notes saved", variant: "success" }),
-                  onError: (error) => toast({ title: errorMessage(error), variant: "destructive" })
-                }
-              )
-            }
-            aria-label="Patient care notes enabled"
-          />
-        </div>
-      </Stack>
-    </Card>
-  );
-}
-
-/**
- * CAD history retention. History is never destructively deleted — this is a
- * read-window.
- */
-function HistoryRetentionSection({
-  retentionDays
-}: {
-  retentionDays: number | null;
-}) {
-  const { toast } = useToast();
-  const update = useUpdateCadSettings();
-  const { draft, edit, dirty } = useDraft({ days: retentionDays?.toString() ?? "" });
-  useUnsavedChanges(dirty);
-
-  function save() {
-    const trimmed = draft.days.trim();
-    let days: number | null;
-    if (trimmed === "") {
-      days = null;
-    } else {
-      const parsed = Number(trimmed);
-      if (!Number.isInteger(parsed) || parsed < 1 || parsed > 3650) {
-        toast({
-          title: "Check the retention window",
-          description: "Enter a whole number of days (1–3650), or leave it blank for no limit.",
-          variant: "destructive"
-        });
-        return;
-      }
-      days = parsed;
-    }
-    edit({ days: days?.toString() ?? "" });
-    update.mutate(
-      { history: { retentionDays: days } },
-      {
-        onSuccess: () => toast({ title: "History retention saved", variant: "success" }),
-        onError: (error) => toast({ title: errorMessage(error), variant: "destructive" })
-      }
-    );
+  function change(name: string, on: boolean, input: CadSettingsUpdate) {
+    update.mutate(input, {
+      onSuccess: () => toast({ title: `${name} turned ${on ? "on" : "off"}`, variant: "success" }),
+      onError: (error) => toast({ title: errorMessage(error), variant: "destructive" })
+    });
   }
 
   return (
-    <Card className="p-5">
-      <Stack gap="md">
-        <div className="flex items-center gap-2">
-          <Clock aria-hidden className="size-4 text-muted-foreground" />
-          <h2 className="font-medium">CAD history retention</h2>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          How far back the CAD history surface shows closed calls, past records, and removed notes.
-          This is a display window — nothing is deleted. Leave it blank for no limit.
-        </p>
-        <Field>
-          <FieldLabel>Retention window (days)</FieldLabel>
-          <FieldControl>
-            <Input
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={3650}
-              value={draft.days}
-              onChange={(event) => edit({ days: event.target.value })}
-              placeholder="No limit"
-              className="max-w-[12rem]"
-            />
-          </FieldControl>
-        </Field>
-        <div>
-          <Button onClick={save} loading={update.isPending} disabled={!dirty}>
-            Save retention
-          </Button>
-        </div>
-      </Stack>
+    <Card className="divide-y divide-border">
+      {catalog.map(({ key, label, description }) => (
+        <SwitchRow
+          key={key}
+          label={label}
+          description={description}
+          checked={settings.modules[key]}
+          onChange={(on) => change(label, on, { modules: { [key]: on } })}
+        />
+      ))}
+      <SwitchRow
+        label="Patient care notes"
+        description="Lets Fire/EMS write medical notes on an incident report."
+        checked={settings.fireEms.patientCareNotes}
+        onChange={(on) => change("Patient care notes", on, { fireEms: { patientCareNotes: on } })}
+      />
     </Card>
   );
 }
 
-const CALIBRATION_FIELDS: { key: keyof CadMapCalibration; label: string }[] = [
-  { key: "worldMinX", label: "World min X (left edge)" },
-  { key: "worldMaxX", label: "World max X (right edge)" },
-  { key: "worldMinZ", label: "World min Z (top edge)" },
-  { key: "worldMaxZ", label: "World max Z (bottom edge)" }
+function SwitchRow({
+  label,
+  description,
+  checked,
+  onChange
+}: {
+  label: string;
+  description: string;
+  checked: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-4 px-5 py-3">
+      <span className="min-w-0">
+        <span className="block text-sm font-semibold">{label}</span>
+        <span className="block text-sm text-muted-foreground">{description}</span>
+      </span>
+      <Switch checked={checked} onCheckedChange={onChange} aria-label={label} />
+    </label>
+  );
+}
+
+type Extents = Record<keyof CadMapCalibration, string>;
+
+const EDGES: { key: keyof CadMapCalibration; label: string }[] = [
+  { key: "worldMinX", label: "Left edge (X)" },
+  { key: "worldMaxX", label: "Right edge (X)" },
+  { key: "worldMinZ", label: "Top edge (Z)" },
+  { key: "worldMaxZ", label: "Bottom edge (Z)" }
 ];
 
-/**
- * The Dispatch live-map config: a base map image + a world→pixel calibration. The
- * platform-maintained ER:LC default is resolved by the API; custom-game communities
- * can upload their own. The CAD plots in-game positions onto this image — see the
- * dispatch live map.
- */
-function LiveMapSection({
-  source,
-  imageUrl,
-  calibration,
-  calibrationSource
-}: {
-  source: CadMapSource;
-  imageUrl: string | null;
-  calibration: CadMapCalibration | null;
-  calibrationSource: "community" | "platform";
-}) {
-  const { toast } = useToast();
-  const update = useUpdateCadSettings();
+const NO_EXTENTS: Extents = { worldMinX: "", worldMaxX: "", worldMinZ: "", worldMaxZ: "" };
 
-  // An override is what the community typed; a platform-resolved calibration
-  // leaves the fields empty (the real values show as placeholders) so that saving
-  // this page for an unrelated reason doesn't freeze today's default into an
-  // override that never picks up a correction.
-  const overridden = calibrationSource === "community" && calibration !== null;
-  const { draft, edit, dirty } = useDraft({
-    source,
-    // The built-in map comes with its picture; only a custom one is ours to edit.
-    imageUrl: source === "custom" ? imageUrl : null,
-    extents: toFormState(overridden ? calibration : null)
-  });
-  useUnsavedChanges(dirty);
-
-  function save() {
-    const parsed = parseExtents(draft.extents);
-    if (parsed === "invalid") {
-      toast({
-        title: "Check the calibration values",
-        description: "All four extents must be numbers, and the X and Z ranges can't be zero.",
-        variant: "destructive"
-      });
-      return;
-    }
-    const map: CadMapConfig = {
-      source: draft.source,
-      imageUrl: draft.source === "custom" ? draft.imageUrl : null,
-      calibration: parsed
-    };
-    edit({ imageUrl: map.imageUrl, extents: toFormState(parsed) });
-    update.mutate(
-      { map },
-      {
-        onSuccess: () => toast({ title: "Live map saved", variant: "success" }),
-        onError: (error) => toast({ title: errorMessage(error), variant: "destructive" })
-      }
-    );
-  }
-
-  return (
-    <Card className="p-5">
-      <Stack gap="md">
-        <div className="flex items-center gap-2">
-          <MapIcon aria-hidden className="size-4 text-muted-foreground" />
-          <h2 className="font-medium">Dispatch live map</h2>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          Choose the maintained ER:LC map or upload a custom base map for live in-game positions.
-        </p>
-
-        <Field>
-          <FieldLabel>Map source</FieldLabel>
-          <FieldControl>
-            <Select
-              value={draft.source}
-              onValueChange={(value) => edit({ source: value as CadMapSource })}
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="erlc_default">ER:LC maintained map</SelectItem>
-                <SelectItem value="custom">Custom map</SelectItem>
-              </SelectContent>
-            </Select>
-          </FieldControl>
-        </Field>
-
-        {draft.source === "custom" ? (
-          <Field>
-            <FieldLabel>Base map image</FieldLabel>
-            <CommunityImagePicker
-              api={api}
-              scope="cad_map"
-              value={draft.imageUrl}
-              onChange={(imageUrl) => edit({ imageUrl })}
-              previewClassName="h-40 w-full"
-            />
-          </Field>
-        ) : (
-          <p className="rounded-md border border-dashed border-border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
-            The CAD will use the built-in ER:LC map.
-          </p>
-        )}
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          {CALIBRATION_FIELDS.map((field) => (
-            <Field key={field.key}>
-              <FieldLabel>{field.label}</FieldLabel>
-              <FieldControl>
-                <Input
-                  type="number"
-                  inputMode="decimal"
-                  value={draft.extents[field.key]}
-                  onChange={(event) =>
-                    edit({ extents: { ...draft.extents, [field.key]: event.target.value } })
-                  }
-                  placeholder={calibration ? String(calibration[field.key]) : "0"}
-                />
-              </FieldControl>
-            </Field>
-          ))}
-        </div>
-        {overridden && draft.source === "erlc_default" ? (
-          <p className="text-xs text-muted-foreground">
-            This community overrides the maintained ER:LC calibration.{" "}
-            <button
-              type="button"
-              className="font-medium text-foreground underline underline-offset-2"
-              onClick={() => edit({ extents: toFormState(null) })}
-            >
-              Clear the override
-            </button>{" "}
-            and save to follow the built-in default again.
-          </p>
-        ) : null}
-        <p className="text-xs text-muted-foreground">
-          Calibration maps a game coordinate to the image edges: the X range is the coordinate at
-          the left vs. right edge, the Z range is the coordinate at the top vs. bottom edge. ER:LC
-          reports a player's position as pixels on its own 3121×3121 map image, measured from the
-          top-left corner (+X right, +Z down), so the maintained map uses 0–3121 on both axes; a
-          custom base map needs the coordinates its own edges sit at. Hover a marker on the live map
-          to read a player's real coordinates. Leave all four at 0 for the built-in defaults.
-        </p>
-
-        <div>
-          <Button onClick={save} loading={update.isPending} disabled={!dirty}>
-            Save live map
-          </Button>
-        </div>
-      </Stack>
-    </Card>
-  );
+interface Draft {
+  unitStatuses: OptionRow[];
+  callPriorities: OptionRow[];
+  incidentTypes: OptionRow[];
+  map: { source: CadMapSource; imageUrl: string | null; extents: Extents };
+  retentionDays: string;
 }
 
-function toFormState(calibration: CadMapCalibration | null): Record<keyof CadMapCalibration, string> {
+function toDraft({ map, history, ...lists }: CadModuleSettings): Draft {
+  // Edges the community typed itself. The built-in ones stay out of the form, so that saving
+  // something else doesn't freeze them.
+  const own = map.calibrationSource !== "platform" ? map.calibration : null;
   return {
-    worldMinX: calibration ? String(calibration.worldMinX) : "",
-    worldMaxX: calibration ? String(calibration.worldMaxX) : "",
-    worldMinZ: calibration ? String(calibration.worldMinZ) : "",
-    worldMaxZ: calibration ? String(calibration.worldMaxZ) : ""
+    unitStatuses: toRows(lists.unitStatuses),
+    callPriorities: toRows(lists.callPriorities),
+    incidentTypes: toRows(lists.incidentTypes),
+    map: {
+      source: map.source,
+      imageUrl: map.source === "custom" ? map.imageUrl : null,
+      extents: own
+        ? {
+            worldMinX: String(own.worldMinX),
+            worldMaxX: String(own.worldMaxX),
+            worldMinZ: String(own.worldMinZ),
+            worldMaxZ: String(own.worldMaxZ)
+          }
+        : NO_EXTENTS
+    },
+    retentionDays: history.retentionDays?.toString() ?? ""
   };
 }
 
-/** Parse the calibration form: all-empty/all-zero ⇒ null (cleared); valid ⇒ object; else "invalid". */
-function parseExtents(
-  extents: Record<keyof CadMapCalibration, string>
-): CadMapCalibration | null | "invalid" {
-  const entries = Object.values(extents).map((value) => value.trim());
-  if (entries.every((value) => value === "" || value === "0")) return null;
+/** Everything that waits for the save bar. */
+function SavedSettings({ settings }: { settings: CadModuleSettings }) {
+  const { toast } = useToast();
+  const update = useUpdateCadSettings();
+  const saved = toDraft(settings);
+  const { draft, edit, discard, dirty } = useDraft(saved);
+  useUnsavedChanges(dirty);
 
-  const numbers = {} as CadMapCalibration;
-  for (const { key } of CALIBRATION_FIELDS) {
-    const n = Number(extents[key]);
-    if (extents[key].trim() === "" || !Number.isFinite(n)) return "invalid";
-    numbers[key] = n;
+  const extents = parseExtents(draft.map.extents);
+  const problem = findProblem(draft, extents);
+  const builtInNames = settings.unitStatuses
+    .filter(({ key }) => (builtInUnitStatuses as readonly string[]).includes(key))
+    .map(({ label }) => label);
+
+  function save() {
+    if (extents === "invalid") return;
+    const changed = (part: keyof Draft) => JSON.stringify(draft[part]) !== JSON.stringify(saved[part]);
+    const days = draft.retentionDays.trim();
+    const map: CadMapConfig = {
+      source: draft.map.source,
+      imageUrl: draft.map.imageUrl,
+      calibration: extents
+    };
+
+    update.mutate(
+      {
+        ...(changed("unitStatuses") && { unitStatuses: toInput(draft.unitStatuses) }),
+        ...(changed("callPriorities") && { callPriorities: toInput(draft.callPriorities) }),
+        ...(changed("incidentTypes") && { incidentTypes: toInput(draft.incidentTypes) }),
+        ...(changed("map") && { map }),
+        ...(changed("retentionDays") && { history: { retentionDays: days ? Number(days) : null } })
+      },
+      {
+        onSuccess: (next) => {
+          // New entries come back with the key they were given.
+          edit(toDraft(next));
+          toast({ title: "CAD settings saved", variant: "success" });
+        },
+        // The server saves one part after the other, so it can stop halfway. The settings are
+        // loaded again after a failure, and whatever didn't make it still counts as unsaved.
+        onError: (error) =>
+          toast({
+            title: "Couldn't save everything",
+            description: `${errorMessage(error)} What wasn't saved is still on this page.`,
+            variant: "destructive"
+          })
+      }
+    );
   }
-  if (numbers.worldMinX === numbers.worldMaxX || numbers.worldMinZ === numbers.worldMaxZ) {
-    return "invalid";
+
+  return (
+    <form
+      className="flex flex-col gap-10 pt-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (dirty && !problem) save();
+      }}
+    >
+      <Section
+        title="Unit statuses"
+        description={`The CAD needs ${new Intl.ListFormat("en-GB").format(builtInNames)}. You can rename them, but not remove them.`}
+      >
+        <CadOptionsEditor
+          noun="status"
+          example="At hospital"
+          builtIn={builtInUnitStatuses}
+          rows={draft.unitStatuses}
+          onChange={(unitStatuses) => edit({ unitStatuses })}
+        />
+      </Section>
+      <Section title="Call priorities" description="The first is P1. Its calls are at the top of the board.">
+        <CadOptionsEditor
+          noun="priority"
+          example="Officer down"
+          defaultLabel="New calls start as"
+          rows={draft.callPriorities}
+          onChange={(callPriorities) => edit({ callPriorities })}
+        />
+      </Section>
+      <Section title="Incident types" description="What Fire/EMS can file a report about.">
+        <CadOptionsEditor
+          noun="type"
+          example="Hazmat"
+          rows={draft.incidentTypes}
+          onChange={(incidentTypes) => edit({ incidentTypes })}
+        />
+      </Section>
+      <Section title="Live map">
+        <MapFields
+          map={draft.map}
+          onChange={(map) => edit({ map })}
+          builtIn={settings.map.calibrationSource === "platform" ? settings.map.calibration : null}
+        />
+      </Section>
+      <Section title="History">
+        <Card className="p-5">
+          <Field>
+            <FieldLabel>Days to show</FieldLabel>
+            <FieldControl>
+              <Input
+                type="number"
+                inputMode="numeric"
+                value={draft.retentionDays}
+                onChange={(event) => edit({ retentionDays: event.target.value })}
+                placeholder="90"
+                className="w-32"
+              />
+            </FieldControl>
+            <FieldDescription>
+              How far back closed calls and old records go in the CAD. Leave it empty to show everything.
+              Nothing gets deleted.
+            </FieldDescription>
+          </Field>
+        </Card>
+      </Section>
+
+      <SaveBar dirty={dirty} saving={update.isPending} onDiscard={discard} problem={problem} />
+    </form>
+  );
+}
+
+function MapFields({
+  map,
+  onChange,
+  builtIn
+}: {
+  map: Draft["map"];
+  onChange: (map: Draft["map"]) => void;
+  /** The edges of the built-in map, when that's what's in use. */
+  builtIn: CadMapCalibration | null;
+}) {
+  const ownEdges = Object.values(map.extents).some(Boolean);
+
+  return (
+    <Card className="flex flex-col gap-4 p-5">
+      <Field>
+        <FieldLabel>Map</FieldLabel>
+        <Select
+          value={map.source}
+          onValueChange={(source) =>
+            onChange(
+              source === "custom"
+                ? { ...map, source }
+                : { source: "erlc_default", imageUrl: null, extents: NO_EXTENTS }
+            )
+          }
+        >
+          <SelectTrigger className="max-w-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="erlc_default">Built-in ER:LC map</SelectItem>
+            <SelectItem value="custom">Your own picture</SelectItem>
+          </SelectContent>
+        </Select>
+      </Field>
+
+      {map.source === "custom" ? (
+        <>
+          <Field>
+            <FieldLabel>Picture</FieldLabel>
+            <CommunityImagePicker
+              api={api}
+              scope="cad_map"
+              value={map.imageUrl}
+              onChange={(imageUrl) => onChange({ ...map, imageUrl })}
+              previewClassName="h-24 w-36 sm:h-40 sm:w-64"
+            />
+          </Field>
+          <fieldset>
+            <legend className="text-sm font-medium">Where the picture's edges are in the game</legend>
+            <p className="text-sm text-muted-foreground">
+              Point at someone on the live map to read their coordinates. Leave all four empty if your
+              picture covers the same area as the built-in map.
+            </p>
+            <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
+              {EDGES.map(({ key, label }) => (
+                <Field key={key}>
+                  <FieldLabel>{label}</FieldLabel>
+                  <FieldControl>
+                    <Input
+                      type="number"
+                      inputMode="decimal"
+                      value={map.extents[key]}
+                      onChange={(event) =>
+                        onChange({ ...map, extents: { ...map.extents, [key]: event.target.value } })
+                      }
+                      placeholder={String(builtIn?.[key] ?? (key.includes("Max") ? 3121 : 0))}
+                    />
+                  </FieldControl>
+                </Field>
+              ))}
+            </div>
+          </fieldset>
+        </>
+      ) : ownEdges ? (
+        <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+          The edges of this map were changed for your community.
+          <Button variant="outline" size="sm" type="button" onClick={() => onChange({ ...map, extents: NO_EXTENTS })}>
+            Use the built-in edges
+          </Button>
+        </div>
+      ) : null}
+    </Card>
+  );
+}
+
+/** Why the draft can't be saved as it is. */
+function findProblem(draft: Draft, extents: ReturnType<typeof parseExtents>): string | null {
+  const lists = [
+    ["unit status", draft.unitStatuses],
+    ["call priority", draft.callPriorities],
+    ["incident type", draft.incidentTypes]
+  ] as const;
+  const unnamed = lists.find(([, rows]) => rows.some((row) => !row.label.trim()));
+  if (unnamed) return `Name every ${unnamed[0]}`;
+  for (const [, rows] of lists) {
+    const names = rows.map((row) => row.label.trim().toLowerCase());
+    const twice = rows.find((_, index) => names.indexOf(names[index]) !== index);
+    if (twice) return `"${twice.label.trim()}" is in the list twice`;
   }
-  return numbers;
+  if (extents === "invalid") {
+    return "Fill in all four edges of the map. Left and right can't be the same, and neither can top and bottom.";
+  }
+  const days = draft.retentionDays.trim();
+  if (days && !(Number.isInteger(Number(days)) && Number(days) >= 1 && Number(days) <= 3650)) {
+    return "Days to show has to be a whole number from 1 to 3650";
+  }
+  return null;
+}
+
+/** The four edges, or null when none are filled in (zeros count as empty). */
+function parseExtents(extents: Extents): CadMapCalibration | null | "invalid" {
+  const values = Object.values(extents).map((value) => value.trim());
+  if (values.every((value) => value === "" || Number(value) === 0)) return null;
+  if (values.some((value) => value === "" || !Number.isFinite(Number(value)))) return "invalid";
+
+  const edges: CadMapCalibration = {
+    worldMinX: Number(extents.worldMinX),
+    worldMaxX: Number(extents.worldMaxX),
+    worldMinZ: Number(extents.worldMinZ),
+    worldMaxZ: Number(extents.worldMaxZ)
+  };
+  const flat = edges.worldMinX === edges.worldMaxX || edges.worldMinZ === edges.worldMaxZ;
+  return flat ? "invalid" : edges;
 }

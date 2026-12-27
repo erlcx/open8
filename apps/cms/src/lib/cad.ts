@@ -16,10 +16,8 @@ export function useCadSettings(options: { enabled?: boolean } = {}) {
 }
 
 /**
- * Optimistic: the module switches are driven straight off this query, so without
- * it every toggle snapped back to its old position for the length of the round
- * trip — and because one mutation backs all of them, flipping one switch also
- * greyed out every other switch on the page.
+ * The switches move at once, before the server answers. Everything else on the page is a draft
+ * that has to stay unsaved until it really is saved, so only the switches are optimistic.
  */
 export function useUpdateCadSettings() {
   const queryClient = useQueryClient();
@@ -27,7 +25,8 @@ export function useUpdateCadSettings() {
 
   return useMutation({
     mutationFn: (update: CadSettingsUpdate) => api.updateCadSettings(update),
-    onMutate: async (update: CadSettingsUpdate) => {
+    onMutate: async ({ modules, fireEms }: CadSettingsUpdate) => {
+      if (!modules && !fireEms) return {};
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<CadSettingsResponse>(key);
       if (previous) {
@@ -35,10 +34,8 @@ export function useUpdateCadSettings() {
           ...previous,
           settings: {
             ...previous.settings,
-            modules: { ...previous.settings.modules, ...update.modules },
-            map: update.map ?? previous.settings.map,
-            fireEms: update.fireEms ?? previous.settings.fireEms,
-            history: update.history ?? previous.settings.history
+            modules: { ...previous.settings.modules, ...modules },
+            fireEms: fireEms ?? previous.settings.fireEms
           }
         });
       }
@@ -47,6 +44,10 @@ export function useUpdateCadSettings() {
     onError: (_error, _update, context) => {
       if (context?.previous) queryClient.setQueryData(key, context.previous);
     },
+    onSuccess: (settings) => {
+      queryClient.setQueryData<CadSettingsResponse>(key, (current) => current && { ...current, settings });
+    },
+    // After a failure too: the part that did get saved then counts as saved.
     onSettled: () => {
       invalidateCommunity(queryClient);
     }
