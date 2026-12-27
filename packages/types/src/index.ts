@@ -993,13 +993,13 @@ export const radioTransmitModes = ["open", "single"] as const;
 export type RadioTransmitMode = (typeof radioTransmitModes)[number];
 
 export const radioTransmitModeLabels: Record<RadioTransmitMode, string> = {
-  open: "Open floor",
+  open: "Everyone is heard",
   single: "One at a time"
 };
 
 export const radioTransmitModeDescriptions: Record<RadioTransmitMode, string> = {
-  open: "Anyone with a speak grant can transmit at any time, even over someone else.",
-  single: "Only one person transmits at a time. A priority speaker takes the floor."
+  open: "Anyone can talk at any time, even over someone else.",
+  single: "One person talks at a time"
 };
 
 /** A community-scoped grouping for radio channels — organization only. */
@@ -1071,6 +1071,13 @@ export const radioConnectionStates = [
 ] as const;
 export type RadioConnectionState = (typeof radioConnectionStates)[number];
 
+/** The department someone is on the radio for, to show as a plate. */
+export interface RadioDepartment {
+  name: string;
+  shortName: string | null;
+  color: string;
+}
+
 /**
  * A connected participant as seen in the presence map — resolved display identity
  * only ("callsign + name", e.g. "2L-14 Dan"), never raw account ids. Presence
@@ -1087,8 +1094,7 @@ export interface RadioParticipant {
   callsign: string | null;
   /** The member's profile image, so presence lists show a face, not initials. */
   avatarUrl: string | null;
-  /** The member's department shorthand (e.g. "LSPD"), when they have one. */
-  departmentLabel: string | null;
+  department: RadioDepartment | null;
   /** Whether this participant's access lets them speak in the channel. */
   canSpeak: boolean;
   /** Whether they hold priority speaker in this channel. */

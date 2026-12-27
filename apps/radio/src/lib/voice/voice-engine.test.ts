@@ -77,7 +77,7 @@ function mint(channelId: string): JoinResponse {
       name: "Me",
       callsign: null,
       avatarUrl: null,
-      departmentLabel: null
+      department: null
     },
     channel: { id: channelId, slug: channelId, name: channelId, transmitMode: "single" },
     capability: { ...access, visible: true, canJoin: true, lockedOut: false },

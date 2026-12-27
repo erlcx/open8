@@ -147,7 +147,7 @@ export function AudioSettingsDialog({ open, onOpenChange }: AudioSettingsDialogP
           <label className="flex items-center justify-between gap-4">
             <span className="text-sm">
               <span className="font-medium">Transmit tones</span>
-              <span className="block text-muted-foreground">Subtle start/end beeps when you talk.</span>
+              <span className="block text-muted-foreground">A short beep when you start and stop talking.</span>
             </span>
             <Switch checked={settings.tonesEnabled} onCheckedChange={(checked) => updateSettings({ tonesEnabled: checked })} />
           </label>
@@ -219,10 +219,10 @@ function MicTest({ deviceId, active }: { deviceId: string; active: boolean }) {
 
   return (
     <div>
-      <p className="mb-1 text-xs text-muted-foreground">Mic test — speak to see the level move.</p>
+      <p className="mb-1 text-xs text-muted-foreground">Mic test: talk and the bar should move.</p>
       <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
         <div
-          className="h-full rounded-full bg-info transition-[width] duration-75"
+          className="h-full rounded-full bg-success transition-[width] duration-75"
           style={{ width: `${Math.round(level * 100)}%` }}
         />
       </div>
@@ -261,8 +261,8 @@ function PttKeyField({ pttKey }: { pttKey: string }) {
         </span>
       </div>
       <FieldDescription>
-        Hold this key to transmit. In a browser it only works while the Radio tab is focused; the
-        desktop app listens globally, so it works while you're in the game.
+        Hold this key to transmit. In a browser it only works while the Radio tab is in front. With the
+        desktop app it works while you're in the game.
       </FieldDescription>
     </Field>
   );

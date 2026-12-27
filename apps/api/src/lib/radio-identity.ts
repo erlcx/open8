@@ -1,5 +1,6 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { db, schema } from "@open8/db";
+import type { RadioDepartment } from "@open8/types";
 
 /**
  * A member's resolved Radio identity — "callsign + name" (e.g. "2L-14 Dan"),
@@ -15,9 +16,15 @@ export interface RadioIdentity {
   displayName: string;
   /** The member's profile image, so presence lists can show a face. */
   avatarUrl: string | null;
-  /** Their department shorthand (e.g. "LSPD"), for the presence subtitle. */
-  departmentLabel: string | null;
+  /** The department the callsign belongs to, or their latest one without a callsign. */
+  department: RadioDepartment | null;
 }
+
+const departmentColumns = {
+  name: schema.departments.name,
+  shortName: schema.departments.shortName,
+  color: schema.departments.color
+};
 
 /**
  * Resolve a member's Radio display identity, in the spec's order:
@@ -46,17 +53,16 @@ export async function resolveRadioIdentity(membershipId: string): Promise<RadioI
       .limit(1),
     // Active CAD unit (on duty) — highest-priority callsign source.
     db
-      .select({ callsign: schema.cadUnits.callsign })
+      .select({ callsign: schema.cadUnits.callsign, department: departmentColumns })
       .from(schema.cadUnits)
+      .leftJoin(schema.departments, eq(schema.cadUnits.departmentId, schema.departments.id))
       .where(and(eq(schema.cadUnits.membershipId, membershipId), isNull(schema.cadUnits.offDutyAt)))
       .limit(1),
     // Fallback: any active department assignment carrying a callsign (most recent).
-    // The department's short name doubles as the presence subtitle.
     db
       .select({
         callsign: schema.memberDepartmentAssignments.callsign,
-        departmentShortName: schema.departments.shortName,
-        departmentName: schema.departments.name
+        department: departmentColumns
       })
       .from(schema.memberDepartmentAssignments)
       .innerJoin(
@@ -74,13 +80,10 @@ export async function resolveRadioIdentity(membershipId: string): Promise<RadioI
 
   const name = membershipRow[0]?.displayName?.trim() || membershipRow[0]?.accountName?.trim() || "Member";
 
-  const unitCallsign = activeUnit[0]?.callsign?.trim() || null;
-  const deptCallsign = deptAssignment.find((row) => row.callsign?.trim())?.callsign?.trim() || null;
-  const callsign = unitCallsign ?? deptCallsign;
-
-  const primaryDepartment = deptAssignment[0];
-  const departmentLabel =
-    primaryDepartment?.departmentShortName?.trim() || primaryDepartment?.departmentName?.trim() || null;
+  // Whichever gives the callsign gives the department too, so the plate matches it.
+  const unit = activeUnit[0]?.callsign?.trim() ? activeUnit[0] : undefined;
+  const source = unit ?? deptAssignment.find((row) => row.callsign?.trim());
+  const callsign = source?.callsign?.trim() || null;
 
   return {
     membershipId,
@@ -88,6 +91,6 @@ export async function resolveRadioIdentity(membershipId: string): Promise<RadioI
     name,
     displayName: callsign ? `${callsign} ${name}` : name,
     avatarUrl: membershipRow[0]?.avatarUrl ?? null,
-    departmentLabel
+    department: source?.department ?? activeUnit[0]?.department ?? deptAssignment[0]?.department ?? null
   };
 }

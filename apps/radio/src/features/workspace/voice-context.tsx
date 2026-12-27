@@ -86,6 +86,17 @@ export function useVoice(): VoiceContextValue {
   return value;
 }
 
+/** Everyone talking on the channel we're on, ourselves included. */
+export function useTalking(): ReadonlySet<string> {
+  const { voice } = useVoice();
+  const { speaking, transmitters, transmitting, selfMembershipId } = voice;
+  return useMemo(() => {
+    const talking = new Set([...speaking, ...transmitters.map((person) => person.membershipId)]);
+    if (transmitting && selfMembershipId) talking.add(selfMembershipId);
+    return talking;
+  }, [speaking, transmitters, transmitting, selfMembershipId]);
+}
+
 /**
  * Whether this keydown belongs to whatever has focus. Typing always does. Space also works
  * the focused button for keyboard users, but not one that only has focus from being clicked.

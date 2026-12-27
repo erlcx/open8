@@ -8,7 +8,7 @@ import {
   type LocalAudioTrack,
   type Participant
 } from "livekit-client";
-import type { RadioConnectionState, RadioTransmitMode } from "@open8/types";
+import type { RadioConnectionState, RadioDepartment, RadioTransmitMode } from "@open8/types";
 import { errorMessage } from "@open8/api-client";
 
 import { api, ApiError, type JoinResponse } from "../api";
@@ -72,7 +72,7 @@ export interface VoiceIdentity {
   name: string;
   callsign: string | null;
   avatarUrl: string | null;
-  departmentLabel: string | null;
+  department: RadioDepartment | null;
 }
 
 export type { FloorHolder } from "./floor";

@@ -2,26 +2,31 @@ import type { RadioConnectionState } from "@open8/types";
 
 export type StatusTone = "idle" | "pending" | "live" | "transmit" | "warn" | "error";
 
-/** Presentation for each explicit connection state (label + tone; never faked). */
-export const CONNECTION_STATUS: Record<RadioConnectionState, { label: string; tone: StatusTone }> = {
-  disconnected: { label: "Not connected", tone: "idle" },
-  connecting: { label: "Connecting…", tone: "pending" },
-  connected: { label: "Connected", tone: "live" },
-  reconnecting: { label: "Reconnecting…", tone: "pending" },
-  transmitting: { label: "Transmitting", tone: "transmit" },
-  no_permission: { label: "No access", tone: "error" },
-  channel_locked: { label: "Channel locked", tone: "error" },
-  device_missing: { label: "No microphone", tone: "warn" },
-  poor_connection: { label: "Poor connection", tone: "warn" }
+interface ConnectionStatus {
+  label: string;
+  tone: StatusTone;
+  /** Worth interrupting for: anything other than being on, or off, as intended. */
+  problem: boolean;
+}
+
+/** Presentation for each explicit connection state (never faked). */
+export const CONNECTION_STATUS: Record<RadioConnectionState, ConnectionStatus> = {
+  disconnected: { label: "Not connected", tone: "idle", problem: false },
+  connecting: { label: "Connecting…", tone: "pending", problem: true },
+  connected: { label: "Connected", tone: "live", problem: false },
+  reconnecting: { label: "Reconnecting…", tone: "pending", problem: true },
+  transmitting: { label: "On air", tone: "transmit", problem: false },
+  no_permission: { label: "No access", tone: "error", problem: true },
+  channel_locked: { label: "Channel locked", tone: "error", problem: true },
+  device_missing: { label: "No microphone", tone: "warn", problem: true },
+  poor_connection: { label: "Poor connection", tone: "warn", problem: true }
 };
 
-// Design tokens, not raw palette values — the rest of the suite reads status colour
-// from `--success` / `--warning` / `--info`, and Radio was the one place drifting.
 const TONE_DOT: Record<StatusTone, string> = {
   idle: "bg-muted-foreground/50",
   pending: "bg-warning animate-pulse",
   live: "bg-success",
-  transmit: "bg-info",
+  transmit: "bg-success",
   warn: "bg-warning",
   error: "bg-destructive"
 };

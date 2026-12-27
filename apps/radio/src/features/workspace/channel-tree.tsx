@@ -1,20 +1,16 @@
 import { useMemo, useState } from "react";
 import {
   ChevronRight,
-  Folder,
   FolderPlus,
-  Hash,
   Lock,
   MoreVertical,
   Plus,
-  Radio,
   Search,
-  Users,
+  Volume2,
   X
 } from "lucide-react";
 import type { RadioParticipant } from "@open8/types";
 import {
-  Badge,
   Button,
   ConfirmDialog,
   DropdownMenu,
@@ -36,7 +32,7 @@ import { radioKeys, useRadioTree } from "../../lib/radio";
 import { toggleCategoryCollapsed, useRadioSettings } from "../../lib/settings";
 import { api, type RadioCategory, type RadioChannelNode } from "../../lib/api";
 import { queryClient } from "../../lib/query-client";
-import { useVoice } from "./voice-context";
+import { useTalking, useVoice } from "./voice-context";
 import { usePresence } from "./presence-context";
 import { ParticipantAvatar, ParticipantRow } from "./participant";
 import { ChannelFormDialog } from "./manage/channel-form-dialog";
@@ -85,7 +81,7 @@ export function ChannelTree({
       channel.name.toLowerCase().includes(term) ||
       (channel.description ?? "").toLowerCase().includes(term) ||
       (byChannel.get(channel.id) ?? []).some((p) =>
-        p.displayName.toLowerCase().includes(term)
+        `${p.callsign ?? ""} ${p.name}`.toLowerCase().includes(term)
       );
 
     const categories = [...tree.categories].sort((a, b) => a.position - b.position);
@@ -130,9 +126,8 @@ export function ChannelTree({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-1 border-b border-border px-3 py-2.5">
-        <Radio className="size-4 shrink-0 text-info" aria-hidden />
-        <h2 className="flex-1 truncate text-sm font-semibold">Channels</h2>
+      <div className="flex items-center gap-1 px-4 pb-2 pt-4">
+        <h2 className="flex-1 truncate text-lg font-bold">Channels</h2>
         {canManage ? (
           <>
             <Tooltip>
@@ -166,9 +161,9 @@ export function ChannelTree({
       </div>
 
       {tree.channels.length > 4 ? (
-        <div className="relative px-3 py-2">
+        <div className="relative px-4 pb-2">
           <Search
-            className="pointer-events-none absolute left-5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+            className="pointer-events-none absolute left-6 top-4 size-3.5 -translate-y-1/2 text-muted-foreground"
             aria-hidden
           />
           <Input
@@ -183,7 +178,7 @@ export function ChannelTree({
               variant="ghost"
               size="sm"
               label="Clear search"
-              className="absolute right-4 top-1/2 size-6 -translate-y-1/2"
+              className="absolute right-5 top-4 size-6 -translate-y-1/2"
               onClick={() => setSearch("")}
             >
               <X aria-hidden />
@@ -195,12 +190,11 @@ export function ChannelTree({
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         {nothingAtAll ? (
           <EmptyState
-            className="border-none"
             title="No channels yet"
             description={
               canManage
-                ? "Create your first channel to get people talking."
-                : "This community hasn't set up any radio channels yet."
+                ? "Create one so people can talk."
+                : "Staff haven't set any up."
             }
             action={
               canManage ? (
@@ -212,7 +206,7 @@ export function ChannelTree({
             }
           />
         ) : visibleCount === 0 ? (
-          <p className="px-2 py-6 text-center text-sm text-muted-foreground">
+          <p className="px-2 py-4 text-sm text-muted-foreground">
             No channels or people match “{search.trim()}”.
           </p>
         ) : (
@@ -238,7 +232,6 @@ export function ChannelTree({
                         )}
                         aria-hidden
                       />
-                      <Folder className="size-3 shrink-0" aria-hidden />
                       <span className="truncate">{category.name}</span>
                     </button>
                     {canManage ? (
@@ -280,7 +273,7 @@ export function ChannelTree({
                   {isCollapsed ? (
                     <CollapsedSummary channels={channels} />
                   ) : channels.length === 0 ? (
-                    <p className="px-3 py-1 text-xs text-muted-foreground">No channels yet.</p>
+                    <p className="px-3 py-1 text-sm text-muted-foreground">No channels yet.</p>
                   ) : (
                     channels.map((channel) => (
                       <ChannelRow key={channel.id} channel={channel} {...rowProps} />
@@ -293,7 +286,7 @@ export function ChannelTree({
             {uncategorized.length > 0 ? (
               <section>
                 {grouped.categories.length > 0 ? (
-                  <p className="px-2 py-1 text-label">Uncategorized</p>
+                  <p className="px-2 py-1 text-label">Other channels</p>
                 ) : null}
                 {uncategorized.map((channel) => (
                   <ChannelRow key={channel.id} channel={channel} {...rowProps} />
@@ -392,6 +385,7 @@ function ChannelRow({
 }: ChannelRowProps) {
   const { voice, join } = useVoice();
   const { byChannel } = usePresence();
+  const talking = useTalking();
   const participants = byChannel.get(channel.id) ?? [];
 
   const isConnected =
@@ -405,9 +399,8 @@ function ChannelRow({
     <div className="group/channel">
       <div
         className={cn(
-          "flex items-center gap-1.5 rounded-md px-1.5 py-1.5 transition-colors",
-          isSelected ? "bg-accent" : "hover:bg-accent/60",
-          isConnected && "text-info"
+          "flex min-h-9 items-center gap-2 rounded px-2",
+          isSelected ? "bg-accent" : "hover:bg-accent/60"
         )}
       >
         <button
@@ -416,50 +409,28 @@ function ChannelRow({
           // Double-click to join is the shortcut voice apps train people on; the
           // stage's Join button stays the discoverable path.
           onDoubleClick={() => (cap.canJoin && !isConnected ? join(channel.id, channel.name) : undefined)}
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex min-w-0 flex-1 items-center gap-2 self-stretch rounded text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
+          {isConnected ? (
+            <Volume2 className="size-4 shrink-0 text-success" aria-label="You're on this channel" />
+          ) : null}
+          <span className="truncate text-sm font-semibold">{channel.name}</span>
           {channel.locked ? (
-            <Lock className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-          ) : (
-            <Hash className={cn("size-3.5 shrink-0", isConnected ? "text-info" : "text-muted-foreground")} aria-hidden />
-          )}
-          <span
-            className={cn(
-              "truncate text-sm",
-              isConnected || isSelected ? "font-medium" : "text-foreground/90"
-            )}
-          >
-            {channel.name}
-          </span>
-          {channel.isDefault ? (
-            <Badge variant="neutral" className="shrink-0 px-1 py-0 text-[10px]">
-              Default
-            </Badge>
+            <Lock className="size-3.5 shrink-0 text-muted-foreground" aria-label="Locked" />
           ) : null}
         </button>
 
-        <span className="flex shrink-0 items-center gap-0.5 text-xs tabular-nums text-muted-foreground">
-          <Users className="size-3" aria-hidden />
-          {participants.length}
-          {channel.userLimit != null ? `/${channel.userLimit}` : ""}
-        </span>
-
-        {isConnected ? (
-          <span className="size-1.5 shrink-0 rounded-full bg-info" aria-label="You're connected" />
-        ) : cap.lockedOut ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Lock className="size-3.5 shrink-0 text-muted-foreground" aria-label="Locked" />
-            </TooltipTrigger>
-            <TooltipContent>Locked — staff only</TooltipContent>
-          </Tooltip>
-        ) : full ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className="shrink-0 text-[10px] font-semibold uppercase text-warning">Full</span>
-            </TooltipTrigger>
-            <TooltipContent>At its user limit</TooltipContent>
-          </Tooltip>
+        {participants.length > 0 || channel.userLimit != null ? (
+          <span
+            className={cn(
+              "shrink-0 text-[13px] tabular-nums",
+              full ? "text-warning" : "text-muted-foreground"
+            )}
+          >
+            {full ? "Full " : ""}
+            {participants.length}
+            {channel.userLimit != null ? `/${channel.userLimit}` : ""}
+          </span>
         ) : null}
 
         {canManage ? (
@@ -478,7 +449,7 @@ function ChannelRow({
               <DropdownMenuItem onSelect={() => onEditChannel(channel)}>Edit channel</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => onEditAccess(channel)}>Access rules</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => onLockChannel(channel, !channel.locked)}>
-                {channel.locked ? "Unlock" : "Lock"}
+                {channel.locked ? "Unlock channel" : "Lock channel"}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem destructive onSelect={() => onDeleteChannel(channel)}>
@@ -490,12 +461,12 @@ function ChannelRow({
       </div>
 
       {participants.length > 0 ? (
-        <ul className="ml-4 space-y-px border-l border-border/60 pl-1.5">
+        <ul className="mb-2 ml-1 space-y-px">
           {participants.map((participant) => (
             <ParticipantRow
               key={participant.membershipId}
               participant={participant}
-              isSpeaking={isConnected && voice.speaking.includes(participant.membershipId)}
+              isSpeaking={isConnected && talking.has(participant.membershipId)}
               isSelf={participant.membershipId === voice.selfMembershipId}
               canModerate={canModerate}
               quality={isConnected ? voice.quality[participant.membershipId] : undefined}
@@ -521,7 +492,7 @@ function invalidate() {
 function buildDeleteChannelConfirm(channel: RadioChannelNode): ConfirmDialogState {
   return {
     title: `Delete ${channel.name}?`,
-    description: "The channel is removed and anyone connected is disconnected. This can't be undone.",
+    description: "Anyone on it is disconnected. This can't be undone.",
     confirmLabel: "Delete channel",
     destructive: true,
     onConfirm: async () => {
@@ -534,7 +505,7 @@ function buildDeleteChannelConfirm(channel: RadioChannelNode): ConfirmDialogStat
 function buildDeleteCategoryConfirm(category: RadioCategory): ConfirmDialogState {
   return {
     title: `Delete ${category.name}?`,
-    description: "Channels in this category become uncategorized. This can't be undone.",
+    description: "Its channels stay, without a category. This can't be undone.",
     confirmLabel: "Delete category",
     destructive: true,
     onConfirm: async () => {
@@ -548,9 +519,9 @@ function buildLockConfirm(channel: RadioChannelNode, locked: boolean): ConfirmDi
   return {
     title: locked ? `Lock ${channel.name}?` : `Unlock ${channel.name}?`,
     description: locked
-      ? "Non-staff members are disconnected and can't rejoin until it's unlocked."
-      : "Members with access can join this channel again.",
-    confirmLabel: locked ? "Lock" : "Unlock",
+      ? "Everyone except staff is disconnected and can't rejoin until it's unlocked."
+      : "People with access can join again.",
+    confirmLabel: locked ? "Lock channel" : "Unlock channel",
     onConfirm: async () => {
       if (locked) await api.lockChannel(channel.id);
       else await api.unlockChannel(channel.id);

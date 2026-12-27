@@ -5,6 +5,7 @@ import {
   TrackSource,
   WebhookReceiver
 } from "livekit-server-sdk";
+import type { RadioDepartment } from "@open8/types";
 
 import { env, livekitConfigured } from "./env";
 
@@ -81,7 +82,7 @@ export interface RadioTokenMetadata {
   name: string;
   callsign: string | null;
   avatarUrl: string | null;
-  departmentLabel: string | null;
+  department: RadioDepartment | null;
   canSpeak: boolean;
   priority: boolean;
   mutedByStaff: boolean;

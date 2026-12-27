@@ -2,6 +2,7 @@ import { websocketUrl, type TopBarDetail } from "@open8/app-shell";
 import { ApiError, type ApiErrorPayload } from "@open8/api-client";
 import type {
   RadioChannelAccessSubject,
+  RadioDepartment,
   RadioPresenceEvent,
   RadioTransmitMode
 } from "@open8/types";
@@ -86,7 +87,7 @@ export interface JoinResponse {
     name: string;
     callsign: string | null;
     avatarUrl: string | null;
-    departmentLabel: string | null;
+    department: RadioDepartment | null;
   };
   channel: { id: string; slug: string; name: string; transmitMode: RadioTransmitMode };
   capability: ChannelCapability;

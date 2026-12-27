@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+
+import { cn } from "@open8/ui";
 
 import { RadioTopBar } from "../../components/radio-top-bar";
 import { CONNECTION_STATUS, statusDotClass } from "../../lib/connection-status";
@@ -37,6 +39,8 @@ function WorkspaceBody() {
   const navigate = useNavigate();
   const { voice, engine } = useVoice();
   const tree = useRadioTree().data;
+  // On a narrow window the list and the channel take turns.
+  const [listOpen, setListOpen] = useState(!channelSlug);
 
   // The URL is the source of truth for which channel is on the stage, so a channel is
   // linkable and Back works. Falling back to the live connection means reopening the
@@ -59,7 +63,9 @@ function WorkspaceBody() {
     if (!tree || voice.activeChannelId === followed.current) return;
     followed.current = voice.activeChannelId;
     const active = tree.channels.find((channel) => channel.id === voice.activeChannelId);
-    if (active) navigate(`/channels/${active.slug}`, { replace: true });
+    if (!active) return;
+    navigate(`/channels/${active.slug}`, { replace: true });
+    setListOpen(false);
   }, [tree, voice.activeChannelId, navigate]);
 
   useEffect(() => {
@@ -81,40 +87,35 @@ function WorkspaceBody() {
   }, [tree, channelSlug, selected, navigate]);
 
   return (
-    <div className="flex min-h-0 flex-1">
-      <aside className="flex w-72 shrink-0 flex-col border-r border-border bg-card/40">
-        <div className="min-h-0 flex-1">
-          <ChannelTree
-            selectedChannelId={selected?.id ?? null}
-            onSelectChannel={(channel) => navigate(`/channels/${channel.slug}`)}
-          />
-        </div>
-        <VoiceDock />
+    <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto] md:grid-cols-[20rem_minmax(0,1fr)]">
+      <aside className={cn("min-h-0 bg-card md:block", !listOpen && "hidden")}>
+        <ChannelTree
+          selectedChannelId={selected?.id ?? null}
+          onSelectChannel={(channel) => {
+            navigate(`/channels/${channel.slug}`);
+            setListOpen(false);
+          }}
+        />
       </aside>
-      <main className="min-w-0 flex-1 overflow-hidden">
-        <ChannelStage channel={selected} />
+      <main
+        className={cn("min-h-0 min-w-0 overflow-hidden md:row-span-2 md:block", listOpen && "hidden")}
+      >
+        <ChannelStage channel={selected} onBack={() => setListOpen(true)} />
       </main>
+      <VoiceDock />
     </div>
   );
 }
 
-/** Compact connection/transmit status in the top bar (always-honest). */
+/** What's wrong with the voice connection, in the top bar. Nothing while it's fine. */
 function ConnectionStatusStrip() {
   const { voice } = useVoice();
-
-  if (voice.connectionState === "disconnected") {
-    return null;
-  }
   const status = CONNECTION_STATUS[voice.connectionState];
+  if (!status.problem) return null;
   return (
-    <div className="hidden items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 text-xs sm:flex">
+    <span className="hidden items-center gap-2 text-sm sm:flex" role="status">
       <span className={`size-2 rounded-full ${statusDotClass(status.tone)}`} aria-hidden />
-      <span className="font-medium">{status.label}</span>
-      {voice.activeChannelName ? (
-        <span className="max-w-[10rem] truncate text-muted-foreground">
-          {voice.activeChannelName}
-        </span>
-      ) : null}
-    </div>
+      {status.label}
+    </span>
   );
 }

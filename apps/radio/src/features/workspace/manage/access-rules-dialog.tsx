@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Trash2, Zap } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import type { RadioChannelAccessSubject } from "@open8/types";
 import {
   Alert,
@@ -141,11 +141,10 @@ export function AccessRulesDialog({ channel, open, onOpenChange }: AccessRulesDi
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Access — {channel.name}</DialogTitle>
+          <DialogTitle>Access to {channel.name}</DialogTitle>
           <DialogDescription>
-            With no rules, the channel is open to everyone in the community. Add rules to restrict
-            joining or speaking to specific departments or ranks. A priority speaker ducks
-            everyone else on an open channel and takes the floor on a one-at-a-time channel.
+            With no rules, everyone can join and talk. Someone with priority is heard over
+            everyone else.
           </DialogDescription>
         </DialogHeader>
 
@@ -158,25 +157,22 @@ export function AccessRulesDialog({ channel, open, onOpenChange }: AccessRulesDi
           ) : null}
 
           {rules.length === 0 ? (
-            <p className="rounded-md border border-border px-3 py-6 text-center text-sm text-muted-foreground">
-              Open to the whole community.
+            <p className="text-sm text-muted-foreground">
+              No rules. Everyone can join and talk.
             </p>
           ) : (
             <div className="space-y-2">
-              <div className="grid grid-cols-[1fr_auto_auto_auto_auto] items-center gap-2 px-1 text-xs font-medium text-muted-foreground">
+              <div className="grid grid-cols-[1fr_auto_auto_auto_auto] items-center gap-2 text-label">
                 <span>Who</span>
                 <span className="w-12 text-center">Join</span>
                 <span className="w-12 text-center">Speak</span>
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <span className="flex w-12 cursor-help items-center justify-center gap-0.5">
-                      <Zap className="size-3" aria-hidden />
-                      Prio
-                    </span>
+                    <span className="w-14 cursor-help text-center">Priority</span>
                   </TooltipTrigger>
                   <TooltipContent>
-                    Priority speaker: ducks others on an open channel, takes the floor on a
-                    one-at-a-time channel.
+                    Quiets everyone else while they talk, and can cut in on a one-at-a-time
+                    channel.
                   </TooltipContent>
                 </Tooltip>
                 <span className="w-8" />
@@ -259,7 +255,7 @@ export function AccessRulesDialog({ channel, open, onOpenChange }: AccessRulesDi
                       aria-label="Can speak"
                     />
                   </div>
-                  <div className="flex w-12 justify-center">
+                  <div className="flex w-14 justify-center">
                     <Checkbox
                       checked={rule.priority}
                       disabled={!rule.canSpeak}
@@ -283,8 +279,8 @@ export function AccessRulesDialog({ channel, open, onOpenChange }: AccessRulesDi
 
           {subjectsBlocked ? (
             <p className="text-xs text-muted-foreground">
-              You can add community-wide rules here. Restricting to a department or rank needs
-              department/rank read access in the CMS.
+              You can only add rules for everyone. Choosing a department or rank needs
+              permission to see them in the CMS.
             </p>
           ) : null}
 

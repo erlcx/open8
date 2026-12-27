@@ -91,7 +91,7 @@ function NoRadioAccess() {
   return (
     <EmptyState
       title="No Radio access"
-      description="Your ranks in this community don't include Radio access yet. Ask a community admin to grant the Radio permissions for your role."
+      description="None of your ranks can use Radio yet. Ask staff to add it to one of them."
       action={<OpenCmsButton />}
     />
   );

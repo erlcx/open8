@@ -4,6 +4,7 @@ import {
   AlertDescription,
   AlertTitle,
   Button,
+  DepartmentPlate,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -70,7 +71,7 @@ export function MoveMemberDialog({ participant, channels, open, onOpenChange }: 
         <DialogHeader>
           <DialogTitle>Move a member</DialogTitle>
           <DialogDescription>
-            The member must be allowed to join the destination channel, or the move is refused.
+            They need to be allowed on the channel you move them to.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3 py-4">
@@ -81,16 +82,13 @@ export function MoveMemberDialog({ participant, channels, open, onOpenChange }: 
             </Alert>
           ) : null}
 
-          <div className="flex items-center gap-2 rounded-md border border-border px-3 py-2">
+          <div className="flex items-center gap-3 text-sm">
             <ParticipantAvatar participant={participant} isSpeaking={false} size="md" />
-            <div className="min-w-0">
-              <p className="truncate text-sm font-medium">{participant.displayName}</p>
-              {participant.departmentLabel ? (
-                <p className="truncate text-xs text-muted-foreground">
-                  {participant.departmentLabel}
-                </p>
-              ) : null}
-            </div>
+            {participant.callsign ? (
+              <span className="text-callsign shrink-0">{participant.callsign}</span>
+            ) : null}
+            <span className="min-w-0 truncate">{participant.name}</span>
+            {participant.department ? <DepartmentPlate department={participant.department} /> : null}
           </div>
 
           <Select value={target} onValueChange={setTarget}>

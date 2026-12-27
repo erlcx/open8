@@ -115,7 +115,7 @@ async function enforceParticipant(
       name: metadata.name ?? displayName,
       callsign: metadata.callsign ?? null,
       avatarUrl: metadata.avatarUrl ?? null,
-      departmentLabel: metadata.departmentLabel ?? null,
+      department: metadata.department ?? null,
       canSpeak,
       priority,
       mutedByStaff,

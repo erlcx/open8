@@ -133,6 +133,15 @@ afterAll(async () => {
 beforeEach(() => room.clear());
 
 describe("the token", () => {
+  it("says which department someone is on the radio for", async () => {
+    await joinAndConnect("officer");
+    expect(officer()?.metadata.department).toEqual({
+      name: "Patrol",
+      shortName: "PTL",
+      color: expect.stringMatching(/^#/)
+    });
+  });
+
   it("only lets a speaker use the microphone and announce it", async () => {
     const { body } = await join("officer");
     const { video, metadata } = await new TokenVerifier(KEY, SECRET).verify(body.token);

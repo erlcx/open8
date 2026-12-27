@@ -8,15 +8,12 @@ import {
   Settings,
   ShieldAlert,
   Volume2,
-  VolumeX,
-  Zap
+  VolumeX
 } from "lucide-react";
 import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
   IconButton,
   Kbd,
+  PersonAvatar,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -46,12 +43,7 @@ export function VoiceDock() {
 
   return (
     <>
-      <div
-        className={cn(
-          "shrink-0 border-t bg-card/80 transition-colors",
-          voice.transmitting ? "border-info" : "border-border"
-        )}
-      >
+      <div className="shrink-0 bg-popover">
         {/* Transmit state — the widest, loudest thing in the dock while you're live. */}
         {identity ? (
           <TransmitBar
@@ -64,63 +56,41 @@ export function VoiceDock() {
           />
         ) : null}
 
-        <div className="space-y-1.5 px-3 py-2">
+        <div className="space-y-1.5 px-4 py-3">
           {voice.floorBlockedBy ? (
-            <Banner tone="warn">Channel busy — {voice.floorBlockedBy} is talking.</Banner>
+            <Banner tone="warn">{voice.floorBlockedBy} is talking. Wait for them to finish.</Banner>
           ) : null}
           {voice.preemptedBy ? (
-            <Banner tone="warn">{voice.preemptedBy} took the floor with priority.</Banner>
+            <Banner tone="warn">{voice.preemptedBy} has priority and cut in.</Banner>
           ) : null}
           {voice.stuckPttWarning ? (
             <Banner tone="warn">
-              Cut after 30 seconds. Release and press {globalPtt ? "your PTT key" : `“${pttLabel}”`}{" "}
+              You were cut off after 30 seconds. Let go and press {globalPtt ? "your PTT key" : `“${pttLabel}”`}{" "}
               to talk again.
             </Banner>
           ) : null}
           {voice.connectionState === "device_missing" ? (
             <Banner tone="warn">
-              No microphone found. You can hear others, but you can't transmit.
+              No microphone found. You can listen but not talk.
             </Banner>
           ) : null}
           {voice.error ? <Banner tone="error">{voice.error}</Banner> : null}
 
-          <div className="flex items-center gap-2">
-            {/* Identity: the callsign you're transmitting under, resolved server-side. */}
-            <Avatar size="sm" className="shrink-0 rounded-full">
-              {identity?.avatarUrl ? <AvatarImage src={identity.avatarUrl} alt="" /> : null}
-              <AvatarFallback className="rounded-full">
-                {(identity?.name ?? "?").slice(0, 2).toUpperCase()}
-              </AvatarFallback>
-            </Avatar>
+          <div className="flex items-center gap-3">
+            {/* The callsign you're heard under, resolved server-side. */}
+            {identity ? <PersonAvatar name={identity.name} src={identity.avatarUrl} size="md" /> : null}
 
-            <div className="min-w-0 flex-1">
-              <p className="flex items-center gap-1 truncate text-sm font-medium">
-                {identity?.callsign ? (
-                  <span className="font-mono tabular-nums text-info">{identity.callsign}</span>
-                ) : null}
-                <span className="truncate">{identity?.name ?? "Not connected"}</span>
-                {voice.priority ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Zap className="size-3 shrink-0 text-warning" aria-label="Priority speaker" />
-                    </TooltipTrigger>
-                    <TooltipContent>Priority speaker on this channel</TooltipContent>
-                  </Tooltip>
-                ) : null}
-              </p>
-              <p className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
-                <span
-                  className={cn("size-1.5 shrink-0 rounded-full", statusDotClass(status.tone))}
-                  aria-hidden
-                />
-                {connected && voice.activeChannelName ? (
-                  <>
-                    <span className="truncate">{voice.activeChannelName}</span>
-                    <span aria-hidden>·</span>
-                  </>
-                ) : null}
-                <span className="shrink-0">{status.label}</span>
-              </p>
+            <div className="min-w-0 flex-1 text-sm">
+              {identity ? (
+                <>
+                  <p className="truncate font-semibold">{identity.callsign ?? identity.name}</p>
+                  <p className="truncate text-[13px] text-muted-foreground">
+                    {connected && !status.problem ? voice.activeChannelName : status.label}
+                  </p>
+                </>
+              ) : (
+                <p className="text-muted-foreground">{status.label}</p>
+              )}
             </div>
 
             <div className="flex shrink-0 items-center gap-0.5">
@@ -128,12 +98,16 @@ export function VoiceDock() {
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <IconButton
-                      variant={voice.muted ? "primary" : "ghost"}
+                      variant={voice.muted ? "secondary" : "ghost"}
                       size="sm"
                       label={voice.muted ? "Unmute" : "Mute"}
                       onClick={() => engine.toggleMute()}
                     >
-                      {voice.muted ? <MicOff aria-hidden /> : <Mic aria-hidden />}
+                      {voice.muted ? (
+                        <MicOff className="text-destructive" aria-hidden />
+                      ) : (
+                        <Mic aria-hidden />
+                      )}
                     </IconButton>
                   </TooltipTrigger>
                   <TooltipContent>
@@ -146,12 +120,16 @@ export function VoiceDock() {
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <IconButton
-                      variant={voice.deafened ? "primary" : "ghost"}
+                      variant={voice.deafened ? "secondary" : "ghost"}
                       size="sm"
                       label={voice.deafened ? "Undeafen" : "Deafen"}
                       onClick={() => engine.toggleDeafen()}
                     >
-                      {voice.deafened ? <VolumeX aria-hidden /> : <Headphones aria-hidden />}
+                      {voice.deafened ? (
+                        <VolumeX className="text-destructive" aria-hidden />
+                      ) : (
+                        <Headphones aria-hidden />
+                      )}
                     </IconButton>
                   </TooltipTrigger>
                   <TooltipContent>
@@ -181,7 +159,6 @@ export function VoiceDock() {
                       variant="ghost"
                       size="sm"
                       label="Leave channel"
-                      className="text-destructive hover:bg-destructive/10"
                       onClick={() => leave()}
                     >
                       <PhoneOff aria-hidden />
@@ -194,8 +171,8 @@ export function VoiceDock() {
           </div>
 
           {!connected ? (
-            <p className="text-xs text-muted-foreground">
-              Pick a channel to join. Hold <Kbd>{pttLabel}</Kbd> to talk once you're on.
+            <p className="text-[13px] text-muted-foreground">
+              Join a channel, then hold <Kbd>{pttLabel}</Kbd> to talk.
             </p>
           ) : null}
         </div>
@@ -227,24 +204,24 @@ function TransmitBar({
 }) {
   if (mutedByStaff) {
     return (
-      <div className="flex items-center justify-center gap-2 bg-destructive/15 px-3 py-2 text-xs font-semibold text-destructive">
-        <ShieldAlert className="size-3.5" aria-hidden />
+      <div className="flex items-center justify-center gap-2 bg-destructive-solid/40 px-4 py-2.5 text-sm font-semibold">
+        <ShieldAlert className="size-4" aria-hidden />
         Muted by staff
       </div>
     );
   }
   if (!canSpeak) {
     return (
-      <div className="flex items-center justify-center gap-2 bg-muted px-3 py-2 text-xs font-semibold text-muted-foreground">
-        <Headphones className="size-3.5" aria-hidden />
+      <div className="flex items-center justify-center gap-2 bg-secondary px-4 py-2.5 text-sm font-semibold text-muted-foreground">
+        <Headphones className="size-4" aria-hidden />
         Listen only
       </div>
     );
   }
   if (selfMuted) {
     return (
-      <div className="flex items-center justify-center gap-2 bg-muted px-3 py-2 text-xs font-semibold text-muted-foreground">
-        <MicOff className="size-3.5" aria-hidden />
+      <div className="flex items-center justify-center gap-2 bg-secondary px-4 py-2.5 text-sm font-semibold text-muted-foreground">
+        <MicOff className="size-4" aria-hidden />
         Microphone muted
       </div>
     );
@@ -253,16 +230,13 @@ function TransmitBar({
     <div
       aria-live="polite"
       className={cn(
-        "flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold transition-colors",
-        transmitting ? "bg-info text-info-foreground" : "bg-muted text-muted-foreground"
+        "flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold",
+        transmitting ? "bg-success text-success-foreground" : "bg-secondary"
       )}
     >
-      {transmitting ? <Volume2 className="size-3.5" aria-hidden /> : <Mic className="size-3.5" aria-hidden />}
+      {transmitting ? <Volume2 className="size-4" aria-hidden /> : null}
       {transmitting ? (
-        <>
-          On air
-          {priority ? " · priority" : ""}
-        </>
+        <>On air{priority ? ", with priority" : ""}</>
       ) : (
         <>Hold {pttLabel} to talk</>
       )}
@@ -274,8 +248,8 @@ function Banner({ tone, children }: { tone: "warn" | "error"; children: React.Re
   return (
     <div
       className={cn(
-        "flex items-start gap-1.5 rounded-md px-2 py-1.5 text-xs",
-        tone === "error" ? "bg-destructive/10 text-destructive" : "bg-warning/10 text-warning"
+        "flex items-start gap-2 text-[13px]",
+        tone === "error" ? "text-destructive" : "text-warning"
       )}
     >
       <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden />

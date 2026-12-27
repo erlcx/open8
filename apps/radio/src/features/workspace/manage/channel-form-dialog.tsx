@@ -136,8 +136,7 @@ export function ChannelFormDialog({
           <DialogHeader>
             <DialogTitle>{isEdit ? "Edit channel" : "New channel"}</DialogTitle>
             <DialogDescription>
-              Voice channel access is controlled by rank/department rules — set those from the
-              channel's access rules.
+              Who can join is set separately, under Access rules in the channel's menu.
             </DialogDescription>
           </DialogHeader>
 
@@ -224,7 +223,7 @@ export function ChannelFormDialog({
                   maxLength={4}
                 />
               </FieldControl>
-              <FieldDescription>Leave empty for no limit. Staff always bypass the cap.</FieldDescription>
+              <FieldDescription>Leave empty for no limit. Staff can always join.</FieldDescription>
             </Field>
 
             <label className="flex items-center justify-between gap-4">
@@ -241,7 +240,7 @@ export function ChannelFormDialog({
               <span className="text-sm">
                 <span className="font-medium">Default channel</span>
                 <span className="block text-muted-foreground">
-                  The channel highlighted first for members.
+                  The first one people are offered.
                 </span>
               </span>
               <Switch checked={isDefault} onCheckedChange={setIsDefault} />
@@ -249,7 +248,7 @@ export function ChannelFormDialog({
           </div>
 
           <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
             <Button type="submit" loading={submitting} disabled={!trimmedName || limitInvalid}>

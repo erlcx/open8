@@ -1,11 +1,9 @@
 import { useEffect, useState } from "react";
-import { Mic, MicOff, MoreVertical, SignalLow, SignalZero, Volume2, Zap } from "lucide-react";
+import { Mic, MicOff, MoreVertical, SignalLow, SignalZero, Volume2 } from "lucide-react";
 import type { RadioParticipant } from "@open8/types";
 import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
   Badge,
+  DepartmentPlate,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -13,6 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   IconButton,
+  PersonAvatar,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -56,31 +55,18 @@ function useNow(intervalMs: number): number {
   return now;
 }
 
-/** "just now" / "12m" / "1h 05m" — how long they've been on this channel. */
+/** "Just joined" / "12m" / "1h 05m" — how long they've been on this channel. */
 function formatOnChannel(joinedAt: string, now: number): string | null {
   const started = Date.parse(joinedAt);
   if (Number.isNaN(started)) return null;
   const seconds = Math.max(0, Math.floor((now - started) / 1000));
-  if (seconds < 60) return "just now";
+  if (seconds < 60) return "Just joined";
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return `${minutes}m`;
   return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
 }
 
-/** Initials fallback for a member with no profile image. */
-function initialsFor(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
-
-/**
- * A member's face with their live state drawn around it: a ring while they're
- * speaking, a badge when staff have muted them or they're listen-only, and a bolt
- * when they hold priority. The ring is the same in the sidebar and on the stage so
- * "who is talking" reads identically wherever you're looking.
- */
+/** A member's face, ringed while they talk, with a mark when staff muted them. */
 export function ParticipantAvatar({
   participant,
   isSpeaking,
@@ -90,35 +76,17 @@ export function ParticipantAvatar({
   isSpeaking: boolean;
   size?: "sm" | "md" | "lg" | "xl";
 }) {
-  const silenced = participant.mutedByStaff || !participant.canSpeak;
   return (
     <span className="relative inline-flex shrink-0">
-      <Avatar
+      <PersonAvatar
+        name={participant.name}
+        src={participant.avatarUrl}
         size={size}
-        className={cn(
-          "rounded-full ring-2 transition-[box-shadow,--tw-ring-color] duration-150",
-          isSpeaking ? "ring-info" : "ring-transparent",
-          silenced && "opacity-70"
-        )}
-      >
-        {participant.avatarUrl ? (
-          <AvatarImage src={participant.avatarUrl} alt="" />
-        ) : null}
-        <AvatarFallback className="rounded-full">{initialsFor(participant.name)}</AvatarFallback>
-      </Avatar>
-      {isSpeaking ? (
-        <span
-          className="pointer-events-none absolute -inset-0.5 rounded-full ring-2 ring-info/40"
-          aria-hidden
-        />
-      ) : null}
+        className={cn(isSpeaking && "ring-2 ring-success")}
+      />
       {participant.mutedByStaff ? (
-        <span className="absolute -bottom-0.5 -right-0.5 flex size-3.5 items-center justify-center rounded-full bg-destructive text-destructive-foreground ring-2 ring-card">
+        <span className="absolute -bottom-0.5 -right-0.5 flex size-3.5 items-center justify-center rounded-full bg-destructive-solid text-destructive-foreground ring-2 ring-card">
           <MicOff className="size-2" aria-hidden />
-        </span>
-      ) : participant.priority ? (
-        <span className="absolute -bottom-0.5 -right-0.5 flex size-3.5 items-center justify-center rounded-full bg-warning text-warning-foreground ring-2 ring-card">
-          <Zap className="size-2" aria-hidden />
         </span>
       ) : null}
     </span>
@@ -163,21 +131,29 @@ export function ParticipantRow(props: ParticipantViewProps) {
   const reason = silencedReason(participant);
 
   return (
-    <li className="group flex items-center gap-2 rounded-md px-1.5 py-1 hover:bg-accent/60">
+    <li
+      className={cn(
+        "group flex min-h-9 items-center gap-2 rounded pl-2 pr-1 text-sm",
+        isSpeaking ? "bg-success/20" : "hover:bg-accent/60"
+      )}
+    >
       <ParticipantAvatar participant={participant} isSpeaking={isSpeaking} size="sm" />
+      {participant.callsign ? (
+        <span className={cn("text-callsign shrink-0", isSpeaking && "text-success")}>
+          {participant.callsign}
+        </span>
+      ) : null}
       <span
         className={cn(
-          "min-w-0 flex-1 truncate text-sm transition-colors",
-          isSpeaking ? "font-medium text-foreground" : "text-muted-foreground"
+          "min-w-0 flex-1 truncate",
+          !isSpeaking && participant.callsign && "text-muted-foreground"
         )}
       >
-        {participant.callsign ? (
-          <span className="font-medium tabular-nums text-foreground/80">{participant.callsign} </span>
-        ) : null}
         {participant.name}
-        {isSelf ? <span className="ml-1 text-xs text-muted-foreground">(you)</span> : null}
+        {isSelf ? <span className="text-muted-foreground"> (you)</span> : null}
       </span>
 
+      {isSpeaking ? <Volume2 className="size-4 shrink-0 text-success" aria-label="Talking" /> : null}
       {quality ? <QualityIcon quality={quality} /> : null}
 
       {reason ? (
@@ -200,63 +176,53 @@ export function ParticipantRow(props: ParticipantViewProps) {
   );
 }
 
-/** A full participant card for the active channel's stage. */
+/** One person on the channel that's open. */
 export function ParticipantTile(props: ParticipantViewProps) {
   const { participant, isSpeaking, isSelf, quality } = props;
   const reason = silencedReason(participant);
   const onChannel = formatOnChannel(participant.joinedAt, useNow(30_000));
 
   return (
-    <div
+    <li
       className={cn(
-        "relative flex items-center gap-3 rounded-lg border bg-card p-3 transition-colors",
-        isSpeaking ? "border-info/70 bg-info/5" : "border-border"
+        "flex min-h-16 items-center gap-3 rounded-lg py-2.5 pl-4 pr-3",
+        isSpeaking ? "bg-success/20 ring-2 ring-inset ring-success" : "bg-card"
       )}
     >
       <ParticipantAvatar participant={participant} isSpeaking={isSpeaking} size="lg" />
 
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-2">
           {participant.callsign ? (
-            <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-info">
-              {participant.callsign}
-            </span>
+            <span className="text-callsign shrink-0 text-base leading-6">{participant.callsign}</span>
           ) : null}
-          <span className="truncate text-sm font-medium">{participant.name}</span>
-          {isSelf ? <span className="shrink-0 text-xs text-muted-foreground">(you)</span> : null}
-        </div>
-        <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-          {participant.departmentLabel ? (
-            <span className="truncate text-xs text-muted-foreground">{participant.departmentLabel}</span>
-          ) : null}
-          {onChannel ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span className="shrink-0 cursor-help text-xs tabular-nums text-muted-foreground">
-                  {onChannel === "just now" ? "just joined" : onChannel}
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>Time on this channel</TooltipContent>
-            </Tooltip>
-          ) : null}
-          {participant.priority ? (
-            <Badge variant="warning" className="gap-1">
-              <Zap className="size-3" aria-hidden />
-              Priority
-            </Badge>
-          ) : null}
-          {reason ? (
-            <Badge variant={participant.mutedByStaff ? "destructive" : "outline"} className="gap-1">
-              <MicOff className="size-3" aria-hidden />
-              {reason}
-            </Badge>
-          ) : null}
+          {participant.department ? <DepartmentPlate department={participant.department} /> : null}
           {quality ? <QualityIcon quality={quality} /> : null}
         </div>
+        <p className="truncate text-sm">
+          {participant.name}
+          {isSelf ? <span className="text-muted-foreground"> (you)</span> : null}
+        </p>
       </div>
 
+      {reason ? (
+        <Badge variant={participant.mutedByStaff ? "destructive" : "neutral"}>{reason}</Badge>
+      ) : participant.priority ? (
+        <Badge variant="neutral">Priority</Badge>
+      ) : null}
+      {isSpeaking ? (
+        <span className="shrink-0 text-sm font-semibold text-success">Talking</span>
+      ) : onChannel ? (
+        <span
+          className="shrink-0 text-[13px] tabular-nums text-muted-foreground"
+          title="Time on this channel"
+        >
+          {onChannel}
+        </span>
+      ) : null}
+
       <ParticipantMenu {...props} />
-    </div>
+    </li>
   );
 }
 
