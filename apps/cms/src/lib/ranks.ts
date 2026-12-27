@@ -11,10 +11,11 @@ const rankKeys = {
     [...rankKeys.all(), "detail", rankId] as const
 };
 
-export function useRanks(departmentId?: string) {
+export function useRanks(departmentId?: string, options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: rankKeys.list(departmentId),
-    queryFn: () => api.listRanks(departmentId)
+    queryFn: () => api.listRanks(departmentId),
+    enabled: options.enabled ?? true
   });
 }
 
@@ -39,9 +40,7 @@ export function useUpdateRank(rankId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: UpdateRankInput) => api.updateRank(rankId, input),
-    onSuccess: () => {
-      invalidateCommunity(queryClient);
-    }
+    onSuccess: () => invalidateCommunity(queryClient)
   });
 }
 

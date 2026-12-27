@@ -58,13 +58,35 @@ interface FieldFormDialogProps {
   noun?: FieldNoun;
 }
 
-export function FieldFormDialog({
+export function FieldFormDialog({ trigger, ...form }: FieldFormDialogProps) {
+  const [open, setOpen] = useState(false);
+  const words = FIELD_NOUNS[form.noun ?? "field"];
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        {trigger ?? (
+          <Button>
+            <Plus aria-hidden />
+            {words.add}
+          </Button>
+        )}
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-lg">
+        <FieldForm {...form} onClose={() => setOpen(false)} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Mounted only while the dialog is open, so every opening starts from the saved values. */
+function FieldForm({
   scope,
   existingFields,
   field,
-  trigger,
-  noun = "field"
-}: FieldFormDialogProps) {
+  noun = "field",
+  onClose
+}: Omit<FieldFormDialogProps, "trigger"> & { onClose: () => void }) {
   const words = FIELD_NOUNS[noun];
   const isEdit = Boolean(field);
   const { toast } = useToast();
@@ -72,7 +94,6 @@ export function FieldFormDialog({
   const update = useUpdateField(scope);
   const mutation = isEdit ? update : create;
 
-  const [open, setOpen] = useState(false);
   const [label, setLabel] = useState(field?.label ?? "");
   const [type, setType] = useState<FieldType>(field?.type ?? "text");
   const [required, setRequired] = useState(field?.required ?? false);
@@ -104,37 +125,10 @@ export function FieldFormDialog({
   const boundDataset = useQuery({
     queryKey: ["community", "datasets", "detail", datasetId],
     queryFn: () => api.getDataset(datasetId),
-    enabled: open && type === "lookup" && Boolean(datasetId)
+    enabled: type === "lookup" && Boolean(datasetId)
   });
   const sourceFields = boundDataset.data?.fields ?? [];
   const targetFields = existingFields.filter((candidate) => candidate.id !== field?.id);
-
-  function reset() {
-    setLabel(field?.label ?? "");
-    setType(field?.type ?? "text");
-    setRequired(field?.required ?? false);
-    setHelpText(field?.helpText ?? "");
-    setLabelError(undefined);
-    setConfigError(undefined);
-    setMultiline(initialConfig.multiline === true);
-    setMaxLength(numberToInput(initialConfig.maxLength));
-    setFormat(isTextFormat(initialConfig.format) ? initialConfig.format : "");
-    setNumberMin(numberToInput(initialConfig.min));
-    setNumberMax(numberToInput(initialConfig.max));
-    setInteger(initialConfig.integer === true);
-    setCurrency(typeof initialConfig.currency === "string" ? initialConfig.currency : "USD");
-    setIncludeTime(initialConfig.includeTime === true);
-    setOptions(getSelectOptions(initialConfig));
-    setMultiple(initialConfig.multiple === true);
-    setDatasetId(typeof initialConfig.datasetId === "string" ? initialConfig.datasetId : "");
-    setAutoFill(getAutoFillRules(initialConfig));
-    mutation.reset();
-  }
-
-  function handleOpenChange(next: boolean) {
-    setOpen(next);
-    if (!next) reset();
-  }
 
   function buildConfig(): Record<string, unknown> | null {
     setConfigError(undefined);
@@ -211,7 +205,7 @@ export function FieldFormDialog({
         {
           onSuccess: () => {
             toast({ title: "Field updated", variant: "success" });
-            handleOpenChange(false);
+            onClose();
           }
         }
       );
@@ -221,7 +215,7 @@ export function FieldFormDialog({
         {
           onSuccess: () => {
             toast({ title: `Added ${trimmedLabel}`, variant: "success" });
-            handleOpenChange(false);
+            onClose();
           }
         }
       );
@@ -229,130 +223,119 @@ export function FieldFormDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger asChild>
-        {trigger ?? (
-          <Button>
-            <Plus aria-hidden />
-            {words.add}
-          </Button>
-        )}
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
-        <form onSubmit={handleSubmit} noValidate>
-          <Stack gap="md">
-            <DialogHeader>
-              <DialogTitle>{isEdit ? words.editTitle : words.addTitle}</DialogTitle>
-              <DialogDescription>
-                {isEdit ? `Key: ${field?.key}` : words.addDescription}
-              </DialogDescription>
-            </DialogHeader>
+    <form onSubmit={handleSubmit} noValidate>
+      <Stack gap="md">
+        <DialogHeader>
+          <DialogTitle>{isEdit ? words.editTitle : words.addTitle}</DialogTitle>
+          <DialogDescription>
+            {isEdit ? `Key: ${field?.key}` : words.addDescription}
+          </DialogDescription>
+        </DialogHeader>
 
-            {mutation.isError ? (
-              <Alert variant="destructive">
-                <AlertTitle>Couldn't save field</AlertTitle>
-                <AlertDescription>{errorMessage(mutation.error)}</AlertDescription>
-              </Alert>
-            ) : null}
+        {mutation.isError ? (
+          <Alert variant="destructive">
+            <AlertTitle>Couldn't save field</AlertTitle>
+            <AlertDescription>{errorMessage(mutation.error)}</AlertDescription>
+          </Alert>
+        ) : null}
 
-            <Field required error={labelError}>
-              <FieldLabel>{words.labelField}</FieldLabel>
-              <FieldControl>
-                <Input
-                  value={label}
-                  onChange={(event) => setLabel(event.target.value)}
-                  placeholder="Date of birth"
-                  autoFocus
-                  maxLength={80}
-                  required
-                />
-              </FieldControl>
-            </Field>
-
-            <Field>
-              <FieldLabel>Type</FieldLabel>
-              {isEdit ? (
-                <FieldControl>
-                  <Input value={FIELD_TYPE_LABELS[type]} disabled readOnly />
-                </FieldControl>
-              ) : (
-                <Select value={type} onValueChange={(value) => setType(value as FieldType)}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {FIELD_TYPE_OPTIONS.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-              {!isEdit ? (
-                <FieldDescription>
-                  {FIELD_TYPE_OPTIONS.find((option) => option.value === type)?.description}
-                </FieldDescription>
-              ) : null}
-            </Field>
-
-            <TypeConfigEditor
-              type={type}
-              configError={configError}
-              text={{ multiline, setMultiline, maxLength, setMaxLength, format, setFormat }}
-              number={{ numberMin, setNumberMin, numberMax, setNumberMax, integer, setInteger }}
-              money={{ currency, setCurrency }}
-              date={{ includeTime, setIncludeTime }}
-              select={{ options, setOptions, multiple, setMultiple }}
-              lookup={{
-                datasetId,
-                setDatasetId: (value) => {
-                  setDatasetId(value);
-                  setAutoFill([]);
-                },
-                datasets: datasets.data ?? [],
-                autoFill,
-                setAutoFill,
-                sourceFields,
-                targetFields
-              }}
+        <Field required error={labelError}>
+          <FieldLabel>{words.labelField}</FieldLabel>
+          <FieldControl>
+            <Input
+              value={label}
+              onChange={(event) => setLabel(event.target.value)}
+              placeholder="Date of birth"
+              autoFocus
+              maxLength={80}
+              required
             />
+          </FieldControl>
+        </Field>
 
-            <label className="flex cursor-pointer items-center justify-between gap-4 rounded-md border border-border px-4 py-2.5">
-              <span className="text-sm font-medium text-foreground">Required</span>
-              <Switch checked={required} onCheckedChange={setRequired} />
-            </label>
+        <Field>
+          <FieldLabel>Type</FieldLabel>
+          {isEdit ? (
+            <FieldControl>
+              <Input value={FIELD_TYPE_LABELS[type]} disabled readOnly />
+            </FieldControl>
+          ) : (
+            <Select value={type} onValueChange={(value) => setType(value as FieldType)}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {FIELD_TYPE_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          {!isEdit ? (
+            <FieldDescription>
+              {FIELD_TYPE_OPTIONS.find((option) => option.value === type)?.description}
+            </FieldDescription>
+          ) : null}
+        </Field>
 
-            <Field>
-              <FieldLabel>Help text</FieldLabel>
-              <FieldControl>
-                <Textarea
-                  value={helpText}
-                  onChange={(event) => setHelpText(event.target.value)}
-                  rows={2}
-                  maxLength={500}
-                  placeholder="Shown under the field to guide whoever fills it in."
-                />
-              </FieldControl>
-            </Field>
+        <TypeConfigEditor
+          type={type}
+          configError={configError}
+          text={{ multiline, setMultiline, maxLength, setMaxLength, format, setFormat }}
+          number={{ numberMin, setNumberMin, numberMax, setNumberMax, integer, setInteger }}
+          money={{ currency, setCurrency }}
+          date={{ includeTime, setIncludeTime }}
+          select={{ options, setOptions, multiple, setMultiple }}
+          lookup={{
+            datasetId,
+            setDatasetId: (value) => {
+              setDatasetId(value);
+              setAutoFill([]);
+            },
+            datasets: datasets.data ?? [],
+            loadError: datasets.error ?? boundDataset.error,
+            autoFill,
+            setAutoFill,
+            sourceFields,
+            targetFields
+          }}
+        />
 
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => handleOpenChange(false)}
-                disabled={mutation.isPending}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" loading={mutation.isPending}>
-                {isEdit ? "Save changes" : words.add}
-              </Button>
-            </DialogFooter>
-          </Stack>
-        </form>
-      </DialogContent>
-    </Dialog>
+        <label className="flex cursor-pointer items-center justify-between gap-4 rounded-md border border-border px-4 py-2.5">
+          <span className="text-sm font-medium text-foreground">Required</span>
+          <Switch checked={required} onCheckedChange={setRequired} />
+        </label>
+
+        <Field>
+          <FieldLabel>Help text</FieldLabel>
+          <FieldControl>
+            <Textarea
+              value={helpText}
+              onChange={(event) => setHelpText(event.target.value)}
+              rows={2}
+              maxLength={500}
+              placeholder="Shown under the field to guide whoever fills it in."
+            />
+          </FieldControl>
+        </Field>
+
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onClose}
+            disabled={mutation.isPending}
+          >
+            Cancel
+          </Button>
+          <Button type="submit" loading={mutation.isPending}>
+            {isEdit ? "Save changes" : words.add}
+          </Button>
+        </DialogFooter>
+      </Stack>
+    </form>
   );
 }
 
@@ -538,18 +521,20 @@ function SelectOptionsEditor({
                 value={option.value}
                 onChange={(event) => update(index, { value: event.target.value })}
                 placeholder="value"
+                aria-label={`Value of option ${index + 1}`}
                 className="font-mono"
               />
               <Input
                 value={option.label}
                 onChange={(event) => update(index, { label: event.target.value })}
                 placeholder="Label"
+                aria-label={`Label of option ${index + 1}`}
               />
               <IconButton
                 type="button"
                 size="sm"
                 variant="ghost"
-                label="Remove option"
+                label={`Remove option ${index + 1}`}
                 onClick={() => setOptions(options.filter((_, i) => i !== index))}
               >
                 <Trash2 />
@@ -576,6 +561,8 @@ interface LookupConfigEditorProps {
   datasetId: string;
   setDatasetId: (v: string) => void;
   datasets: { id: string; name: string }[];
+  /** Why the datasets or the chosen one's fields couldn't be loaded. */
+  loadError: Error | null;
   autoFill: AutoFillRule[];
   setAutoFill: (v: AutoFillRule[]) => void;
   sourceFields: FieldDefinition[];
@@ -586,6 +573,7 @@ function LookupConfigEditor({
   datasetId,
   setDatasetId,
   datasets,
+  loadError,
   autoFill,
   setAutoFill,
   sourceFields,
@@ -599,7 +587,11 @@ function LookupConfigEditor({
     <Stack gap="sm">
       <Field>
         <FieldLabel>Bound dataset</FieldLabel>
-        {datasets.length === 0 ? (
+        {loadError ? (
+          <p className="text-xs text-destructive">
+            Couldn't load the datasets. {errorMessage(loadError)}
+          </p>
+        ) : datasets.length === 0 ? (
           <p className="text-xs text-muted-foreground">Create a dataset first.</p>
         ) : (
           <Select value={datasetId} onValueChange={setDatasetId}>
@@ -628,7 +620,7 @@ function LookupConfigEditor({
               {autoFill.map((rule, index) => (
                 <div key={index} className="flex items-center gap-2">
                   <Select value={rule.from} onValueChange={(value) => update(index, { from: value })}>
-                    <SelectTrigger className="flex-1">
+                    <SelectTrigger className="flex-1" aria-label={`Dataset field of mapping ${index + 1}`}>
                       <SelectValue placeholder="Dataset field" />
                     </SelectTrigger>
                     <SelectContent>
@@ -643,7 +635,7 @@ function LookupConfigEditor({
                     →
                   </span>
                   <Select value={rule.to} onValueChange={(value) => update(index, { to: value })}>
-                    <SelectTrigger className="flex-1">
+                    <SelectTrigger className="flex-1" aria-label={`Record field of mapping ${index + 1}`}>
                       <SelectValue placeholder="Record field" />
                     </SelectTrigger>
                     <SelectContent>
@@ -658,7 +650,7 @@ function LookupConfigEditor({
                     type="button"
                     size="sm"
                     variant="ghost"
-                    label="Remove mapping"
+                    label={`Remove mapping ${index + 1}`}
                     onClick={() => setAutoFill(autoFill.filter((_, i) => i !== index))}
                   >
                     <Trash2 />

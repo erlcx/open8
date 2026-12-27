@@ -39,9 +39,7 @@ export function useUpdateCharacter(characterId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: UpdateCharacterInput) => api.updateCharacter(characterId, input),
-    onSuccess: () => {
-      invalidateCommunity(queryClient);
-    }
+    onSuccess: () => invalidateCommunity(queryClient)
   });
 }
 

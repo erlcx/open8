@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Images, MoreHorizontal } from "lucide-react";
 import {
   AlertDialog,
@@ -24,6 +24,7 @@ import {
   EmptyState,
   ErrorState,
   Field,
+  FieldControl,
   FieldLabel,
   Forbidden,
   IconButton,
@@ -142,7 +143,7 @@ export function MediaLibraryPage() {
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="uploads">Uploads</TabsTrigger>
-          <TabsTrigger value="defaults">Platform defaults</TabsTrigger>
+          <TabsTrigger value="defaults">Built-in images</TabsTrigger>
         </TabsList>
 
         <TabsContent value="uploads" className="pt-4">
@@ -172,12 +173,13 @@ export function MediaLibraryPage() {
               </Field>
               <Field className="w-64">
                 <FieldLabel>Search labels</FieldLabel>
-                <Input
-                  value={searchInput}
-                  placeholder="Sergeant insignia"
-                  aria-label="Search image labels"
-                  onChange={(event) => setSearchInput(event.target.value)}
-                />
+                <FieldControl>
+                  <Input
+                    value={searchInput}
+                    placeholder="Sergeant insignia"
+                    onChange={(event) => setSearchInput(event.target.value)}
+                  />
+                </FieldControl>
               </Field>
             </div>
 
@@ -229,11 +231,23 @@ export function MediaLibraryPage() {
         </TabsContent>
 
         <TabsContent value="defaults" className="pt-4">
-          <DefaultsGrid defaults={data?.defaults ?? []} loading={query.isPending} />
+          {query.isError ? (
+            <ErrorState
+              title="Couldn't load the built-in images"
+              description={errorMessage(query.error)}
+              onRetry={() => query.refetch()}
+            />
+          ) : (
+            <DefaultsGrid defaults={data?.defaults ?? []} loading={query.isPending} />
+          )}
         </TabsContent>
       </Tabs>
 
-      <EditImageDialog image={editing} onClose={() => setEditing(null)} />
+      <Dialog open={Boolean(editing)} onOpenChange={(open) => !open && setEditing(null)}>
+        <DialogContent>
+          {editing ? <EditImageForm image={editing} onClose={() => setEditing(null)} /> : null}
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={Boolean(archiving)} onOpenChange={(open) => !open && setArchiving(null)}>
         <AlertDialogContent>
@@ -281,7 +295,7 @@ function UploadCard({
           <p className="line-clamp-1 text-sm font-medium">{image.label ?? "Untitled image"}</p>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <IconButton size="sm" variant="ghost" label="Image actions">
+              <IconButton size="sm" variant="ghost" label={`Actions for ${image.label ?? "untitled image"}`}>
                 <MoreHorizontal aria-hidden />
               </IconButton>
             </DropdownMenuTrigger>
@@ -313,8 +327,8 @@ function DefaultsGrid({ defaults, loading }: { defaults: ScopedDefault[]; loadin
     return (
       <EmptyState
         icon={<Images aria-hidden />}
-        title="No platform defaults"
-        description="Default rank insignia, department icons, and maps appear here once the platform ships them."
+        title="No built-in images"
+        description="Rank insignia, department icons, and maps that come with Open8 appear here."
       />
     );
   }
@@ -335,36 +349,24 @@ function DefaultsGrid({ defaults, loading }: { defaults: ScopedDefault[]; loadin
   );
 }
 
-function EditImageDialog({
+function EditImageForm({
   image,
   onClose
 }: {
-  image: MediaLibraryImage | null;
+  image: MediaLibraryImage;
   onClose: () => void;
 }) {
   const update = useUpdateScopedImage();
   const { toast } = useToast();
-  const [label, setLabel] = useState("");
-  const [scope, setScope] = useState<ImageScope | null>(null);
+  const [label, setLabel] = useState(image.label ?? "");
+  const [scope, setScope] = useState<ImageScope>(image.scope);
 
   // Re-scoping is only allowed within the same sensitivity class, matching the
   // backend rule (a character/record photo can never become a reusable brand image).
-  const scopeOptions = useMemo(() => {
-    if (!image) return [];
-    const sensitive = scopeSensitive.get(image.scope) ?? false;
-    return imageScopeCatalog.filter((s) => s.sensitive === sensitive);
-  }, [image]);
-
-  // Sync local state when a new image opens.
-  useEffect(() => {
-    if (image) {
-      setLabel(image.label ?? "");
-      setScope(image.scope);
-    }
-  }, [image]);
+  const sensitive = scopeSensitive.get(image.scope) ?? false;
+  const scopeOptions = imageScopeCatalog.filter((s) => s.sensitive === sensitive);
 
   async function save() {
-    if (!image || !scope) return;
     try {
       await update.mutateAsync({ imageId: image.id, label: label.trim() || null, scope });
       toast({ title: "Image updated", variant: "success" });
@@ -375,45 +377,45 @@ function EditImageDialog({
   }
 
   return (
-    <Dialog open={Boolean(image)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Edit image</DialogTitle>
-        </DialogHeader>
-        <Stack gap="md">
-          <Field>
-            <FieldLabel>Label</FieldLabel>
+    <>
+      <DialogHeader>
+        <DialogTitle>Edit image</DialogTitle>
+      </DialogHeader>
+      <Stack gap="md">
+        <Field>
+          <FieldLabel>Label</FieldLabel>
+          <FieldControl>
             <Input
               value={label}
               placeholder="Sergeant insignia"
               onChange={(event) => setLabel(event.target.value)}
             />
-          </Field>
-          <Field>
-            <FieldLabel>Scope</FieldLabel>
-            <Select value={scope ?? undefined} onValueChange={(value) => setScope(value as ImageScope)}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {scopeOptions.map((s) => (
-                  <SelectItem key={s.key} value={s.key}>
-                    {s.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-        </Stack>
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button onClick={save} loading={update.isPending}>
-            Save
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          </FieldControl>
+        </Field>
+        <Field>
+          <FieldLabel>Scope</FieldLabel>
+          <Select value={scope} onValueChange={(value) => setScope(value as ImageScope)}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {scopeOptions.map((s) => (
+                <SelectItem key={s.key} value={s.key}>
+                  {s.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      </Stack>
+      <DialogFooter>
+        <Button variant="ghost" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button onClick={save} loading={update.isPending}>
+          Save
+        </Button>
+      </DialogFooter>
+    </>
   );
 }

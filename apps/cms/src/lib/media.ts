@@ -26,9 +26,7 @@ export function useUpdateScopedImage() {
   return useMutation({
     mutationFn: (input: { imageId: string; label?: string | null; scope?: ImageScope }) =>
       api.updateScopedImage(input.imageId, { label: input.label, scope: input.scope }),
-    onSuccess: () => {
-      invalidateCommunity(queryClient);
-    }
+    onSuccess: () => invalidateCommunity(queryClient)
   });
 }
 

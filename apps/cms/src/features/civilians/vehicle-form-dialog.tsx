@@ -33,32 +33,41 @@ interface VehicleFormDialogProps {
   trigger?: React.ReactNode;
 }
 
-export function VehicleFormDialog({
+export function VehicleFormDialog({ trigger, ...form }: VehicleFormDialogProps) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        {trigger ?? (
+          <Button>
+            <Plus aria-hidden />
+            Register vehicle
+          </Button>
+        )}
+      </DialogTrigger>
+      <DialogContent>
+        <VehicleForm {...form} onClose={() => setOpen(false)} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Mounted only while the dialog is open, so every opening starts from the saved values. */
+function VehicleForm({
   characterId,
   fields,
   vehicle,
-  trigger
-}: VehicleFormDialogProps) {
+  onClose
+}: Omit<VehicleFormDialogProps, "trigger"> & { onClose: () => void }) {
   const isEdit = Boolean(vehicle);
   const { toast } = useToast();
   const create = useCreateVehicle();
   const update = useUpdateVehicle(vehicle?.id ?? "");
   const mutation = isEdit ? update : create;
 
-  const [open, setOpen] = useState(false);
   const [plate, setPlate] = useState(vehicle?.plate ?? "");
   const [values, setValues] = useState<FieldValues>(vehicle?.values ?? {});
-
-  function reset() {
-    setPlate(vehicle?.plate ?? "");
-    setValues(vehicle?.values ?? {});
-    mutation.reset();
-  }
-
-  function handleOpenChange(next: boolean) {
-    setOpen(next);
-    if (!next) reset();
-  }
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -71,7 +80,7 @@ export function VehicleFormDialog({
         {
           onSuccess: () => {
             toast({ title: "Vehicle updated", variant: "success" });
-            handleOpenChange(false);
+            onClose();
           }
         }
       );
@@ -81,7 +90,7 @@ export function VehicleFormDialog({
         {
           onSuccess: () => {
             toast({ title: "Vehicle registered", variant: "success" });
-            handleOpenChange(false);
+            onClose();
           }
         }
       );
@@ -89,61 +98,49 @@ export function VehicleFormDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger asChild>
-        {trigger ?? (
-          <Button>
-            <Plus aria-hidden />
-            Register vehicle
+    <form onSubmit={handleSubmit} noValidate>
+      <Stack gap="md">
+        <DialogHeader>
+          <DialogTitle>{isEdit ? "Edit vehicle" : "Register a vehicle"}</DialogTitle>
+          <DialogDescription>Registered to this character.</DialogDescription>
+        </DialogHeader>
+
+        {mutation.isError ? (
+          <Alert variant="destructive">
+            <AlertTitle>Couldn't save vehicle</AlertTitle>
+            <AlertDescription>{errorMessage(mutation.error)}</AlertDescription>
+          </Alert>
+        ) : null}
+
+        <Field required>
+          <FieldLabel>Plate</FieldLabel>
+          <FieldControl>
+            <Input
+              value={plate}
+              onChange={(event) => setPlate(event.target.value)}
+              placeholder="ABC123"
+              maxLength={16}
+              required
+            />
+          </FieldControl>
+        </Field>
+
+        <FieldValueForm fields={fields} values={values} onChange={setValues} />
+
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onClose}
+            disabled={mutation.isPending}
+          >
+            Cancel
           </Button>
-        )}
-      </DialogTrigger>
-      <DialogContent>
-        <form onSubmit={handleSubmit} noValidate>
-          <Stack gap="md">
-            <DialogHeader>
-              <DialogTitle>{isEdit ? "Edit vehicle" : "Register a vehicle"}</DialogTitle>
-              <DialogDescription>Registered to this character.</DialogDescription>
-            </DialogHeader>
-
-            {mutation.isError ? (
-              <Alert variant="destructive">
-                <AlertTitle>Couldn't save vehicle</AlertTitle>
-                <AlertDescription>{errorMessage(mutation.error)}</AlertDescription>
-              </Alert>
-            ) : null}
-
-            <Field required>
-              <FieldLabel>Plate</FieldLabel>
-              <FieldControl>
-                <Input
-                  value={plate}
-                  onChange={(event) => setPlate(event.target.value)}
-                  placeholder="ABC123"
-                  maxLength={16}
-                  required
-                />
-              </FieldControl>
-            </Field>
-
-            <FieldValueForm fields={fields} values={values} onChange={setValues} />
-
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => handleOpenChange(false)}
-                disabled={mutation.isPending}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" loading={mutation.isPending}>
-                {isEdit ? "Save changes" : "Register vehicle"}
-              </Button>
-            </DialogFooter>
-          </Stack>
-        </form>
-      </DialogContent>
-    </Dialog>
+          <Button type="submit" loading={mutation.isPending}>
+            {isEdit ? "Save changes" : "Register vehicle"}
+          </Button>
+        </DialogFooter>
+      </Stack>
+    </form>
   );
 }

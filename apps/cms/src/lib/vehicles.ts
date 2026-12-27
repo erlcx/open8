@@ -31,9 +31,7 @@ export function useUpdateVehicle(vehicleId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: UpdateVehicleInput) => api.updateVehicle(vehicleId, input),
-    onSuccess: () => {
-      invalidateCommunity(queryClient);
-    }
+    onSuccess: () => invalidateCommunity(queryClient)
   });
 }
 

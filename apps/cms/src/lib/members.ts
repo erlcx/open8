@@ -63,9 +63,7 @@ export function useUpdateMemberNotes(membershipId: string) {
   return useMutation({
     mutationFn: ({ notes, reason }: { notes: string | null; reason?: string }) =>
       api.updateMemberNotes(membershipId, notes, reason),
-    onSuccess: () => {
-      invalidateCommunity(queryClient);
-    }
+    onSuccess: () => invalidateCommunity(queryClient)
   });
 }
 

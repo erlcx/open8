@@ -41,21 +41,41 @@ interface DepartmentFormDialogProps {
 }
 
 /** Create or edit a department through the real department API. */
-export function DepartmentFormDialog({
-  department,
-  trigger,
-  open: controlledOpen,
-  onOpenChange
-}: DepartmentFormDialogProps) {
+export function DepartmentFormDialog({ trigger, open, onOpenChange, ...form }: DepartmentFormDialogProps) {
   const controlled = onOpenChange !== undefined;
+  const [internalOpen, setInternalOpen] = useState(false);
+  const setOpen = onOpenChange ?? setInternalOpen;
+
+  return (
+    <Dialog open={controlled ? open ?? false : internalOpen} onOpenChange={setOpen}>
+      {controlled ? null : (
+        <DialogTrigger asChild>
+          {trigger ?? (
+            <Button>
+              <Plus aria-hidden />
+              New department
+            </Button>
+          )}
+        </DialogTrigger>
+      )}
+      <DialogContent>
+        <DepartmentForm {...form} onClose={() => setOpen(false)} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Mounted only while the dialog is open, so every opening starts from the saved values. */
+function DepartmentForm({
+  department,
+  onClose
+}: Omit<DepartmentFormDialogProps, "trigger" | "open" | "onOpenChange"> & { onClose: () => void }) {
   const isEdit = Boolean(department);
   const { toast } = useToast();
   const create = useCreateDepartment();
   const update = useUpdateDepartment(department?.id ?? "");
   const mutation = isEdit ? update : create;
 
-  const [internalOpen, setInternalOpen] = useState(false);
-  const open = controlled ? controlledOpen ?? false : internalOpen;
   const [name, setName] = useState(department?.name ?? "");
   const [shortName, setShortName] = useState(department?.shortName ?? "");
   const [callsignFormat, setCallsignFormat] = useState(department?.callsignFormat ?? "");
@@ -63,23 +83,6 @@ export function DepartmentFormDialog({
   const [description, setDescription] = useState(department?.description ?? "");
   const [nameError, setNameError] = useState<string | undefined>(undefined);
   const [shortNameError, setShortNameError] = useState<string | undefined>(undefined);
-
-  function reset() {
-    setName(department?.name ?? "");
-    setShortName(department?.shortName ?? "");
-    setCallsignFormat(department?.callsignFormat ?? "");
-    setIconUrl(department?.iconUrl ?? null);
-    setDescription(department?.description ?? "");
-    setNameError(undefined);
-    setShortNameError(undefined);
-    mutation.reset();
-  }
-
-  function handleOpenChange(next: boolean) {
-    if (controlled) onOpenChange?.(next);
-    else setInternalOpen(next);
-    if (!next) reset();
-  }
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -102,119 +105,105 @@ export function DepartmentFormDialog({
     mutation.mutate(input, {
       onSuccess: (saved) => {
         toast({ title: isEdit ? "Department updated" : `Created ${saved.name}`, variant: "success" });
-        handleOpenChange(false);
+        onClose();
       }
     });
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      {controlled ? null : (
-        <DialogTrigger asChild>
-          {trigger ?? (
-            <Button>
-              <Plus aria-hidden />
-              New department
-            </Button>
-          )}
-        </DialogTrigger>
-      )}
-      <DialogContent>
-        <form onSubmit={handleSubmit} noValidate>
-          <Stack gap="md">
-            <DialogHeader>
-              <DialogTitle>{isEdit ? "Edit department" : "Create a department"}</DialogTitle>
-              <DialogDescription>
-                Departments group members, callsigns, leadership, and rank ladders.
-              </DialogDescription>
-            </DialogHeader>
+    <form onSubmit={handleSubmit} noValidate>
+      <Stack gap="md">
+        <DialogHeader>
+          <DialogTitle>{isEdit ? "Edit department" : "Create a department"}</DialogTitle>
+          <DialogDescription>
+            Departments group members, callsigns, leadership, and rank ladders.
+          </DialogDescription>
+        </DialogHeader>
 
-            {mutation.isError ? (
-              <Alert variant="destructive">
-                <AlertTitle>{isEdit ? "Couldn't save department" : "Couldn't create department"}</AlertTitle>
-                <AlertDescription>{errorMessage(mutation.error)}</AlertDescription>
-              </Alert>
-            ) : null}
+        {mutation.isError ? (
+          <Alert variant="destructive">
+            <AlertTitle>{isEdit ? "Couldn't save department" : "Couldn't create department"}</AlertTitle>
+            <AlertDescription>{errorMessage(mutation.error)}</AlertDescription>
+          </Alert>
+        ) : null}
 
-            <Field required error={nameError}>
-              <FieldLabel>Name</FieldLabel>
-              <FieldControl>
-                <Input
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  placeholder="Liberty State Police"
-                  autoFocus
-                  maxLength={120}
-                  required
-                />
-              </FieldControl>
-            </Field>
+        <Field required error={nameError}>
+          <FieldLabel>Name</FieldLabel>
+          <FieldControl>
+            <Input
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="Liberty State Police"
+              autoFocus
+              maxLength={120}
+              required
+            />
+          </FieldControl>
+        </Field>
 
-            <Field>
-              <FieldLabel>Icon</FieldLabel>
-              <CommunityImagePicker
-                api={api}
-                scope="department_icon"
-                value={iconUrl}
-                onChange={setIconUrl}
-              />
-              <FieldDescription>Shown across the CMS.</FieldDescription>
-            </Field>
+        <Field>
+          <FieldLabel>Icon</FieldLabel>
+          <CommunityImagePicker
+            api={api}
+            scope="department_icon"
+            value={iconUrl}
+            onChange={setIconUrl}
+          />
+          <FieldDescription>Shown across the CMS.</FieldDescription>
+        </Field>
 
-            <Field required error={shortNameError}>
-              <FieldLabel>Short name</FieldLabel>
-              <FieldControl>
-                <Input
-                  value={shortName}
-                  onChange={(event) => setShortName(event.target.value)}
-                  placeholder="LSP"
-                  maxLength={24}
-                  required
-                />
-              </FieldControl>
-              <FieldDescription>Shown in compact UI and used as the department's URL.</FieldDescription>
-            </Field>
+        <Field required error={shortNameError}>
+          <FieldLabel>Short name</FieldLabel>
+          <FieldControl>
+            <Input
+              value={shortName}
+              onChange={(event) => setShortName(event.target.value)}
+              placeholder="LSP"
+              maxLength={24}
+              required
+            />
+          </FieldControl>
+          <FieldDescription>Shown in compact UI and used as the department's URL.</FieldDescription>
+        </Field>
 
-            <Field>
-              <FieldLabel>Callsign format</FieldLabel>
-              <FieldControl>
-                <Input
-                  value={callsignFormat}
-                  onChange={(event) => setCallsignFormat(event.target.value)}
-                  placeholder="1L-NN"
-                  maxLength={32}
-                  className="font-mono"
-                />
-              </FieldControl>
-              <FieldDescription>
-                Each <span className="font-mono">N</span> becomes a digit; other characters stay fixed.
-              </FieldDescription>
-            </Field>
+        <Field>
+          <FieldLabel>Callsign format</FieldLabel>
+          <FieldControl>
+            <Input
+              value={callsignFormat}
+              onChange={(event) => setCallsignFormat(event.target.value)}
+              placeholder="1L-NN"
+              maxLength={32}
+              className="font-mono"
+            />
+          </FieldControl>
+          <FieldDescription>
+            Each <span className="font-mono">N</span> becomes a digit; other characters stay fixed.
+          </FieldDescription>
+        </Field>
 
-            <Field>
-              <FieldLabel>Description</FieldLabel>
-              <FieldControl>
-                <Textarea
-                  value={description}
-                  onChange={(event) => setDescription(event.target.value)}
-                  rows={3}
-                  maxLength={1000}
-                  placeholder="Statewide patrol and traffic enforcement."
-                />
-              </FieldControl>
-            </Field>
+        <Field>
+          <FieldLabel>Description</FieldLabel>
+          <FieldControl>
+            <Textarea
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              rows={3}
+              maxLength={1000}
+              placeholder="Statewide patrol and traffic enforcement."
+            />
+          </FieldControl>
+        </Field>
 
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => handleOpenChange(false)} disabled={mutation.isPending}>
-                Cancel
-              </Button>
-              <Button type="submit" loading={mutation.isPending}>
-                {isEdit ? "Save changes" : "Create department"}
-              </Button>
-            </DialogFooter>
-          </Stack>
-        </form>
-      </DialogContent>
-    </Dialog>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose} disabled={mutation.isPending}>
+            Cancel
+          </Button>
+          <Button type="submit" loading={mutation.isPending}>
+            {isEdit ? "Save changes" : "Create department"}
+          </Button>
+        </DialogFooter>
+      </Stack>
+    </form>
   );
 }

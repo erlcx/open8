@@ -37,8 +37,6 @@ export function useUpdateRecord(recordType: CivilianRecordType, recordId: string
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: UpdateRecordInput) => api.updateRecord(recordType, recordId, input),
-    onSuccess: () => {
-      invalidateCommunity(queryClient);
-    }
+    onSuccess: () => invalidateCommunity(queryClient)
   });
 }

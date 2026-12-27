@@ -52,9 +52,7 @@ export function useUpdateField(scope: FieldScopeRef) {
           return api.updateApplicationField(scope.formRef, fieldId, input);
       }
     },
-    onSuccess: () => {
-      invalidateCommunity(queryClient);
-    }
+    onSuccess: () => invalidateCommunity(queryClient)
   });
 }
 

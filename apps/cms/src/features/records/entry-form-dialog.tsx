@@ -29,50 +29,11 @@ interface EntryFormDialogProps {
   trigger?: React.ReactNode;
 }
 
-export function EntryFormDialog({ datasetRef, fields, entry, trigger }: EntryFormDialogProps) {
-  const isEdit = Boolean(entry);
-  const { toast } = useToast();
-  const create = useCreateDatasetEntry(datasetRef);
-  const update = useUpdateDatasetEntry(datasetRef);
-  const mutation = isEdit ? update : create;
-
+export function EntryFormDialog({ trigger, ...form }: EntryFormDialogProps) {
   const [open, setOpen] = useState(false);
-  const [values, setValues] = useState<FieldValues>(entry?.values ?? {});
-
-  function reset() {
-    setValues(entry?.values ?? {});
-    mutation.reset();
-  }
-
-  function handleOpenChange(next: boolean) {
-    setOpen(next);
-    if (!next) reset();
-  }
-
-  function handleSubmit(event: React.FormEvent) {
-    event.preventDefault();
-    if (isEdit && entry) {
-      update.mutate(
-        { entryId: entry.id, values },
-        {
-          onSuccess: () => {
-            toast({ title: "Entry updated", variant: "success" });
-            handleOpenChange(false);
-          }
-        }
-      );
-    } else {
-      create.mutate(values, {
-        onSuccess: () => {
-          toast({ title: "Entry added", variant: "success" });
-          handleOpenChange(false);
-        }
-      });
-    }
-  }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         {trigger ?? (
           <Button>
@@ -82,33 +43,75 @@ export function EntryFormDialog({ datasetRef, fields, entry, trigger }: EntryFor
         )}
       </DialogTrigger>
       <DialogContent>
-        <form onSubmit={handleSubmit} noValidate>
-          <Stack gap="md">
-            <DialogHeader>
-              <DialogTitle>{isEdit ? "Edit entry" : "Add an entry"}</DialogTitle>
-              <DialogDescription>Filled in against this dataset's fields.</DialogDescription>
-            </DialogHeader>
-
-            {mutation.isError ? (
-              <Alert variant="destructive">
-                <AlertTitle>Couldn't save entry</AlertTitle>
-                <AlertDescription>{errorMessage(mutation.error)}</AlertDescription>
-              </Alert>
-            ) : null}
-
-            <FieldValueForm fields={fields} values={values} onChange={setValues} />
-
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => handleOpenChange(false)} disabled={mutation.isPending}>
-                Cancel
-              </Button>
-              <Button type="submit" loading={mutation.isPending}>
-                {isEdit ? "Save changes" : "Add entry"}
-              </Button>
-            </DialogFooter>
-          </Stack>
-        </form>
+        <EntryForm {...form} onClose={() => setOpen(false)} />
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Mounted only while the dialog is open, so every opening starts from the saved values. */
+function EntryForm({
+  datasetRef,
+  fields,
+  entry,
+  onClose
+}: Omit<EntryFormDialogProps, "trigger"> & { onClose: () => void }) {
+  const isEdit = Boolean(entry);
+  const { toast } = useToast();
+  const create = useCreateDatasetEntry(datasetRef);
+  const update = useUpdateDatasetEntry(datasetRef);
+  const mutation = isEdit ? update : create;
+
+  const [values, setValues] = useState<FieldValues>(entry?.values ?? {});
+
+  function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (isEdit && entry) {
+      update.mutate(
+        { entryId: entry.id, values },
+        {
+          onSuccess: () => {
+            toast({ title: "Entry updated", variant: "success" });
+            onClose();
+          }
+        }
+      );
+    } else {
+      create.mutate(values, {
+        onSuccess: () => {
+          toast({ title: "Entry added", variant: "success" });
+          onClose();
+        }
+      });
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} noValidate>
+      <Stack gap="md">
+        <DialogHeader>
+          <DialogTitle>{isEdit ? "Edit entry" : "Add an entry"}</DialogTitle>
+          <DialogDescription>Filled in against this dataset's fields.</DialogDescription>
+        </DialogHeader>
+
+        {mutation.isError ? (
+          <Alert variant="destructive">
+            <AlertTitle>Couldn't save entry</AlertTitle>
+            <AlertDescription>{errorMessage(mutation.error)}</AlertDescription>
+          </Alert>
+        ) : null}
+
+        <FieldValueForm fields={fields} values={values} onChange={setValues} />
+
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose} disabled={mutation.isPending}>
+            Cancel
+          </Button>
+          <Button type="submit" loading={mutation.isPending}>
+            {isEdit ? "Save changes" : "Add entry"}
+          </Button>
+        </DialogFooter>
+      </Stack>
+    </form>
   );
 }

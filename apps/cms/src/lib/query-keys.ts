@@ -16,7 +16,10 @@ export const communityKeys = {
  * mutation in the CMS uses: entity lists and the community detail (which carries
  * the member and department counts) live under the same scope, so a create or a
  * delete has to move both.
+ *
+ * An edit returns the promise from `onSuccess`: the form then stays open until the new values
+ * are on the page, so reopening it can't start from the old ones.
  */
 export function invalidateCommunity(queryClient: QueryClient) {
-  void queryClient.invalidateQueries({ queryKey: communityKeys.scope });
+  return queryClient.invalidateQueries({ queryKey: communityKeys.scope });
 }
