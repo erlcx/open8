@@ -1,14 +1,12 @@
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Button,
+  DepartmentPlate,
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DepartmentPlate,
   Field,
   FieldControl,
   FieldLabel,
@@ -17,131 +15,106 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue,
-  Stack,
-  useToast
+  SelectValue
 } from "@open8/ui";
 
-import { api, type CadAccess } from "../../lib/api";
-import { errorMessage } from "@open8/api-client";
-import { invalidateDispatch } from "../../lib/query";
+import type { CadAccess } from "../../lib/api";
+import { useDutyActions, usualDepartment } from "../duty/use-duty";
 
-/**
- * The go-on-duty dialog: pick the department you're on duty for (defaulting the
- * callsign from the assignment) and start a duty session. Shared by the Units
- * panel and the Top Bar duty widget.
- */
+const NONE = "none";
+
+/** Go on duty for another department than usual, or under another callsign. */
 export function GoOnDutyDialog({
   access,
   open,
-  onOpenChange,
-  onDone
+  onOpenChange
 }: {
   access: CadAccess;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onDone: () => void;
 }) {
-  const { toast } = useToast();
-  const queryClient = useQueryClient();
-  const [departmentId, setDepartmentId] = useState<string>("");
-  const [callsign, setCallsign] = useState("");
-
-  const mutation = useMutation({
-    mutationFn: () =>
-      api.goOnDuty({
-        departmentId: departmentId || null,
-        callsign: callsign.trim() || null
-      }),
-    onSuccess: () => {
-      // The websocket normally pushes the new board, but every consumer reads
-      // the units key with `staleTime: Infinity` — if the socket is down, the
-      // duty widget would keep offering "Go on duty" with no way back.
-      invalidateDispatch(queryClient);
-      onDone();
-      toast({ title: "On duty", variant: "success" });
-      onOpenChange(false);
-      setDepartmentId("");
-      setCallsign("");
-    },
-    onError: (error) => toast({ title: errorMessage(error), variant: "destructive" })
-  });
-
-  const selectedDept = access.departments.find((dept) => dept.id === departmentId) ?? null;
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <form
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            mutation.mutate();
-          }}
-        >
-          <Stack gap="md">
-            <DialogHeader>
-              <DialogTitle>Go on duty</DialogTitle>
-              <DialogDescription>
-                Dispatch sees you as a unit and can send you to calls.
-              </DialogDescription>
-            </DialogHeader>
-
-            <Field>
-              <FieldLabel>Department</FieldLabel>
-              {access.departments.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  You're not in a department. You can go on duty without one.
-                </p>
-              ) : (
-                <Select
-                  value={departmentId}
-                  onValueChange={(value) => {
-                    setDepartmentId(value);
-                    const dept = access.departments.find((d) => d.id === value);
-                    if (dept?.callsign && !callsign) setCallsign(dept.callsign);
-                  }}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="No department" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {access.departments.map((dept) => (
-                      <SelectItem key={dept.id} value={dept.id}>
-                        <span className="flex items-center gap-2">
-                          <DepartmentPlate department={dept} />
-                          {dept.name}
-                        </span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            </Field>
-
-            <Field>
-              <FieldLabel>Callsign</FieldLabel>
-              <FieldControl>
-                <Input
-                  value={callsign}
-                  onChange={(event) => setCallsign(event.target.value)}
-                  placeholder={selectedDept?.callsign ?? "1A-12"}
-                  maxLength={60}
-                />
-              </FieldControl>
-            </Field>
-
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={mutation.isPending}>
-                Cancel
-              </Button>
-              <Button type="submit" loading={mutation.isPending}>
-                Go on duty
-              </Button>
-            </DialogFooter>
-          </Stack>
-        </form>
+      <DialogContent aria-describedby={undefined} className="max-w-[min(26rem,calc(100vw-1rem))]">
+        <DialogHeader>
+          <DialogTitle>Go on duty</DialogTitle>
+        </DialogHeader>
+        <DutyForm access={access} onClose={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
+  );
+}
+
+function DutyForm({ access, onClose }: { access: CadAccess; onClose: () => void }) {
+  const usual = usualDepartment(access);
+  const { goOnDuty } = useDutyActions();
+  const [departmentId, setDepartmentId] = useState(usual?.id ?? NONE);
+  const [callsign, setCallsign] = useState(usual?.callsign ?? "");
+
+  return (
+    <form
+      className="space-y-4"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        goOnDuty.mutate(
+          {
+            departmentId: departmentId === NONE ? null : departmentId,
+            callsign: callsign.trim() || null
+          },
+          { onSuccess: onClose }
+        );
+      }}
+    >
+      {access.departments.length > 0 ? (
+        <Field>
+          <FieldLabel>Department</FieldLabel>
+          <Select
+            value={departmentId}
+            onValueChange={(id) => {
+              setDepartmentId(id);
+              // Each department gives its members their own callsign.
+              setCallsign(access.departments.find((entry) => entry.id === id)?.callsign ?? "");
+            }}
+          >
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {access.departments.map((department) => (
+                <SelectItem key={department.id} value={department.id}>
+                  <span className="flex items-center gap-2">
+                    <DepartmentPlate department={department} />
+                    {department.name}
+                  </span>
+                </SelectItem>
+              ))}
+              <SelectItem value={NONE}>No department</SelectItem>
+            </SelectContent>
+          </Select>
+        </Field>
+      ) : null}
+
+      <Field>
+        <FieldLabel>Callsign</FieldLabel>
+        <FieldControl>
+          <Input
+            value={callsign}
+            onChange={(event) => setCallsign(event.target.value)}
+            placeholder="1A-12"
+            maxLength={60}
+          />
+        </FieldControl>
+      </Field>
+
+      <DialogFooter>
+        <Button type="button" variant="ghost" onClick={onClose} disabled={goOnDuty.isPending}>
+          Cancel
+        </Button>
+        <Button type="submit" loading={goOnDuty.isPending}>
+          Go on duty
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }

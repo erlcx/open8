@@ -52,6 +52,8 @@ export interface CadAccess extends CadLists {
   map: CadMapConfig;
   fireEms: CadFireEmsConfig;
   departments: CadDepartmentMembership[];
+  /** The one they were last on duty for, if they're still in it. */
+  lastDepartmentId: string | null;
 }
 
 // --- Civilian + vehicle records (the CAD operational surface) ----------------
@@ -117,6 +119,9 @@ export interface Character {
 
 export interface CivilianSummary extends Character {
   owner: OwnerSummary;
+  /** A BOLO is out on them or on a vehicle of theirs. */
+  hasBolo: boolean;
+  hasWarrant: boolean;
 }
 
 export interface Vehicle {
@@ -128,9 +133,10 @@ export interface Vehicle {
   updatedAt: string;
 }
 
-/** A vehicle row as listed under a character (with an active-flag count). */
+/** A vehicle as listed under its owner. */
 export interface CharacterVehicle extends Vehicle {
-  activeFlags: number;
+  /** What it's flagged for right now. */
+  flagLabels: string[];
 }
 
 export interface VehicleCharacterRef {
@@ -141,7 +147,9 @@ export interface VehicleCharacterRef {
 
 export interface VehicleSummary extends Vehicle {
   character: VehicleCharacterRef;
-  activeFlags: number;
+  flagLabels: string[];
+  /** A BOLO is out on it or on its owner. */
+  hasBolo: boolean;
 }
 
 export interface License {
@@ -174,6 +182,7 @@ export interface CivilianProfile {
   vehicleFields: FieldDefinition[];
   licenses: License[];
   records: CivilianRecord[];
+  recordFields: Record<LeoRecordType, FieldDefinition[]>;
   /** Active BOLOs on this person or any of their vehicles. */
   bolos: Bolo[];
 }
@@ -202,7 +211,7 @@ export interface VehicleNote {
 }
 
 export interface VehicleDetail {
-  vehicle: Vehicle & { character: VehicleCharacterRef };
+  vehicle: Vehicle & { character: VehicleCharacterRef & { activeWarrants: number } };
   fields: FieldDefinition[];
   owner: OwnerSummary;
   flags: VehicleFlag[];
@@ -595,6 +604,8 @@ export interface HistoryEntry {
   characterName: string | null;
   callId: string | null;
   callNumber: number | null;
+  /** When the shift began. Only shifts have one. */
+  startedAt: string | null;
 }
 
 export interface HistoryResponse {
@@ -778,7 +789,7 @@ export const api = {
 
   // --- vehicles -------------------------------------------------------------
 
-  searchVehicles: (params: { plate?: string; owner?: string }) =>
+  searchVehicles: (params: { search?: string; plate?: string; owner?: string }) =>
     request<{ vehicles: VehicleSummary[]; fields: FieldDefinition[] }>(
       `/v1/cad/vehicles${qs(params)}`
     ),
