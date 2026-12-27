@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Images, MoreHorizontal } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -9,7 +9,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  Badge,
   Button,
   Card,
   Dialog,
@@ -58,7 +57,7 @@ const scopeLabel = new Map<ImageScope, string>(imageScopeCatalog.map((s) => [s.k
 const scopeSensitive = new Map<ImageScope, boolean>(imageScopeCatalog.map((s) => [s.key, s.sensitive]));
 
 export function MediaLibraryPage() {
-  const { community, viewer } = useCommunityContext();
+  const { viewer } = useCommunityContext();
   const [tab, setTab] = useSearchParamState("tab", "uploads");
   const [scope, setScope] = useSearchParamState("scope", "all");
   const [search, setSearch] = useSearchParamState("q", "", { replace: true });
@@ -106,8 +105,7 @@ export function MediaLibraryPage() {
   if (!viewer.canManageMedia) {
     return (
       <Forbidden
-        title="Media library is restricted"
-        description="You need the Manage media library permission to browse this community's images."
+        description="You don't have permission to manage this community's images."
       />
     );
   }
@@ -125,21 +123,17 @@ export function MediaLibraryPage() {
       await archive.mutateAsync(archiving.id);
       toast({
         title: "Image archived",
-        description: "It no longer appears in pickers.",
         variant: "success"
       });
       setArchiving(null);
     } catch (err) {
-      toast({ title: "Couldn't archive image", description: errorMessage(err), variant: "destructive" });
+      toast({ title: "Couldn't archive the image", description: errorMessage(err), variant: "destructive" });
     }
   }
 
   return (
     <Stack gap="lg">
-      <PageHeader
-        title="Media library"
-        description="Every image uploaded to this community. Character and record photos are shown by context and are never offered in reusable field pickers."
-      />
+      <PageHeader title="Media library" />
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
@@ -147,11 +141,18 @@ export function MediaLibraryPage() {
           <TabsTrigger value="defaults">Built-in images</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="uploads" className="pt-4">
+        <TabsContent value="uploads">
           <Stack gap="md">
-            <div className="flex flex-wrap items-end gap-3">
-              <Field className="w-56">
-                <FieldLabel>Scope</FieldLabel>
+            {total > 0 || filtering ? (
+              <div className="flex flex-wrap items-center gap-3">
+                <Input
+                  type="search"
+                  value={searchInput}
+                  placeholder="Sergeant insignia"
+                  className="w-full sm:w-64"
+                  aria-label="Search images"
+                  onChange={(event) => setSearchInput(event.target.value)}
+                />
                 <Select
                   value={scope}
                   onValueChange={(value) => {
@@ -159,11 +160,11 @@ export function MediaLibraryPage() {
                     setPage(1);
                   }}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger className="w-full sm:w-52" aria-label="Used for">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All scopes</SelectItem>
+                    <SelectItem value="all">Used for anything</SelectItem>
                     {imageScopeCatalog.map((s) => (
                       <SelectItem key={s.key} value={s.key}>
                         {s.label}
@@ -171,18 +172,8 @@ export function MediaLibraryPage() {
                     ))}
                   </SelectContent>
                 </Select>
-              </Field>
-              <Field className="w-64">
-                <FieldLabel>Search labels</FieldLabel>
-                <FieldControl>
-                  <Input
-                    value={searchInput}
-                    placeholder="Sergeant insignia"
-                    onChange={(event) => setSearchInput(event.target.value)}
-                  />
-                </FieldControl>
-              </Field>
-            </div>
+              </div>
+            ) : null}
 
             {/* `isPending`, not `isLoading`: a background refetch shouldn't
                 replace the grid you're looking at with a spinner. */}
@@ -196,11 +187,9 @@ export function MediaLibraryPage() {
               />
             ) : !data || data.images.length === 0 ? (
               <EmptyState
-                title={filtering ? "No images match your filters" : "No images yet"}
+                title={filtering ? "No images match" : "No images yet"}
                 description={
-                  filtering
-                    ? "Try a different scope, or a different label."
-                    : "Images uploaded across the community's branding, departments, ranks, civilians, and records will appear here."
+                  filtering ? undefined : "Logos, insignia and photos show up here once someone uploads them."
                 }
               />
             ) : (
@@ -217,7 +206,7 @@ export function MediaLibraryPage() {
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className="text-sm text-muted-foreground">
-                    Showing {from}–{to} of {total}
+                    {from} to {to} of {total}
                   </p>
                   <Pagination
                     page={page}
@@ -230,7 +219,7 @@ export function MediaLibraryPage() {
           </Stack>
         </TabsContent>
 
-        <TabsContent value="defaults" className="pt-4">
+        <TabsContent value="defaults">
           {query.isError ? (
             <ErrorState
               title="Couldn't load the built-in images"
@@ -254,7 +243,7 @@ export function MediaLibraryPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Archive this image?</AlertDialogTitle>
             <AlertDialogDescription>
-              It will stop appearing in pickers and the library. Anywhere it's already set keeps working.
+              Nobody can pick it any more. Where it's already used, it stays.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -267,7 +256,7 @@ export function MediaLibraryPage() {
                 void confirmArchive();
               }}
             >
-              {archive.isPending ? "Archiving…" : "Archive"}
+              {archive.isPending ? "Archiving…" : "Archive image"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -286,62 +275,56 @@ function UploadCard({
   onArchive: () => void;
 }) {
   return (
-    <Card className="overflow-hidden">
-      <div className="aspect-video w-full bg-muted">
-        <img src={withImageSize(image.url, "md")} alt={image.label ?? ""} className="size-full object-contain" />
-      </div>
-      <div className="space-y-2 p-3">
-        <div className="flex items-start justify-between gap-2">
-          <p className="line-clamp-1 text-sm font-medium">{image.label ?? "Untitled image"}</p>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <IconButton size="sm" variant="ghost" label={`Actions for ${image.label ?? "untitled image"}`}>
-                <MoreHorizontal aria-hidden />
-              </IconButton>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={onRename}>Rename / re-scope</DropdownMenuItem>
-              <DropdownMenuItem onSelect={onArchive} className="text-destructive">
-                Archive
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+    <Card>
+      <Thumbnail url={image.url} label={image.label} />
+      <div className="flex items-start justify-between gap-2 py-3 pl-4 pr-2">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold">{image.label ?? "Untitled image"}</p>
+          <p className="text-[13px] text-muted-foreground">
+            {[
+              image.subjectLabel ?? scopeLabel.get(image.scope),
+              image.uploadedBy?.displayName,
+              formatDate(image.createdAt)
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Badge variant="neutral">{scopeLabel.get(image.scope) ?? image.scope}</Badge>
-          {image.sensitive ? <Badge variant="warning">Sensitive</Badge> : null}
-        </div>
-        <p className="text-xs text-muted-foreground">
-          {image.subjectLabel ? <span>{image.subjectLabel} · </span> : null}
-          {image.uploadedBy?.displayName ? <span>by {image.uploadedBy.displayName} · </span> : null}
-          {formatDate(image.createdAt)}
-        </p>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <IconButton size="sm" variant="ghost" label={`Actions for ${image.label ?? "untitled image"}`}>
+              <MoreHorizontal aria-hidden />
+            </IconButton>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={onRename}>Edit</DropdownMenuItem>
+            <DropdownMenuItem onSelect={onArchive} className="text-destructive">
+              Archive
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </Card>
   );
 }
 
-function DefaultsGrid({ defaults, loading }: { defaults: ScopedDefault[]; loading: boolean }) {
-  if (loading) return <LoadingState label="Loading defaults…" />;
-  if (defaults.length === 0) {
-    return (
-      <EmptyState
-        title="No built-in images"
-        description="Rank insignia, department icons, and maps that come with Open8 appear here."
-      />
-    );
-  }
+function Thumbnail({ url, label }: { url: string; label: string | null }) {
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+    <div className="aspect-video bg-muted p-3">
+      <img src={withImageSize(url, "md")} alt={label ?? ""} className="size-full object-contain" />
+    </div>
+  );
+}
+
+function DefaultsGrid({ defaults, loading }: { defaults: ScopedDefault[]; loading: boolean }) {
+  if (loading) return <LoadingState label="Loading images…" />;
+  if (defaults.length === 0) return <EmptyState title="No built-in images" />;
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
       {defaults.map((asset) => (
-        <Card key={asset.id} className="overflow-hidden">
-          <div className="aspect-video w-full bg-muted">
-            <img src={withImageSize(asset.url, "md")} alt={asset.label} className="size-full object-contain" />
-          </div>
-          <div className="flex items-center justify-between gap-2 p-3">
-            <p className="line-clamp-1 text-sm font-medium">{asset.label}</p>
-            <Badge variant="neutral">Default</Badge>
-          </div>
+        <Card key={asset.id}>
+          <Thumbnail url={asset.url} label={asset.label} />
+          <p className="truncate px-4 py-3 text-sm font-semibold">{asset.label}</p>
         </Card>
       ))}
     </div>
@@ -371,7 +354,7 @@ function EditImageForm({
       toast({ title: "Image updated", variant: "success" });
       onClose();
     } catch (err) {
-      toast({ title: "Couldn't update image", description: errorMessage(err), variant: "destructive" });
+      toast({ title: "Couldn't save the image", description: errorMessage(err), variant: "destructive" });
     }
   }
 
@@ -382,7 +365,7 @@ function EditImageForm({
       </DialogHeader>
       <Stack gap="md">
         <Field>
-          <FieldLabel>Label</FieldLabel>
+          <FieldLabel>Name</FieldLabel>
           <FieldControl>
             <Input
               value={label}
@@ -392,7 +375,7 @@ function EditImageForm({
           </FieldControl>
         </Field>
         <Field>
-          <FieldLabel>Scope</FieldLabel>
+          <FieldLabel>Used for</FieldLabel>
           <Select value={scope} onValueChange={(value) => setScope(value as ImageScope)}>
             <SelectTrigger>
               <SelectValue />
@@ -408,11 +391,11 @@ function EditImageForm({
         </Field>
       </Stack>
       <DialogFooter>
-        <Button variant="ghost" onClick={onClose}>
+        <Button variant="outline" onClick={onClose}>
           Cancel
         </Button>
         <Button onClick={save} loading={update.isPending}>
-          Save
+          Save changes
         </Button>
       </DialogFooter>
     </>

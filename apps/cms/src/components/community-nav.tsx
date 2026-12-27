@@ -8,6 +8,7 @@ import {
   Database,
   FileText,
   Gamepad2,
+  History,
   IdCard,
   Images,
   LayoutDashboard,
@@ -75,7 +76,7 @@ export function CommunityNav({ community, viewer }: CommunityNavProps) {
     {
       label: "Administration",
       items: [
-        { label: "Audit log", to: "/audit", icon: <ScrollText />, show: (v) => v.canReadAudit },
+        { label: "Audit log", to: "/audit", icon: <History />, show: (v) => v.canReadAudit },
         { label: "Media library", to: "/media", icon: <Images />, show: (v) => v.canManageMedia },
         { label: "CAD modules", to: "/cad", icon: <MonitorCog />, show: (v, c) => c.cadEnabled && v.canManageCadSettings },
         { label: "Game integration", to: "/integrations", icon: <Gamepad2 />, show: (v, c) => c.cadEnabled && v.canManageIntegrations },
@@ -98,11 +99,18 @@ export function CommunityNav({ community, viewer }: CommunityNavProps) {
     .filter((section) => section.items.length > 0);
 
   return (
-    <SideNav className="h-full overflow-y-auto">
+    <SideNav className="w-full overflow-y-auto md:w-56">
       {visibleSections.map((section, i) => (
         <SideNavSection key={section.label ?? i} label={section.label}>
           {section.items.map((entry) => (
-            <SideNavItem key={entry.to} asChild active={isActive(entry)} icon={entry.icon}>
+            // Tight enough beside the page for the last entry to fit a laptop's screen.
+            <SideNavItem
+              key={entry.to}
+              asChild
+              active={isActive(entry)}
+              icon={entry.icon}
+              className="md:py-1.5"
+            >
               <Link to={entry.to}>{entry.label}</Link>
             </SideNavItem>
           ))}

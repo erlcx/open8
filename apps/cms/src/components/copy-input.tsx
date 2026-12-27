@@ -18,7 +18,6 @@ export function CopyInput({ value, name }: { value: string; name: string }) {
         <Input
           readOnly
           value={value}
-          className="font-mono text-xs"
           onFocus={(event) => event.target.select()}
         />
       </FieldControl>

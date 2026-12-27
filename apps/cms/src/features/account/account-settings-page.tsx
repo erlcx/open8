@@ -1,17 +1,13 @@
 import { useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { MessageSquare } from "lucide-react";
 import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-  Badge,
   Button,
   Card,
   Container,
   LoadingState,
   PageHeader,
+  PersonAvatar,
   Stack,
   useToast
 } from "@open8/ui";
@@ -39,10 +35,10 @@ export function AccountSettingsPage() {
       toast({ title: "Discord connected", variant: "success" });
     } else if (error) {
       toast({
-        title: "Couldn't link your Discord account",
+        title: "Couldn't connect your Discord account",
         description:
           error === "already_linked"
-            ? "That Discord account is already linked to someone else. Disconnect it there first."
+            ? "That Discord account is already connected to someone else. Disconnect it there first."
             : "Try again in a moment.",
         variant: "destructive"
       });
@@ -71,11 +67,7 @@ export function AccountSettingsPage() {
       <AppHeader />
       <main className="min-h-0 flex-1 overflow-y-auto">
         <Container className="py-8">
-          <PageHeader
-            title="Account settings"
-            description="Your identity and linked accounts."
-            className="mb-8"
-          />
+          <PageHeader title="Account settings" className="mb-6" />
 
           {isPending ? (
             <LoadingState label="Loading your account…" />
@@ -83,12 +75,9 @@ export function AccountSettingsPage() {
             <Stack gap="lg" className="max-w-2xl">
               <Card className="p-5">
                 <div className="flex items-center gap-4">
-                  <Avatar size="lg">
-                    {session?.user?.image ? <AvatarImage src={session.user.image} alt={name} /> : null}
-                    <AvatarFallback>{name.slice(0, 2).toUpperCase()}</AvatarFallback>
-                  </Avatar>
+                  <PersonAvatar size="lg" name={name} src={session?.user?.image} />
                   <div className="min-w-0">
-                    <p className="truncate text-base font-semibold">{name}</p>
+                    <h2 className="truncate text-[17px] font-semibold leading-6">{name}</h2>
                     {robloxUsername ? (
                       <p className="truncate text-sm text-muted-foreground">@{robloxUsername} on Roblox</p>
                     ) : null}
@@ -98,35 +87,30 @@ export function AccountSettingsPage() {
               </Card>
 
               <Card className="p-5">
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <MessageSquare aria-hidden className="size-4 text-muted-foreground" />
-                      <p className="text-base font-semibold">Discord</p>
-                      {discordUsername ? <Badge variant="success">Connected</Badge> : null}
-                    </div>
-                    {discordUsername ? (
-                      <p className="text-sm text-muted-foreground">
-                        Linked as <span className="font-medium text-foreground">{discordUsername}</span>.
-                        Your ranks and departments sync to Discord roles automatically.
-                      </p>
-                    ) : (
-                      <p className="text-sm text-muted-foreground">
-                        Connect your Discord account so your ranks and departments sync to Discord
-                        roles.
-                      </p>
-                    )}
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <h2 className="text-[17px] font-semibold leading-6">Discord</h2>
+                    <p className="text-sm text-muted-foreground">
+                      {discordUsername ? (
+                        <>
+                          Connected as <span className="font-medium text-foreground">{discordUsername}</span>.
+                          Your ranks and departments give you your roles.
+                        </>
+                      ) : (
+                        "Connect it to get the Discord roles for your ranks and departments."
+                      )}
+                    </p>
                   </div>
 
                   {discordUsername ? (
                     <Button
-                      variant="destructive"
+                      variant="outline"
                       loading={unlink.isPending}
                       onClick={() =>
                         confirm({
                           title: "Disconnect Discord?",
                           description:
-                            "Your rank and department roles are removed, and you'd have to link again to get them back.",
+                            "You lose the Discord roles that came from your ranks and departments until you connect again.",
                           confirmLabel: "Disconnect Discord",
                           destructive: true,
                           // Errors propagate: the dialog keeps itself open and reports them.
@@ -134,7 +118,7 @@ export function AccountSettingsPage() {
                         })
                       }
                     >
-                      Disconnect
+                      Disconnect Discord
                     </Button>
                   ) : (
                     <Button
