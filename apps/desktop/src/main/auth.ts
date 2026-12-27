@@ -145,6 +145,7 @@ export class AuthController {
     const server = servers().active();
     if (!server) return;
 
+    this.verifier = null;
     this.set({ status: "logging-in", method: "developer" });
     try {
       const response = await net.fetch(`${server.authUrl}/desktop/login/dev`, {
@@ -211,34 +212,31 @@ export class AuthController {
       parsed.hostname === "auth" || parsed.pathname.replace(/^\/+/, "").startsWith("auth");
     if (!isCallback) return;
 
-    const code = parsed.searchParams.get("code");
-    const error = parsed.searchParams.get("error");
-    this.clearTimeout();
+    // Any web page can open this link. Unless a login is waiting for it, it's stale or
+    // not ours, and must not change anything.
+    const server = servers().active();
+    const verifier = this.verifier;
+    if (!server || !verifier) return;
 
-    if (error || !code) {
+    const code = parsed.searchParams.get("code");
+    this.clearTimeout();
+    if (parsed.searchParams.has("error") || !code) {
       this.verifier = null;
       this.set({ status: "logged-out", error: "Login was cancelled or failed." });
       return;
     }
-    await this.redeem(code);
+    await this.redeem(server, code, verifier);
   }
 
-  private async redeem(code: string): Promise<void> {
-    const server = servers().active();
-    const verifier = this.verifier;
-    if (!server) return;
-    if (!verifier) {
-      // No pending login on this instance (e.g. a stale deep link) — ignore safely.
-      this.set({ status: "logged-out", error: "No login was in progress." });
-      return;
-    }
+  private async redeem(server: Server, code: string, verifier: string): Promise<void> {
     try {
       const response = await net.fetch(`${server.authUrl}/desktop/login/redeem`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ code, verifier })
       });
-      if (!this.isOpen(server)) return;
+      // Cancelled, or another community was opened, while this was running.
+      if (this.verifier !== verifier) return;
       if (!response.ok) {
         this.verifier = null;
         this.set({ status: "logged-out", error: "Couldn't complete login. Try again." });
@@ -249,7 +247,7 @@ export class AuthController {
       this.verifier = null;
       await this.refresh();
     } catch {
-      if (!this.isOpen(server)) return;
+      if (this.verifier !== verifier) return;
       this.verifier = null;
       this.set({ status: "logged-out", error: "Couldn't reach the login service." });
     }

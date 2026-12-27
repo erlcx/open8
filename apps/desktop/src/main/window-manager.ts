@@ -4,8 +4,10 @@ import {
   BaseWindow,
   Notification,
   WebContentsView,
+  screen,
   shell as electronShell,
-  type WebContents
+  type WebContents,
+  type WebFrameMain
 } from "electron";
 
 import {
@@ -23,7 +25,7 @@ import { isDev, servers, type Server } from "./servers";
 import { radioState } from "./radio-state";
 import { requestMicrophoneAccess } from "./media-access";
 import { notify } from "./notifications";
-import { settings } from "./settings-store";
+import { settings, type WindowBounds } from "./settings-store";
 
 // Starting guess only: the renderer measures the real bar and reports it (see
 // `setBarHeight`). Keeping these in sync with the CSS by hand had already failed —
@@ -73,7 +75,7 @@ export class WindowManager {
     this.window = new BaseWindow({
       width: saved?.width ?? DEFAULT_BOUNDS.width,
       height: saved?.height ?? DEFAULT_BOUNDS.height,
-      ...(saved?.x !== undefined && saved.y !== undefined ? { x: saved.x, y: saved.y } : {}),
+      ...(saved && isReachable(saved) ? { x: saved.x, y: saved.y } : {}),
       minWidth: 940,
       minHeight: 600,
       // Launch used to flash an empty dark 1280x820 rectangle for as long as the
@@ -181,13 +183,6 @@ export class WindowManager {
     });
     this.window.on("enter-full-screen", () => this.sendWindowState());
     this.window.on("leave-full-screen", () => this.sendWindowState());
-    // A dropdown can be left open when focus leaves the window (clicking another
-    // app, the tray menu): the menu closes without the renderer ever telling us.
-    this.window.on("blur", () => {
-      if (!this.overlayOpen) return;
-      this.overlayOpen = false;
-      this.layout();
-    });
     // Cheap moment to notice an expired session: the user just came back.
     this.window.on("focus", () => void auth.revalidate());
     this.layout();
@@ -202,6 +197,12 @@ export class WindowManager {
 
   get chromeWebContents(): WebContents | null {
     return this.chrome?.webContents ?? null;
+  }
+
+  /** Whether a message comes from the open community, not a page one of its views went on to. */
+  isProductPage(frame: WebFrameMain | null): boolean {
+    const server = servers().active();
+    return Boolean(server && frame && isOurOrigin(server, frame.url));
   }
 
   private radioWebContents(): WebContents | null {
@@ -486,6 +487,10 @@ export class WindowManager {
     this.radioWebContents()?.send(IPC.open8Ptt, pressed);
   }
 
+  sendPttActive(active: boolean): void {
+    this.radioWebContents()?.send(IPC.open8PttActive, active);
+  }
+
   // --- layout -------------------------------------------------------------
 
   private barHeight(): number {
@@ -691,6 +696,15 @@ function productFromUrl(server: Server, url: string): ProductId | null {
     }
   }
   return null;
+}
+
+/** Whether a window here has a titlebar to grab: the display it was on may be gone. */
+function isReachable({ x, y, width }: WindowBounds): boolean {
+  if (x === undefined || y === undefined) return false;
+  return screen.getAllDisplays().some(({ workArea: area }) => {
+    const visible = Math.min(x + width, area.x + area.width) - Math.max(x, area.x);
+    return visible > 100 && y >= area.y && y < area.y + area.height - CHROME_BASE_HEIGHT;
+  });
 }
 
 /** Any page of the open community. */

@@ -279,5 +279,6 @@ export const IPC = {
   open8ReportRadio: "open8:radio:report",
   open8RadioCommand: "open8:radio:command", // main → radio renderer
   open8Ptt: "open8:ptt", // main → radio renderer
+  open8PttActive: "open8:ptt:active", // main → radio renderer
   open8Notify: "open8:notify"
 } as const;

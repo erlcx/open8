@@ -112,6 +112,8 @@ function wireControllers(): void {
   // PTT hook forwards only the configured key's up/down to the Radio renderer.
   ptt.setListener((pressed) => windows.sendPtt(pressed));
 
+  ptt.setActiveListener((active) => windows.sendPttActive(active));
+
   // Whether the native hook loaded at all, and (macOS) whether it is trusted —
   // both decide if the "Enable global push-to-talk" switch means anything.
   ptt.setStatusListener((status) =>

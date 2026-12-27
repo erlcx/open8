@@ -153,7 +153,7 @@ class SettingsStore {
   }
 }
 
-/** Ignore geometry that can't be trusted (corrupt file, a display that's gone). */
+/** Ignore geometry that can't be trusted (a corrupt file). */
 function normalizeBounds(value: unknown): WindowBounds | null {
   if (!value || typeof value !== "object") return null;
   const raw = value as Record<string, unknown>;

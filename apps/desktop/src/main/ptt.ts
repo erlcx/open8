@@ -22,14 +22,21 @@ class PttHook {
   private running = false;
 
   private keycode: number | null = null;
+  private pressed = false;
   private enabled = false; // radio connected + setting on
   private onPtt: ((pressed: boolean) => void) | null = null;
   private capture: ((result: KeyCaptureResult) => void) | null = null;
+  private onActive: ((active: boolean) => void) | null = null;
   private onStatus: ((status: PttStatus) => void) | null = null;
   private watchTimer: NodeJS.Timeout | null = null;
 
   setListener(onPtt: (pressed: boolean) => void) {
     this.onPtt = onPtt;
+  }
+
+  /** Report whether the hook is really delivering the key, so Radio knows to use its own. */
+  setActiveListener(listener: (active: boolean) => void) {
+    this.onActive = listener;
   }
 
   /** Report capability/permission changes to the shell chrome (banner + settings). */
@@ -82,7 +89,15 @@ class PttHook {
       return;
     }
     if (!this.enabled || this.keycode === null || keycode !== this.keycode) return;
+    this.pressed = pressed;
     this.onPtt?.(pressed);
+  }
+
+  /** The key's own release will never arrive once we stop listening for it. */
+  private release() {
+    if (!this.pressed) return;
+    this.pressed = false;
+    this.onPtt?.(false);
   }
 
   private labelFor(keycode: number): string {
@@ -90,16 +105,23 @@ class PttHook {
   }
 
   setBinding(keycode: number | null) {
+    if (keycode !== this.keycode) this.release();
     this.keycode = keycode;
   }
 
   /** Enable the hook only while Radio is connected and the setting is on. */
   async setEnabled(enabled: boolean) {
     this.enabled = enabled;
+    if (!enabled) this.release();
     await this.reconcile();
   }
 
   private async reconcile() {
+    await this.startOrStop();
+    this.onActive?.(this.enabled && this.running && this.status().accessibilityTrusted);
+  }
+
+  private async startOrStop() {
     const demanded = this.enabled || this.capture !== null;
     // The key hook is what makes push-to-talk work while the app is tabbed out,
     // and on macOS it reads nothing until the app is trusted for Accessibility.

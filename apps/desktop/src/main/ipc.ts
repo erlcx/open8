@@ -83,6 +83,10 @@ export function registerIpc(): void {
   ipcMain.on(IPC.updateInstall, () => void updater.quitAndInstall());
 
   // --- product views (window.open8) -------------------------------------
-  ipcMain.on(IPC.open8ReportRadio, (_e, state: RadioBridgeState) => radioState.set(state));
-  ipcMain.on(IPC.open8Notify, (_e, request) => notify(request));
+  ipcMain.on(IPC.open8ReportRadio, (event, state: RadioBridgeState) => {
+    if (windows.isProductPage(event.senderFrame)) radioState.set(state);
+  });
+  ipcMain.on(IPC.open8Notify, (event, request) => {
+    if (windows.isProductPage(event.senderFrame)) notify(request);
+  });
 }

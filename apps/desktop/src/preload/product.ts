@@ -5,10 +5,11 @@ import type { NotifyRequest, RadioBridgeState, RadioCommand } from "../shared/co
 /**
  * Channel names, inlined so this preload is a SINGLE self-contained file (sandboxed
  * preloads can't require sibling chunks). Must stay in sync with `IPC` in
- * ../shared/contract.ts — only these four product-view channels are used here.
+ * ../shared/contract.ts — only these product-view channels are used here.
  */
 const IPC = {
   open8Ptt: "open8:ptt",
+  open8PttActive: "open8:ptt:active",
   open8ReportRadio: "open8:radio:report",
   open8RadioCommand: "open8:radio:command",
   open8Notify: "open8:notify"
@@ -30,6 +31,13 @@ const bridge = {
     const listener = (_e: unknown, pressed: boolean) => handler({ pressed });
     ipcRenderer.on(IPC.open8Ptt, listener);
     return () => ipcRenderer.removeListener(IPC.open8Ptt, listener);
+  },
+
+  /** main → renderer: whether the global key hook is listening right now. */
+  onGlobalPttChange(handler: (active: boolean) => void): () => void {
+    const listener = (_e: unknown, active: boolean) => handler(active);
+    ipcRenderer.on(IPC.open8PttActive, listener);
+    return () => ipcRenderer.removeListener(IPC.open8PttActive, listener);
   },
 
   /** renderer → main: the Radio app reports its voice state for the status strip/tray. */

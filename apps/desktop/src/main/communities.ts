@@ -9,6 +9,8 @@ import { clearBrowsingData, serverLogout } from "./session";
 import { windows } from "./window-manager";
 
 const CHECK_TIMEOUT_MS = 10_000;
+/** Where plain HTTP never leaves this computer. */
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const BRANDING_PATH = "/api/v1/branding";
 
 /** Save the community at a typed address and open it. */
@@ -34,7 +36,10 @@ export async function addCommunity(input: string): Promise<AddServerResult> {
   if (branding === undefined) return { ok: false, error: `There's no Open8 at ${typed.host}.` };
 
   // The site may have sent us on, from http to https or to another domain.
-  const url = new URL(response.url || typed.origin).origin;
+  const { origin: url, protocol, hostname } = new URL(response.url || typed.origin);
+  if (protocol !== "https:" && !LOCAL_HOSTS.has(hostname)) {
+    return { ok: false, error: `${hostname} doesn't use HTTPS, so signing in isn't safe there.` };
+  }
   servers().add({ url, branding: withFullLogo(url, branding) });
   await openCommunity(url);
   return { ok: true };
