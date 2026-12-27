@@ -11,8 +11,8 @@ import { APP_PROTOCOL, configureAppIdentity, configureApplicationMenu } from "./
 import { auth } from "./auth";
 import { refreshBranding } from "./communities";
 import { compactWindow } from "./compact-window";
+import { inputHook } from "./input-hook";
 import { registerIpc } from "./ipc";
-import { ptt } from "./ptt";
 import { radioState } from "./radio-state";
 import { servers } from "./servers";
 import { settings } from "./settings-store";
@@ -110,10 +110,15 @@ function wireControllers(): void {
   // The tray menu shows Open/Hide and has to follow the window it controls.
   windows.onVisibilityChange(() => tray.refresh());
 
-  // PTT hook forwards only the configured key's up/down to the Radio renderer.
-  ptt.setListener((pressed) => windows.sendPtt(pressed));
+  // The hook forwards only the bound inputs, by what they do, to the Radio renderer.
+  inputHook.setListener((action, pressed) => {
+    if (action === "ptt") windows.sendPtt(pressed);
+    else if (pressed) windows.sendRadioCommand({ type: "toggle-mute" });
+  });
 
-  ptt.setActiveListener((active) => windows.sendPttKey(active ? settings().get().pttLabel : null));
+  inputHook.setActiveListener((active) =>
+    windows.sendPttKey(active ? settings().get().pttInput.label : null)
+  );
 
   compactWindow.subscribe((open) => {
     windows.sendCompactWindow(open);
@@ -122,10 +127,10 @@ function wireControllers(): void {
 
   // Whether the native hook loaded at all, and (macOS) whether it is trusted —
   // both decide if the "Enable global push-to-talk" switch means anything.
-  ptt.setStatusListener((status) =>
+  inputHook.setStatusListener((status) =>
     windows.chromeWebContents?.send(IPC.pttStatusChanged, status)
   );
-  void ptt.probe();
+  void inputHook.probe();
 
   auth.subscribe((state: AuthState) => {
     windows.chromeWebContents?.send(IPC.authChanged, state);
@@ -138,7 +143,7 @@ function wireControllers(): void {
   settings().subscribe((next: DesktopSettings) => {
     windows.chromeWebContents?.send(IPC.settingsChanged, next);
     applyLoginItem(next);
-    applyPtt(next);
+    applyInputs(next);
   });
 
   updater.subscribe((status) => {
@@ -147,13 +152,13 @@ function wireControllers(): void {
     announceUpdate(status);
   });
 
-  // Global PTT is live only while Radio is connected and the setting is on. This
+  // Global keys are live only while on a channel and the setting is on. This
   // fires on every mute toggle, so it must NOT drag the OS login item with it —
   // writing a login-item entry on every voice state change is not a preference.
-  radioState.subscribe(() => applyPtt(settings().get()));
+  radioState.subscribe(() => applyInputs(settings().get()));
 
   applyLoginItem(settings().get());
-  applyPtt(settings().get());
+  applyInputs(settings().get());
 }
 
 function applyLoginItem(config: DesktopSettings): void {
@@ -164,11 +169,10 @@ function applyLoginItem(config: DesktopSettings): void {
   }
 }
 
-function applyPtt(config: DesktopSettings): void {
-  ptt.setBinding(config.pttKeycode);
-  void ptt.setEnabled(
-    radioState.get().connected && config.pttEnabled && config.pttKeycode !== null
-  );
+function applyInputs(config: DesktopSettings): void {
+  inputHook.setBindings({ ptt: config.pttInput, mute: config.muteInput });
+  // Someone who only listens has nothing to press a key for.
+  void inputHook.setEnabled(radioState.get().channelId !== null && config.pttEnabled);
 }
 
 let announcedUpdateVersion: string | null = null;

@@ -20,7 +20,7 @@ export function FirstRunPanel({ onDone }: { onDone: () => void }) {
 
   const pttEnabled = settings?.pttEnabled ?? true;
   const closeToTray = settings?.closeToTray ?? true;
-  const keyLabel = settings?.pttLabel ?? null;
+  const keyLabel = settings?.pttInput.label ?? null;
 
   // Only worth asking where the OS actually gates it, and only while it's ungranted.
   const needsAccessibility =
@@ -60,8 +60,8 @@ export function FirstRunPanel({ onDone }: { onDone: () => void }) {
                 ) : (
                   <>
                     Hold {keyLabel ? <Kbd>{keyLabel}</Kbd> : "your push-to-talk key"} to transmit,
-                    even while you're in the game. Open8 only ever watches that one key, and only
-                    while Radio is connected.
+                    even while you're in the game. Open8 only ever watches what you pick, and only
+                    while you're on a channel.
                   </>
                 )}
               </span>

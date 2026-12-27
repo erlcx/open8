@@ -37,6 +37,16 @@ export function CompactRadio() {
       ) : (
         <div className="app-region-drag flex h-10 shrink-0 items-center gap-2 pl-4 pr-2 text-sm">
           <span className="min-w-0 flex-1 truncate font-semibold">{radio.channelName ?? "Radio"}</span>
+          {radio.elsewhere ? (
+            <span
+              className={cn(
+                "min-w-0 truncate text-[13px]",
+                !onAir && (radio.elsewhere.talking ? "font-semibold text-success" : "text-muted-foreground")
+              )}
+            >
+              {radio.elsewhere.text}
+            </span>
+          ) : null}
           <button
             type="button"
             className="app-region-none rounded px-1.5 py-1 text-[13px] opacity-0 hover:bg-foreground/10 group-hover:opacity-100"
@@ -52,7 +62,7 @@ export function CompactRadio() {
           >
             <X className="size-4" aria-hidden />
           </button>
-          {radio.connected ? <span className="px-1.5 tabular-nums">{radio.people}</span> : null}
+          {radio.channelId ? <span className="px-1.5 tabular-nums">{radio.people}</span> : null}
         </div>
       )}
 
@@ -74,7 +84,7 @@ export function CompactRadio() {
         </p>
       </div>
 
-      {radio.connected ? (
+      {radio.channelId ? (
         <div className="flex h-11 shrink-0 text-sm font-semibold">
           <Holdable
             onHold={(value) => window.compact.send({ type: "talk", value })}

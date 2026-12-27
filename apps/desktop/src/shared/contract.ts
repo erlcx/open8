@@ -45,7 +45,9 @@ export type AuthState =
 export interface RadioBridgeState {
   /** The 9-state RadioConnectionState string from @open8/types (or "disconnected"). */
   connectionState: string;
+  /** On a channel, or listening to one. */
   connected: boolean;
+  /** The channel they talk on. */
   channelId: string | null;
   channelName: string | null;
   canSpeak: boolean;
@@ -54,12 +56,16 @@ export interface RadioBridgeState {
   deafened: boolean;
   /** How many people are on the channel. */
   people: number;
+  /** What to say about the other channels they hear, if any. */
+  elsewhere: { text: string; talking: boolean } | null;
   /** What Radio's talk area says right now. The shell shows it and never works it out. */
   talk: {
     state: "off" | "clear" | "talking" | "on-air" | "blocked";
     /** A callsign, or what's going on. */
     title: string;
     detail: string;
+    /** The channel the talker is on, when it isn't the one this member talks on. */
+    elsewhere: string | null;
     /** When the current talker, or this member, started (ms). */
     since: number | null;
     /** What the talk button says. */
@@ -95,10 +101,12 @@ export const IDLE_RADIO_STATE: RadioBridgeState = {
   muted: false,
   deafened: false,
   people: 0,
+  elsewhere: null,
   talk: {
     state: "off",
     title: "Not on a channel",
     detail: "Pick one in Radio.",
+    elsewhere: null,
     since: null,
     hint: "",
     canTalk: false
@@ -136,10 +144,10 @@ export type NotificationCategory = "radio";
 export interface DesktopSettings {
   /** Global push-to-talk on (only active while Radio is connected). */
   pttEnabled: boolean;
-  /** uiohook keycode for the PTT binding, or null when unbound. */
-  pttKeycode: number | null;
-  /** Human-readable label for the bound key, shown in settings. */
-  pttLabel: string | null;
+  /** What to hold to talk. */
+  pttInput: InputBinding;
+  /** What turns the microphone off and on, if they want one. */
+  muteInput: InputBinding | null;
   /** Keep Open8 running in the tray when the window is closed. */
   closeToTray: boolean;
   /** Launch Open8 on OS login. */
@@ -148,29 +156,46 @@ export interface DesktopSettings {
   notifications: Record<NotificationCategory, boolean>;
 }
 
-export const DEFAULT_SETTINGS: DesktopSettings = {
+/** A key or mouse button the shell watches for everywhere. */
+export interface InputBinding {
+  device: "key" | "mouse";
+  /** uiohook's keycode or button number. */
+  code: number;
+  /** What it's called in settings and on the talk button. */
+  label: string;
+}
+
+/** Everything that can be done with one. */
+export type InputAction = "ptt" | "mute";
+
+/**
+ * The mouse buttons that can be bound, by uiohook's numbers. Left and right aren't: they
+ * shoot, aim and click everything else.
+ */
+export const MOUSE_BUTTONS: Record<number, string> = {
+  3: "Middle mouse",
+  4: "Mouse 4",
+  5: "Mouse 5"
+};
+
+export const DEFAULT_SETTINGS: Omit<DesktopSettings, "pttInput"> = {
   pttEnabled: true,
-  pttKeycode: null,
-  pttLabel: null,
+  muteInput: null,
   closeToTray: true,
   launchAtStartup: false,
   notifications: { radio: true }
 };
 
 /**
- * The key push-to-talk starts out bound to. `pttEnabled` has always defaulted to
- * true, but the hook only arms once a keycode exists, so shipping no binding left
- * the toggle reading as on while doing nothing at all.
- *
- * A right-hand modifier is the only safe default: it is global, so a letter key
- * would open the mic every time someone typed it in the CMS. Windows and Linux get
- * Right Ctrl; macOS gets Right Option, since Apple keyboards have no right Ctrl.
- * Labels match the names {@link PttHook.labelFor} reports, so a rebind looks the same.
+ * What push-to-talk starts out bound to. A right-hand modifier is the only safe default: it
+ * is global, so a letter key would open the mic every time someone typed it in the CMS.
+ * Windows and Linux get Right Ctrl; macOS gets Right Option, since Apple keyboards have no
+ * right Ctrl. Labels match the names uiohook uses, so a rebind looks the same.
  */
-export function defaultPttBinding(platform: string): { keycode: number; label: string } {
+export function defaultPttInput(platform: string): InputBinding {
   return platform === "darwin"
-    ? { keycode: 0x0e38, label: "AltRight" }
-    : { keycode: 0x0e1d, label: "CtrlRight" };
+    ? { device: "key", code: 0x0e38, label: "AltRight" }
+    : { device: "key", code: 0x0e1d, label: "CtrlRight" };
 }
 
 const MODIFIER_KEY = /^(Ctrl|Alt|Shift|Meta|Command|Option)(Left|Right)?$/;
@@ -199,15 +224,16 @@ const NAVIGATION_KEYS = new Set([
  * binding `A` opens the microphone every time the user types an A anywhere on the
  * machine — settings warns rather than silently accepting it.
  */
-export function isTypingKey(label: string | null): boolean {
-  if (!label) return false;
+export function isTypingKey(input: InputBinding | null): boolean {
+  if (input?.device !== "key") return false;
+  const { label } = input;
   if (MODIFIER_KEY.test(label)) return false;
   if (FUNCTION_KEY.test(label)) return false;
   if (NUMPAD_KEY.test(label)) return false;
   return !NAVIGATION_KEYS.has(label);
 }
 
-/** Push-to-talk capability + macOS permission state for the global key hook. */
+/** Push-to-talk capability + macOS permission state for the global input hook. */
 export interface PttStatus {
   /** True on platforms that gate low-level hooks behind a permission (macOS). */
   accessibilityRequired: boolean;
@@ -217,12 +243,14 @@ export interface PttStatus {
   hookAvailable: boolean;
 }
 
-/** Result of a one-shot PTT key capture in settings. */
-export type KeyCaptureResult =
-  | { status: "captured"; keycode: number; label: string }
+/** Result of waiting for one key or mouse button in settings. */
+export type InputCaptureResult =
+  | { status: "captured"; input: InputBinding }
+  /** The right mouse button, which can't be bound. */
+  | { status: "refused" }
   | { status: "cancelled" }
   | { status: "timeout" }
-  /** The native key hook isn't available, so no key can ever be captured. */
+  /** The native key hook isn't available, so nothing can ever be captured. */
   | { status: "unavailable" };
 
 /** Auto-update lifecycle, surfaced to the shell chrome. */
@@ -301,8 +329,8 @@ export const IPC = {
   settingsChanged: "shell:settings:changed",
   /** main → chrome: open the settings dialog (tray menu, native menu). */
   settingsOpen: "shell:settings:open",
-  keyCaptureStart: "shell:key:capture-start",
-  keyCaptureCancel: "shell:key:capture-cancel",
+  inputCaptureStart: "shell:input:capture-start",
+  inputCaptureCancel: "shell:input:capture-cancel",
   pttStatusGet: "shell:ptt:status-get",
   pttStatusChanged: "shell:ptt:status-changed",
   accessibilityRequest: "shell:a11y:request",

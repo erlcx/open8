@@ -4,14 +4,14 @@ import { join } from "node:path";
 
 import {
   DEFAULT_SETTINGS,
-  defaultPttBinding,
+  defaultPttInput,
   type DesktopSettings,
   type ServersState
 } from "../shared/contract";
 
 /**
  * A tiny hand-rolled JSON settings store in userData (no electron-store dep —
- * matches the repo's minimalism). Only shell-owned settings live here: PTT key,
+ * matches the repo's minimalism). Only shell-owned settings live here: global keys,
  * tray/startup behaviour, notification prefs. Device/volume settings stay in the
  * Radio app's own localStorage — we never duplicate them.
  */
@@ -71,25 +71,15 @@ class SettingsStore {
         this.flags.compactWindow = normalizeCompactWindow(raw._flags.compactWindow);
         this.flags.servers = raw._flags.servers ?? this.flags.servers;
       }
-      return this.withPttBinding({
+      return {
         ...DEFAULT_SETTINGS,
+        pttInput: defaultPttInput(process.platform),
         ...raw,
         notifications: { ...DEFAULT_SETTINGS.notifications, ...(raw.notifications ?? {}) }
-      });
+      };
     } catch {
-      return this.withPttBinding({ ...DEFAULT_SETTINGS });
+      return { ...DEFAULT_SETTINGS, pttInput: defaultPttInput(process.platform) };
     }
-  }
-
-  /**
-   * Fill in the platform's default PTT key when nothing is bound. Settings has no
-   * unbind control — only Rebind — so a null keycode always means "never chose one",
-   * never "deliberately off", and the enable checkbox is the real off switch.
-   */
-  private withPttBinding(value: DesktopSettings): DesktopSettings {
-    if (value.pttKeycode !== null) return value;
-    const binding = defaultPttBinding(process.platform);
-    return { ...value, pttKeycode: binding.keycode, pttLabel: binding.label };
   }
 
   private persist() {

@@ -11,8 +11,8 @@ import { auth } from "./auth";
 import { addCommunity, openCommunity, refreshBranding, removeCommunity } from "./communities";
 import { fetchCommunity } from "./community";
 import { compactWindow } from "./compact-window";
+import { inputHook } from "./input-hook";
 import { notify } from "./notifications";
-import { ptt } from "./ptt";
 import { radioState } from "./radio-state";
 import { servers } from "./servers";
 import { settings } from "./settings-store";
@@ -76,10 +76,10 @@ export function registerIpc(): void {
   ipcMain.on(IPC.firstRunAck, () => settings().markFirstRunSeen());
 
   // --- shell chrome: PTT rebind + accessibility ------------------------
-  ipcMain.handle(IPC.keyCaptureStart, () => ptt.startCapture());
-  ipcMain.on(IPC.keyCaptureCancel, () => ptt.cancelCapture());
-  ipcMain.handle(IPC.pttStatusGet, () => ptt.status());
-  ipcMain.on(IPC.accessibilityRequest, () => ptt.requestAccessibility());
+  ipcMain.handle(IPC.inputCaptureStart, () => inputHook.startCapture());
+  ipcMain.on(IPC.inputCaptureCancel, () => inputHook.cancelCapture());
+  ipcMain.handle(IPC.pttStatusGet, () => inputHook.status());
+  ipcMain.on(IPC.accessibilityRequest, () => inputHook.requestAccessibility());
 
   // --- shell chrome: updates -------------------------------------------
   ipcMain.handle(IPC.updateGet, () => updater.getStatus());

@@ -302,7 +302,7 @@ function Chrome({ user }: { user: ShellUser }) {
             <AlertDescription className="flex flex-wrap items-center gap-3">
               <span>
                 macOS blocks the global key hook until Open8 is trusted, so{" "}
-                {settings?.pttLabel ?? "your key"} does nothing while another app is focused.
+                {settings?.pttInput.label ?? "your key"} does nothing while another app is focused.
               </span>
               <Button
                 variant="outline"
@@ -477,8 +477,17 @@ function StatusStrip() {
       >
         <span className="shrink-0 font-semibold">{radio.channelName ?? "Radio"}</span>
         <span className={cn("truncate", !onAir && talk.state !== "talking" && "text-muted-foreground")}>
-          {talk.state === "talking" ? `${talk.title} is talking` : talk.title}
+          {talk.state !== "talking"
+            ? talk.title
+            : talk.elsewhere
+              ? `${talk.title} is talking on ${talk.elsewhere}`
+              : `${talk.title} is talking`}
         </span>
+        {radio.elsewhere ? (
+          <span className={cn("shrink-0", !onAir && !radio.elsewhere.talking && "text-muted-foreground")}>
+            {radio.elsewhere.text}
+          </span>
+        ) : null}
       </button>
       {/* A listen-only member has no microphone in the channel to mute. */}
       {radio.canSpeak ? (

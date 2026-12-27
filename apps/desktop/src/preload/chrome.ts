@@ -6,7 +6,7 @@ import {
   type AddServerResult,
   type AuthState,
   type DesktopSettings,
-  type KeyCaptureResult,
+  type InputCaptureResult,
   type ProductId,
   type ProductViewError,
   type PttStatus,
@@ -116,8 +116,9 @@ const shell = {
   ackFirstRun: (): void => ipcRenderer.send(IPC.firstRunAck),
 
   // PTT rebind + capability/permission status
-  startKeyCapture: (): Promise<KeyCaptureResult> => ipcRenderer.invoke(IPC.keyCaptureStart),
-  cancelKeyCapture: (): void => ipcRenderer.send(IPC.keyCaptureCancel),
+  startInputCapture: (): Promise<InputCaptureResult> =>
+    ipcRenderer.invoke(IPC.inputCaptureStart),
+  cancelInputCapture: (): void => ipcRenderer.send(IPC.inputCaptureCancel),
   getPttStatus: (): Promise<PttStatus> => ipcRenderer.invoke(IPC.pttStatusGet),
   requestAccessibility: (): void => ipcRenderer.send(IPC.accessibilityRequest),
   onPttStatus: (handler: (status: PttStatus) => void) => on(IPC.pttStatusChanged, handler),

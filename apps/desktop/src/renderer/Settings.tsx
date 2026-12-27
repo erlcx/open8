@@ -14,7 +14,12 @@ import {
   Switch
 } from "@open8/ui";
 
-import { isTypingKey, type NotificationCategory, type UpdateStatus } from "../shared/contract";
+import {
+  isTypingKey,
+  type InputBinding,
+  type NotificationCategory,
+  type UpdateStatus
+} from "../shared/contract";
 import { useCompactWindow, usePttStatus, useSettings, useUpdateStatus } from "./hooks";
 import { shell } from "./shell-api";
 
@@ -31,54 +36,11 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
   const update = useUpdateStatus();
   const ptt = usePttStatus();
   const compactOpen = useCompactWindow();
-  const [capture, setCapture] = useState<
-    { state: "idle" } | { state: "capturing" } | { state: "failed"; message: string }
-  >({ state: "idle" });
-
-  // Escape cancels a capture rather than closing the dialog under it — with no way
-  // out, the old panel left you staring at a disabled button for ten seconds.
-  useEffect(() => {
-    if (capture.state !== "capturing") return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      shell.cancelKeyCapture();
-    };
-    window.addEventListener("keydown", onKeyDown, { capture: true });
-    return () => window.removeEventListener("keydown", onKeyDown, { capture: true });
-  }, [capture.state]);
-
   if (!settings) return null;
 
   const hookUnavailable = ptt?.hookAvailable === false;
   const needsAccessibility =
     Boolean(ptt?.accessibilityRequired) && !ptt?.accessibilityTrusted && !hookUnavailable;
-  const riskyKey = isTypingKey(settings.pttLabel);
-
-  async function rebind() {
-    setCapture({ state: "capturing" });
-    const result = await shell.startKeyCapture();
-    // The three ways a capture ends without a key are no longer one silent `null`.
-    switch (result.status) {
-      case "captured":
-        await shell.setSettings({ pttKeycode: result.keycode, pttLabel: result.label });
-        setCapture({ state: "idle" });
-        break;
-      case "cancelled":
-        setCapture({ state: "idle" });
-        break;
-      case "timeout":
-        setCapture({ state: "failed", message: "No key was pressed. The binding is unchanged." });
-        break;
-      case "unavailable":
-        setCapture({
-          state: "failed",
-          message: "Global push-to-talk isn't available on this machine, so no key can be bound."
-        });
-        break;
-    }
-  }
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -92,72 +54,45 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
 
         <div className="space-y-6 py-2">
           <Section
-            title="Push-to-talk"
-            note="A global key, so it works while you're in the game. It's only listening while Radio is connected."
+            title="Keys for the game"
+            note="They work while you're in the game, and only while you're on a channel."
           >
             {hookUnavailable ? (
               <Alert variant="warning">
-                <AlertTitle>Global push-to-talk is unavailable</AlertTitle>
+                <AlertTitle>Keys only work while Open8 is in front</AlertTitle>
                 <AlertDescription>
-                  Open8 couldn't load the keyboard hook on this machine. Push-to-talk still works
-                  while the Open8 window is focused.
+                  Open8 can't listen for them on this computer while you're in the game. Push to
+                  talk still works with Radio on screen.
                 </AlertDescription>
               </Alert>
             ) : null}
 
             <ToggleRow
               id="settings-ptt"
-              label="Listen for the key globally"
-              description="Off means push-to-talk only works while Open8 is focused."
+              label="Listen while you're in the game"
+              description="Off means push to talk only works with Radio on screen."
               checked={settings.pttEnabled}
               disabled={hookUnavailable}
               onChange={(checked) => void shell.setSettings({ pttEnabled: checked })}
             />
 
-            <div className="flex items-center justify-between gap-4 py-2 text-sm">
-              <span className="min-w-0">
-                <span className="font-semibold">Key</span>
-                <span className="mt-0.5 block text-muted-foreground">
-                  Currently <Kbd>{settings.pttLabel ?? "Unbound"}</Kbd>
-                </span>
-              </span>
-              {capture.state === "capturing" ? (
-                <span className="flex shrink-0 items-center gap-2">
-                  <span className="text-sm text-muted-foreground">Press a key…</span>
-                  <Button variant="outline" size="sm" onClick={() => shell.cancelKeyCapture()}>
-                    Cancel
-                  </Button>
-                </span>
-              ) : (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={hookUnavailable}
-                  onClick={() => void rebind()}
-                >
-                  Rebind
-                </Button>
-              )}
-            </div>
-
-            {capture.state === "failed" ? (
-              <Alert variant="warning">
-                <AlertTitle>Nothing was bound</AlertTitle>
-                <AlertDescription>{capture.message}</AlertDescription>
-              </Alert>
-            ) : null}
-
-            {riskyKey && settings.pttEnabled && !hookUnavailable ? (
-              <Alert variant="warning">
-                <AlertTitle>
-                  <Kbd>{settings.pttLabel}</Kbd> is a key you type with
-                </AlertTitle>
-                <AlertDescription>
-                  The key is watched everywhere, so this opens your microphone every time you type
-                  it, even in the CMS. A modifier or function key is safer.
-                </AlertDescription>
-              </Alert>
-            ) : null}
+            <InputRow
+              label="Push to talk"
+              input={settings.pttInput}
+              taken={settings.muteInput}
+              disabled={hookUnavailable || !settings.pttEnabled}
+              typingNote="This opens your microphone every time you type it, wherever you are."
+              onChange={(pttInput) => shell.setSettings({ pttInput })}
+            />
+            <InputRow
+              label="Microphone off and on"
+              input={settings.muteInput}
+              taken={settings.pttInput}
+              disabled={hookUnavailable || !settings.pttEnabled}
+              typingNote="This turns your microphone off or on every time you type it, wherever you are."
+              onChange={(muteInput) => shell.setSettings({ muteInput })}
+              onClear={() => shell.setSettings({ muteInput: null })}
+            />
 
             {needsAccessibility && settings.pttEnabled ? (
               <Alert variant="warning">
@@ -227,6 +162,110 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         ) : null}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Pick a key or mouse button by pressing it, anywhere on the computer. */
+function InputRow({
+  label,
+  input,
+  taken,
+  disabled,
+  typingNote,
+  onChange,
+  onClear
+}: {
+  label: string;
+  input: InputBinding | null;
+  /** In use for something else. */
+  taken: InputBinding | null;
+  disabled: boolean;
+  /** What goes wrong with a key people type with. */
+  typingNote: string;
+  onChange: (input: InputBinding) => Promise<unknown>;
+  onClear?: () => Promise<unknown>;
+}) {
+  const [capturing, setCapturing] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  // Escape cancels this rather than closing the dialog under it.
+  useEffect(() => {
+    if (!capturing) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      shell.cancelInputCapture();
+    };
+    window.addEventListener("keydown", onKeyDown, { capture: true });
+    return () => window.removeEventListener("keydown", onKeyDown, { capture: true });
+  }, [capturing]);
+
+  async function change() {
+    setProblem(null);
+    setCapturing(true);
+    const result = await shell.startInputCapture();
+    setCapturing(false);
+    switch (result.status) {
+      case "captured":
+        // The hook hears Escape too, sometimes before this window does.
+        if (result.input.label === "Escape") return;
+        if (result.input.device === taken?.device && result.input.code === taken.code) {
+          setProblem(`${result.input.label} is in use already. Pick another one.`);
+          return;
+        }
+        await onChange(result.input);
+        return;
+      case "refused":
+        setProblem("The right mouse button has a job in the game. Pick another one.");
+        return;
+      case "timeout":
+        setProblem("Nothing was pressed, so nothing changed.");
+        return;
+      case "unavailable":
+        setProblem("Open8 can't listen for keys on this computer.");
+        return;
+      case "cancelled":
+        return;
+    }
+  }
+
+  return (
+    <div className="py-1 text-sm">
+      <div className="flex min-h-9 items-center gap-3">
+        <span className="min-w-0 flex-1 font-semibold">{label}</span>
+        {capturing ? (
+          <>
+            <span className="text-muted-foreground">Press a key or mouse button</span>
+            <Button variant="outline" size="sm" onClick={() => shell.cancelInputCapture()}>
+              Cancel
+            </Button>
+          </>
+        ) : (
+          <>
+            {input ? <Kbd>{input.label}</Kbd> : <span className="text-muted-foreground">None</span>}
+            {input && onClear ? (
+              <Button variant="ghost" size="sm" onClick={() => void onClear()}>
+                Remove
+              </Button>
+            ) : null}
+            <Button variant="outline" size="sm" disabled={disabled} onClick={() => void change()}>
+              Change
+            </Button>
+          </>
+        )}
+      </div>
+      {problem ? (
+        <p role="alert" className="mt-1 text-destructive">
+          {problem}
+        </p>
+      ) : null}
+      {isTypingKey(input) && !disabled ? (
+        <p className="mt-1 text-warning">
+          {typingNote} A mouse button, Ctrl or a function key is safer.
+        </p>
+      ) : null}
+    </div>
   );
 }
 
