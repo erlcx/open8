@@ -10,7 +10,7 @@ import { usePageTitle } from "./lib/use-page-title";
 import { UnsavedChangesPrompt } from "./lib/use-unsaved-changes";
 import { AccountSettingsPage } from "./features/account/account-settings-page";
 import { CommunityLayout } from "./features/communities/community-layout";
-import { CommunityOverview } from "./features/communities/community-overview";
+import { HomePage } from "./features/communities/home-page";
 import { ViewAsProvider } from "./features/communities/view-as-context";
 import { CommunitySettingsPage } from "./features/communities/community-settings-page";
 import { MembersPage } from "./features/members/members-page";
@@ -41,9 +41,10 @@ import { IntegrationsPage } from "./features/integrations/integrations-page";
 import { ConnectionsPage } from "./features/status/connections-page";
 import { JoiningPage } from "./features/settings/joining-page";
 import { SettingsIndex, SettingsLayout } from "./features/settings/settings-layout";
-import { ApplyLayout } from "./features/apply/apply-layout";
 import { ApplyPage } from "./features/apply/apply-page";
 import { ApplyFormPage } from "./features/apply/apply-form-page";
+import { JoinPage } from "./features/join/join-page";
+import { OpenLayout, OutsideLayout } from "./components/open-layout";
 
 const queryClient = createQueryClient();
 
@@ -99,20 +100,19 @@ const router = createBrowserRouter([
       </ViewAsProvider>
     ),
     children: [
-      { path: "/account", element: page("Account settings", <AccountSettingsPage />) },
       {
-        // Applicant-facing surface — outside the membership-gated workspace.
-        path: "/apply",
-        element: <ApplyLayout />,
+        element: <OpenLayout />,
         children: [
-          { index: true, element: page("Apply", <ApplyPage />) },
-          { path: ":formRef", element: <ApplyFormPage /> }
+          { path: "/account", element: page("Account settings", <AccountSettingsPage />) },
+          { path: "/apply", element: page("Apply", <ApplyPage />) },
+          { path: "/apply/:formRef", element: <ApplyFormPage /> }
         ]
       },
+      { element: <OutsideLayout />, children: [{ path: "/join/:code", element: <JoinPage /> }] },
       {
         element: <CommunityLayout />,
         children: [
-          { index: true, element: page("Home", <CommunityOverview />) },
+          { index: true, element: page("Home", <HomePage />) },
           { path: "members", element: page("Members", <MembersPage />) },
           { path: "members/:membershipId", element: <MemberDetailPage /> },
           { path: "departments", element: page("Departments", <DepartmentsPage />) },
