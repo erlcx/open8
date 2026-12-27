@@ -1,105 +1,100 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { ChevronDown, ChevronUp } from "lucide-react";
-import {
-  IconButton,
-  RankInsignia,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow
-} from "@open8/ui";
+import { IconButton, RankInsignia, useToast } from "@open8/ui";
+import { errorMessage } from "@open8/api-client";
 
-import type { Rank } from "../../lib/api";
+import type { ListedRank } from "../../lib/api";
+import { useDeleteRank, useReorderRanks } from "../../lib/ranks";
+import { RankActionsMenu } from "./rank-actions-menu";
+import { rankSummary } from "./rank-permissions";
 
-/**
- * What a rank allows, in a few words. An administrator rank allows everything its scope
- * does and stores no permissions of its own, so counting them would call it powerless.
- */
-function rankAccess(rank: Rank): string {
-  if (rank.isAdmin) return "Everything";
-  const count = rank.permissions.length;
-  if (count === 0) return "Nothing extra";
-  return `${count} ${count === 1 ? "permission" : "permissions"}`;
-}
-
-/** Ranks from the top down: insignia, who holds each, and what it allows. */
+/** Ranks from the top down: who holds each, and what it adds to the one below. */
 export function RankLadder({
   ranks,
-  canManage,
-  canMove,
-  onMove,
-  members,
-  menu
+  pathOf,
+  viewAsLabel,
+  members
 }: {
   /** In order, highest first. */
-  ranks: Rank[];
-  canManage: boolean;
-  canMove: (rank: Rank) => boolean;
-  onMove: (rank: Rank, direction: -1 | 1) => void;
-  members: (rank: Rank) => ReactNode;
-  menu: (rank: Rank) => ReactNode;
+  ranks: ListedRank[];
+  pathOf: (rank: ListedRank) => string;
+  viewAsLabel: (rank: ListedRank) => string;
+  members: (rank: ListedRank) => ReactNode;
 }) {
+  const { toast } = useToast();
+  const reorder = useReorderRanks();
+  const remove = useDeleteRank();
   // With no insignia anywhere, the space kept for them would only be a gap.
   const insignia = ranks.some((rank) => rank.iconUrl);
-  const movable = ranks.filter(canMove);
+  const custom = ranks.filter((rank) => !rank.systemKey);
+  const movable = custom.filter((rank) => rank.canManage);
+  const manages = ranks.some((rank) => rank.canManage);
+
+  function move(rank: ListedRank, direction: -1 | 1) {
+    const order = [...custom];
+    const index = order.indexOf(rank);
+    [order[index], order[index + direction]] = [order[index + direction], order[index]];
+    reorder.mutate(
+      // From 1: the Owner rank is 0.
+      order.map((entry, position) => ({ rankId: entry.id, position: position + 1 })),
+      { onError: (error) => toast({ title: errorMessage(error), variant: "destructive" }) }
+    );
+  }
 
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Rank</TableHead>
-          <TableHead>Members</TableHead>
-          <TableHead>Allows</TableHead>
-          {canManage ? (
-            <TableHead className="w-px">
-              <span className="sr-only">Actions</span>
-            </TableHead>
-          ) : null}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {ranks.map((rank) => (
-          <TableRow key={rank.id}>
-            <TableCell>
-              <span className="flex h-8 items-center gap-3 whitespace-nowrap font-semibold">
-                {insignia ? <RankInsignia src={rank.iconUrl} className="size-7" /> : null}
-                {rank.name}
-              </span>
-            </TableCell>
-            <TableCell className="whitespace-nowrap">{members(rank)}</TableCell>
-            <TableCell className="whitespace-nowrap text-muted-foreground">{rankAccess(rank)}</TableCell>
-            {canManage ? (
-              <TableCell>
-                <div className="flex items-center justify-end gap-1 text-muted-foreground">
-                  {canMove(rank) ? (
-                    <>
-                      <IconButton
-                        label={`Move ${rank.name} up`}
-                        size="sm"
-                        disabled={rank === movable[0]}
-                        onClick={() => onMove(rank, -1)}
-                      >
-                        <ChevronUp />
-                      </IconButton>
-                      <IconButton
-                        label={`Move ${rank.name} down`}
-                        size="sm"
-                        disabled={rank === movable[movable.length - 1]}
-                        onClick={() => onMove(rank, 1)}
-                      >
-                        <ChevronDown />
-                      </IconButton>
-                    </>
-                  ) : null}
-                  {menu(rank)}
-                </div>
-              </TableCell>
+    <ol className="divide-y divide-border text-sm">
+      {ranks.map((rank, index) => {
+        const up = movable.includes(rank) && rank !== movable[0] ? () => move(rank, -1) : undefined;
+        const down = movable.includes(rank) && rank !== movable.at(-1) ? () => move(rank, 1) : undefined;
+        return (
+          <li key={rank.id} className="flex items-start gap-3 py-3 pl-5 pr-3 sm:items-center">
+            {insignia ? <RankInsignia src={rank.iconUrl} className="size-8" /> : null}
+            <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:gap-6">
+              <div className="min-w-0 flex-1">
+                {manages ? (
+                  <Link
+                    to={pathOf(rank)}
+                    className="rounded-sm font-semibold outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {rank.name}
+                  </Link>
+                ) : (
+                  <span className="font-semibold">{rank.name}</span>
+                )}
+                <p className="text-muted-foreground">{rankSummary(rank, ranks[index + 1])}</p>
+              </div>
+              <div className="sm:w-44">{members(rank)}</div>
+            </div>
+            {manages ? (
+              <div className="flex shrink-0 items-center justify-end gap-1 text-muted-foreground sm:w-28">
+                {movable.length > 1 && movable.includes(rank) ? (
+                  <span className="hidden gap-1 sm:flex">
+                    <IconButton label={`Move ${rank.name} up`} size="sm" disabled={!up} onClick={up}>
+                      <ChevronUp />
+                    </IconButton>
+                    <IconButton label={`Move ${rank.name} down`} size="sm" disabled={!down} onClick={down}>
+                      <ChevronDown />
+                    </IconButton>
+                  </span>
+                ) : null}
+                <RankActionsMenu
+                  rank={rank}
+                  path={pathOf(rank)}
+                  viewAsLabel={viewAsLabel(rank)}
+                  onMoveUp={up}
+                  onMoveDown={down}
+                  // Errors propagate: the question stays open and reports them.
+                  onDelete={async () => {
+                    await remove.mutateAsync(rank.id);
+                    toast({ title: `Deleted ${rank.name}`, variant: "success" });
+                  }}
+                />
+              </div>
             ) : null}
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+          </li>
+        );
+      })}
+    </ol>
   );
 }

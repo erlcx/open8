@@ -2,6 +2,7 @@ import { useState } from "react";
 import { UserMinus } from "lucide-react";
 import {
   Button,
+  cn,
   Combobox,
   Drawer,
   DrawerContent,
@@ -14,7 +15,7 @@ import { errorMessage } from "@open8/api-client";
 
 import { MemberLink } from "../../components/member-link";
 import type { Rank } from "../../lib/api";
-import { useDemoteRankMember, usePromoteRankMember } from "../../lib/ranks";
+import { useSetRank } from "../../lib/ranks";
 import { useConfirm } from "../../lib/use-confirm";
 import { MemberAvatar } from "../members/member-avatar";
 
@@ -28,7 +29,7 @@ const nameOf = ({ membership, account }: RankCandidate) => membership.displayNam
 
 const FACES = 4;
 
-/** Who holds a rank: their faces in the ladder, and a drawer to add or remove people. */
+/** Who has a rank: their faces in the ladder, and a drawer to add or remove people. */
 export function RankMembers({
   rank,
   holders,
@@ -51,7 +52,7 @@ export function RankMembers({
       <Button
         variant="ghost"
         size="sm"
-        className="-ml-3 font-normal"
+        className="-ml-3 max-w-full font-normal"
         aria-label={`${rank.name}: ${holders.length} ${holders.length === 1 ? "member" : "members"}`}
         onClick={() => setOpen(true)}
       >
@@ -67,7 +68,7 @@ export function RankMembers({
             ))}
           </span>
         ) : null}
-        <span className={holders.length > 0 ? "text-foreground" : undefined}>
+        <span className={cn("truncate", holders.length > 0 && "text-foreground")}>
           {holders.length === 0
             ? "Nobody"
             : holders.length === 1
@@ -80,7 +81,7 @@ export function RankMembers({
           <DrawerTitle>{rank.name}</DrawerTitle>
         </DrawerHeader>
         {holders.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nobody holds this rank.</p>
+          <p className="text-sm text-muted-foreground">Nobody has this rank.</p>
         ) : (
           <ul className="divide-y divide-border">
             {holders.map((holder) => (
@@ -120,12 +121,12 @@ function HolderRow({
 }) {
   const { toast } = useToast();
   const { confirm, dialog } = useConfirm();
-  const mutation = useDemoteRankMember(rank.id);
+  const mutation = useSetRank();
   const name = nameOf(holder);
 
   // Errors propagate: the confirm dialog keeps itself open and reports them.
   async function handleRemove() {
-    await mutation.mutateAsync(holder.membership.id);
+    await mutation.mutateAsync({ membershipId: holder.membership.id, from: rank.id, to: null });
     toast({ title: `${name} is no longer ${rank.name}`, variant: "success" });
   }
 
@@ -166,12 +167,12 @@ function HolderRow({
 
 function PromoteControl({ rankId, candidates }: { rankId: string; candidates: RankCandidate[] }) {
   const { toast } = useToast();
-  const promote = usePromoteRankMember(rankId);
+  const promote = useSetRank();
   const [selected, setSelected] = useState("");
 
   function handlePromote() {
     if (!selected) return;
-    promote.mutate(selected, {
+    promote.mutate({ membershipId: selected, from: null, to: rankId }, {
       onSuccess: () => {
         toast({ title: "Rank given", variant: "success" });
         setSelected("");
@@ -189,7 +190,7 @@ function PromoteControl({ rankId, candidates }: { rankId: string; candidates: Ra
         onChange={setSelected}
         placeholder="Choose a member"
         searchPlaceholder="Search members"
-        emptyText="Nobody to add"
+        emptyText="Nobody matches"
         aria-label="Member to give this rank"
       />
       <Button variant="secondary" onClick={handlePromote} loading={promote.isPending} disabled={!selected}>
@@ -200,7 +201,7 @@ function PromoteControl({ rankId, candidates }: { rankId: string; candidates: Ra
 }
 
 /** A member in a `Combobox`: found by name or Roblox username. */
-export function memberOption(candidate: RankCandidate) {
+function memberOption(candidate: RankCandidate) {
   const name = nameOf(candidate);
   const { robloxUsername } = candidate.account;
   return {

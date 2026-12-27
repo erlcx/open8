@@ -1,7 +1,7 @@
 /**
  * `certifications`, `infractions`, and `applicationHistory` are JSON columns on a
  * membership, so the API hands them back as untyped records. These readers pull
- * out the fields the platform actually writes and drop anything malformed rather
+ * out the fields that are actually written and drop anything malformed rather
  * than rendering `[object Object]` — a row that can't be read is a row we don't show.
  */
 

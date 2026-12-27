@@ -23,6 +23,7 @@ import { useCharacters } from "../../lib/characters";
 import { errorMessage, isForbidden } from "@open8/api-client";
 import { MemberLink } from "../../components/member-link";
 import { useCommunityContext } from "../communities/community-layout";
+import { MembersNav } from "../members/members-nav";
 import { CharacterFormDialog } from "./character-form-dialog";
 import { columnFields, FieldCells, FieldHeads, FieldLine } from "./custom-fields";
 
@@ -56,7 +57,7 @@ export function CharactersPage() {
   return (
     <Stack gap="lg">
       <PageHeader
-        title={canSeeAll ? "Civilians" : "My characters"}
+        title={canSeeAll ? "Characters" : "My characters"}
         count={query.data ? characters.length : undefined}
         actions={
           isEmpty ? null : (
@@ -65,8 +66,8 @@ export function CharactersPage() {
                 type="search"
                 value={searchInput}
                 onChange={(event) => setSearchInput(event.target.value)}
-                placeholder="Character name"
-                className="w-56"
+                placeholder="Marcus Bell"
+                className="w-full sm:w-60"
                 aria-label="Search characters"
               />
               {query.data ? register : null}
@@ -74,6 +75,8 @@ export function CharactersPage() {
           )
         }
       />
+
+      {canSeeAll ? <MembersNav view="characters" /> : null}
 
       {query.isPending ? (
         <LoadingState label="Loading characters…" />

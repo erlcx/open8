@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { api, type CreateRankInput, type Rank, type RankOrderItem, type UpdateRankInput } from "./api";
+import { api, type CreateRankInput, type RankList, type RankOrderItem, type UpdateRankInput } from "./api";
 import { invalidateCommunity } from "./query-keys";
 
 const rankKeys = {
@@ -11,12 +11,23 @@ const rankKeys = {
     [...rankKeys.all(), "detail", rankId] as const
 };
 
+const listQuery = (departmentId?: string) => ({
+  queryKey: rankKeys.list(departmentId),
+  queryFn: () => api.listRanks(departmentId)
+});
+
+/** A department's ranks, highest first, or every rank without one. */
 export function useRanks(departmentId?: string, options: { enabled?: boolean } = {}) {
   return useQuery({
-    queryKey: rankKeys.list(departmentId),
-    queryFn: () => api.listRanks(departmentId),
-    enabled: options.enabled ?? true
+    ...listQuery(departmentId),
+    enabled: options.enabled ?? true,
+    select: ({ ranks }: RankList) => ranks.slice().sort((a, b) => a.position - b.position)
   });
+}
+
+/** The permissions the viewer has themselves, and so may put on a rank there. */
+export function useGrantablePermissions(departmentId?: string) {
+  return useQuery({ ...listQuery(departmentId), select: ({ grantable }: RankList) => grantable });
 }
 
 export function useRank(rankId: string, options: { enabled?: boolean } = {}) {
@@ -62,13 +73,12 @@ export function useReorderRanks() {
 
       for (const [key, data] of previous) {
         // The same prefix also covers rank *detail* queries, which aren't lists.
-        if (!Array.isArray(data)) continue;
-        queryClient.setQueryData(
-          key,
-          (data as Rank[]).map((rank) =>
-            positions.has(rank.id) ? { ...rank, position: positions.get(rank.id) as number } : rank
-          )
-        );
+        const list = data as Partial<RankList> | undefined;
+        if (!list?.ranks) continue;
+        queryClient.setQueryData(key, {
+          ...list,
+          ranks: list.ranks.map((rank) => ({ ...rank, position: positions.get(rank.id) ?? rank.position }))
+        });
       }
       return { previous };
     },
@@ -93,22 +103,16 @@ export function useDeleteRank() {
   });
 }
 
-export function usePromoteRankMember(rankId: string) {
+/** Give someone a rank in place of the one they have on that ladder, or only take it away. */
+export function useSetRank() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (membershipId: string) => api.promoteRankMember(rankId, membershipId),
-    onSuccess: () => {
-      invalidateCommunity(queryClient);
-    }
-  });
-}
-
-export function useDemoteRankMember(rankId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (membershipId: string) => api.demoteRankMember(rankId, membershipId),
-    onSuccess: () => {
-      invalidateCommunity(queryClient);
-    }
+    mutationFn: ({ membershipId, from, to }: { membershipId: string; from: string | null; to: string | null }) =>
+      to
+        ? api.promoteRankMember(to, membershipId)
+        : from
+          ? api.demoteRankMember(from, membershipId)
+          : Promise.resolve(null),
+    onSuccess: () => invalidateCommunity(queryClient)
   });
 }

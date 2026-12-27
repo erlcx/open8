@@ -253,7 +253,7 @@ export interface MemberPosting {
   iconUrl: string | null;
   color: string;
   callsign: string | null;
-  rank: { name: string; iconUrl: string | null } | null;
+  rank: { id: string; name: string; position: number; iconUrl: string | null } | null;
 }
 
 export interface MemberDetail extends MemberSummary {
@@ -266,6 +266,7 @@ export interface MemberDetail extends MemberSummary {
       slug: string;
       iconUrl: string | null;
       color: string;
+      callsignFormat: string | null;
     };
   }[];
   ranks: {
@@ -281,7 +282,7 @@ export interface MemberDetail extends MemberSummary {
   }[];
 }
 
-/** A single member-history entry with the acting account resolved. */
+/** Something that happened to a member. Rank and department changes are only there for staff. */
 export interface MemberHistoryEntry {
   id: string;
   membershipId: string;
@@ -291,6 +292,8 @@ export interface MemberHistoryEntry {
   metadata: Record<string, unknown>;
   createdAt: string;
   actor: { id: string; displayName: string } | null;
+  rank: { name: string } | null;
+  department: { name: string; shortName: string | null; color: string } | null;
 }
 
 /** Where new members are put. A rank is one of the department's. */
@@ -463,6 +466,20 @@ export interface Rank {
   updatedAt: string;
   archivedAt: string | null;
   archivedByAccountId: string | null;
+}
+
+/** A rank in a list, with what the viewer may do with it. */
+export interface ListedRank extends Rank {
+  /** They may put someone on it. */
+  canGive: boolean;
+  /** They may change, move or delete it. */
+  canManage: boolean;
+}
+
+export interface RankList {
+  ranks: ListedRank[];
+  /** The permissions the viewer has, and so may put on a rank here. */
+  grantable: string[];
 }
 
 /** A member holding a rank, with the resolved membership and account. */
@@ -916,6 +933,8 @@ export interface ApplicationResponseRow {
   decidedByAccountId: string | null;
   decidedAt: string | null;
   resultMembershipId: string | null;
+  /** The last message staff sent the applicant. */
+  applicantMessage: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -945,7 +964,14 @@ export interface ApplicationResponseEvent {
 }
 
 export interface ApplicationResponseDetail {
-  response: ApplicationResponse;
+  response: ApplicationResponseRow & {
+    applicant: ApplicantRef & {
+      /** Whether a message can reach them on Discord. */
+      hasDiscord: boolean;
+      /** Their place in the community, for viewers who may see members. */
+      membership: { slug: string; status: MemberStatus } | null;
+    };
+  };
   form: ApplicationFormDetail;
   events: ApplicationResponseEvent[];
   /** Whether the current viewer may decide on this response (per-form review). */
@@ -954,9 +980,21 @@ export interface ApplicationResponseDetail {
   canAssignRank: boolean;
 }
 
+/** `message` goes to the applicant. The other text stays with staff. */
 export interface AcceptApplicationInput {
   rankId?: string;
-  reason?: string | null;
+  reason?: string;
+  message?: string;
+}
+
+export interface DenyApplicationInput {
+  reason?: string;
+  message?: string;
+}
+
+export interface ApplicationStatusInput {
+  status: "under_review" | "interview";
+  message?: string;
 }
 
 /** Applicant-facing summary of an open form a viewer may apply to. */
@@ -1650,7 +1688,7 @@ export const api = {
 
   listRanks: (departmentId?: string) => {
     const suffix = departmentId ? `?departmentId=${encodeURIComponent(departmentId)}` : "";
-    return request<{ ranks: Rank[] }>(`/v1/ranks${suffix}`).then((res) => res.ranks);
+    return request<RankList>(`/v1/ranks${suffix}`);
   },
 
   getRank: (rankId: string) =>
@@ -2015,9 +2053,10 @@ export const api = {
   // --- application responses (staff review) --------------------------------
 
   listApplicationResponses: (
-    params: { formId?: string; status?: ApplicationResponseStatus } = {}
+    params: { formId?: string; status?: ApplicationResponseStatus; applicantId?: string } = {}
   ) => {
     const query = new URLSearchParams();
+    if (params.applicantId) query.set("applicantId", params.applicantId);
     if (params.formId) query.set("formId", params.formId);
     if (params.status) query.set("status", params.status);
     const suffix = query.toString() ? `?${query.toString()}` : "";
@@ -2035,10 +2074,10 @@ export const api = {
       { method: "POST", body: JSON.stringify({ body }) }
     ).then((res) => res.event),
 
-  setApplicationStatus: (responseId: string, status: "under_review" | "interview", note?: string) =>
+  setApplicationStatus: (responseId: string, input: ApplicationStatusInput) =>
     request<{ response: ApplicationResponseRow }>(
       `/v1/application-responses/${responseId}/status`,
-      { method: "POST", body: JSON.stringify(note ? { status, note } : { status }) }
+      { method: "POST", body: JSON.stringify(input) }
     ).then((res) => res.response),
 
   acceptApplication: (responseId: string, input: AcceptApplicationInput = {}) =>
@@ -2047,10 +2086,10 @@ export const api = {
       { method: "POST", body: JSON.stringify(input) }
     ),
 
-  denyApplication: (responseId: string, reason?: string) =>
+  denyApplication: (responseId: string, input: DenyApplicationInput) =>
     request<{ response: ApplicationResponseRow }>(
       `/v1/application-responses/${responseId}/deny`,
-      { method: "POST", body: JSON.stringify(reason ? { reason } : {}) }
+      { method: "POST", body: JSON.stringify(input) }
     ).then((res) => res.response),
 
   // --- applications (applicant surface) ------------------------------------

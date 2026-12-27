@@ -11,10 +11,14 @@ export const characterKeys = {
     [...characterKeys.all(), "detail", characterId] as const
 };
 
-export function useCharacters(params: { membershipId?: string; search?: string } = {}) {
+export function useCharacters(
+  params: { membershipId?: string; search?: string } = {},
+  options: { enabled?: boolean } = {}
+) {
   return useQuery({
     queryKey: characterKeys.list(params),
-    queryFn: () => api.listCharacters(params)
+    queryFn: () => api.listCharacters(params),
+    enabled: options.enabled ?? true
   });
 }
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { MoreHorizontal } from "lucide-react";
 import {
   Alert,
@@ -14,6 +14,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
   Field,
   FieldControl,
@@ -33,17 +34,22 @@ interface MemberActionsMenuProps {
   status: MemberStatus;
   /** Display name shown in the confirmation dialog. */
   memberName: string;
+  /** Leaves out the status changes: nobody can suspend the owner. */
+  fixedStatus?: boolean;
+  /** Other things to do with them, above the status changes. */
+  children?: ReactNode;
 }
 
 /**
- * Status-change menu for a single member. Offers only the transitions the
- * backend allows for the current status, and asks for a reason where the
- * action is destructive. All changes go through the real member API.
+ * What can be done with one member. Offers only the status changes the API allows from the one
+ * they have, and asks for a reason where it's destructive.
  */
 export function MemberActionsMenu({
   membershipId,
   status,
-  memberName
+  memberName,
+  fixedStatus = false,
+  children
 }: MemberActionsMenuProps) {
   const { toast } = useToast();
   const mutation = useChangeMemberStatus(membershipId);
@@ -51,16 +57,9 @@ export function MemberActionsMenu({
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string | undefined>(undefined);
 
-  // `requireReason` named the intent but nothing enforced it, so bans and
-  // removals landed in the audit log with no reason at all — the one field that
-  // makes the entry worth keeping.
   const reasonMissing = reason.trim().length === 0;
 
-  const actions = statusActions[status];
-  if (actions.length === 0) {
-    return null;
-  }
-
+  const actions = fixedStatus ? [] : statusActions[status];
   function run(action: StatusActionMeta, reasonValue?: string) {
     mutation.mutate(
       { action: action.action, reason: reasonValue?.trim() || undefined },
@@ -93,7 +92,7 @@ export function MemberActionsMenu({
   function submitReason() {
     if (!pending) return;
     if (reasonMissing) {
-      setReasonError("Enter a reason. It goes in the audit log.");
+      setReasonError("Enter a reason.");
       return;
     }
     setReasonError(undefined);
@@ -116,6 +115,12 @@ export function MemberActionsMenu({
           </IconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {children ? (
+            <>
+              {children}
+              {actions.length > 0 ? <DropdownMenuSeparator /> : null}
+            </>
+          ) : null}
           {actions.map((action) => (
             <DropdownMenuItem
               key={action.action}
@@ -135,15 +140,13 @@ export function MemberActionsMenu({
               {pending?.label} {memberName}?
             </DialogTitle>
             <DialogDescription>
-              {pending?.destructive
-                ? "They lose access right away. The reason goes in the audit log."
-                : "The reason goes in the audit log."}
+              {pending?.consequence} The reason goes in their history.
             </DialogDescription>
           </DialogHeader>
 
           {mutation.isError ? (
             <Alert variant="destructive">
-              <AlertTitle>Couldn't update member</AlertTitle>
+              <AlertTitle>Couldn't do that</AlertTitle>
               <AlertDescription>{errorMessage(mutation.error)}</AlertDescription>
             </Alert>
           ) : null}

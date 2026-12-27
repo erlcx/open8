@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { errorMessage } from "@open8/api-client";
+
 import { api, type CreateDepartmentInput, type UpdateDepartmentInput } from "./api";
 import { invalidateCommunity } from "./query-keys";
 import { useFollowSlug } from "./use-follow-slug";
@@ -58,25 +60,11 @@ export function useArchiveDepartment(departmentId: string) {
   });
 }
 
-export function useAssignDepartmentMember(departmentId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (membershipId: string) =>
-      api.assignDepartmentMember(departmentId, membershipId),
-    onSuccess: () => {
-      invalidateCommunity(queryClient);
-    }
-  });
-}
-
 export function useRemoveDepartmentMember(departmentId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (membershipId: string) =>
-      api.removeDepartmentMember(departmentId, membershipId),
-    onSuccess: () => {
-      invalidateCommunity(queryClient);
-    }
+    mutationFn: (membershipId: string) => api.removeDepartmentMember(departmentId, membershipId),
+    onSuccess: () => invalidateCommunity(queryClient)
   });
 }
 
@@ -86,35 +74,45 @@ export function useSetDepartmentMemberCallsign(departmentId: string) {
   return useMutation({
     mutationFn: ({ membershipId, callsign }: { membershipId: string; callsign: string | null }) =>
       api.setDepartmentMemberCallsign(departmentId, membershipId, callsign),
-    onSuccess: () => {
-      invalidateCommunity(queryClient);
-    }
+    onSuccess: () => invalidateCommunity(queryClient)
   });
+}
+
+export interface PlacedPerson {
+  id: string;
+  name: string;
+  /** Whether they're in the department already, and at what rank. */
+  assigned: boolean;
+  rankId: string | null;
 }
 
 /**
- * Set or change a department member's rank from the department roster. Promotion
- * replaces any existing rank the member holds within the same department.
+ * Put people in a department at a rank. One after the other, so somebody who can't be placed
+ * doesn't stop the rest: who and why comes back.
  */
-export function useSetDepartmentMemberRank(departmentId: string) {
+export function usePlaceMembers() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ membershipId, rankId }: { membershipId: string; rankId: string }) =>
-      api.promoteRankMember(rankId, membershipId),
-    onSuccess: () => {
-      invalidateCommunity(queryClient);
-    }
-  });
-}
-
-/** Remove a department member's current rank (without removing them from the department). */
-export function useClearDepartmentMemberRank(departmentId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ membershipId, rankId }: { membershipId: string; rankId: string }) =>
-      api.demoteRankMember(rankId, membershipId),
-    onSuccess: () => {
-      invalidateCommunity(queryClient);
-    }
+    mutationFn: async ({
+      people,
+      departmentId,
+      rankId
+    }: {
+      people: PlacedPerson[];
+      departmentId: string;
+      rankId: string | null;
+    }) => {
+      const problems: { person: PlacedPerson; message: string }[] = [];
+      for (const person of people) {
+        try {
+          if (!person.assigned) await api.assignDepartmentMember(departmentId, person.id);
+          if (rankId && rankId !== person.rankId) await api.promoteRankMember(rankId, person.id);
+        } catch (error) {
+          problems.push({ person, message: errorMessage(error) });
+        }
+      }
+      return problems;
+    },
+    onSettled: () => invalidateCommunity(queryClient)
   });
 }

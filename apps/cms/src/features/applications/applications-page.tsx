@@ -21,10 +21,12 @@ import {
   TabsTrigger
 } from "@open8/ui";
 
+import type { ApplicationResponseStatus } from "@open8/types";
+
 import type { ApplicationFormListItem, ApplicationResponseListItem } from "../../lib/api";
 import { useApplicationForms, useApplicationResponses } from "../../lib/applications";
 import { errorMessage, isForbidden } from "@open8/api-client";
-import { formatDate } from "../../lib/format";
+import { formatDateTime } from "../../lib/format";
 import { useSearchParamState } from "../../lib/use-search-param";
 import { useCommunityContext } from "../communities/community-layout";
 import { ApplicantIdentity } from "./applicant-identity";
@@ -34,7 +36,8 @@ import {
   formStatusLabel,
   responseStatusBadge,
   responseStatusLabel,
-  undecidedResponses
+  undecidedResponses,
+  waitingFor
 } from "./application-meta";
 
 export function ApplicationsPage() {
@@ -97,7 +100,7 @@ export function ApplicationsPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Form</TableHead>
-                    <TableHead>For joining</TableHead>
+                    <TableHead className="hidden sm:table-cell">For joining</TableHead>
                     <TableHead>Status</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -115,12 +118,7 @@ export function ApplicationsPage() {
   );
 }
 
-/**
- * Everything waiting on a decision, across every form.
- *
- * Includes applications under review or at interview: they're still somebody's to
- * finish, and a queue of only new submissions loses them.
- */
+/** Everything waiting on a decision, across every form, longest waiting first. */
 function PendingTable({ responses }: { responses: ApplicationResponseListItem[] }) {
   if (responses.length === 0) {
     return <EmptyState title="Nobody is waiting for a decision" />;
@@ -132,9 +130,8 @@ function PendingTable({ responses }: { responses: ApplicationResponseListItem[] 
         <TableHeader>
           <TableRow>
             <TableHead>Applicant</TableHead>
-            <TableHead>Applied to</TableHead>
-            <TableHead>Submitted</TableHead>
-            <TableHead>Status</TableHead>
+            <TableHead className="hidden sm:table-cell">Applied to</TableHead>
+            <TableHead className="w-px whitespace-nowrap">Waiting</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -143,26 +140,28 @@ function PendingTable({ responses }: { responses: ApplicationResponseListItem[] 
               <TableCell>
                 <Link
                   to={`/applications/${response.form.id}/responses/${response.id}`}
-                  className="group block rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="group flex items-center gap-x-6 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <ApplicantIdentity applicant={response.applicant} />
+                  <span className="hidden sm:block">
+                    <Stage status={response.status} />
+                  </span>
                 </Link>
+                {/* On a phone the rest is under the name. */}
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 pl-11 sm:hidden">
+                  <AppliedTo form={response.form} />
+                  <Stage status={response.status} />
+                </div>
               </TableCell>
-              <TableCell>
+              <TableCell className="hidden sm:table-cell">
                 <span className="flex items-center gap-3 whitespace-nowrap">
-                  {response.form.title}
-                  {response.form.targetDepartment ? (
-                    <DepartmentPlate department={response.form.targetDepartment} />
-                  ) : null}
+                  <AppliedTo form={response.form} />
                 </span>
               </TableCell>
-              <TableCell className="whitespace-nowrap text-muted-foreground">
-                {formatDate(response.submittedAt)}
-              </TableCell>
-              <TableCell>
-                <Badge variant={responseStatusBadge[response.status]} className="whitespace-nowrap">
-                  {responseStatusLabel[response.status]}
-                </Badge>
+              <TableCell className="whitespace-nowrap align-top tabular-nums text-muted-foreground sm:align-middle">
+                <time dateTime={response.submittedAt} title={formatDateTime(response.submittedAt)}>
+                  {waitingFor(response.submittedAt)}
+                </time>
               </TableCell>
             </TableRow>
           ))}
@@ -172,13 +171,28 @@ function PendingTable({ responses }: { responses: ApplicationResponseListItem[] 
   );
 }
 
+function AppliedTo({ form }: { form: ApplicationResponseListItem["form"] }) {
+  return (
+    <>
+      {form.title}
+      {form.targetDepartment ? <DepartmentPlate department={form.targetDepartment} /> : null}
+    </>
+  );
+}
+
+/** How far along it is. Not having been looked at yet is what the list is for. */
+function Stage({ status }: { status: ApplicationResponseStatus }) {
+  if (status === "submitted") return null;
+  return <Badge variant={responseStatusBadge[status]}>{responseStatusLabel[status]}</Badge>;
+}
+
 function FormRow({ form }: { form: ApplicationFormListItem }) {
   return (
     <TableRow>
       <TableCell className="w-full">
         <Link
           to={`/applications/${form.slug}`}
-          className="group block min-w-40 rounded-sm leading-[18px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="group block rounded-sm leading-[18px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="font-semibold group-hover:underline">{form.title}</span>
           {form.description ? (
@@ -186,7 +200,7 @@ function FormRow({ form }: { form: ApplicationFormListItem }) {
           ) : null}
         </Link>
       </TableCell>
-      <TableCell className="whitespace-nowrap">
+      <TableCell className="hidden whitespace-nowrap sm:table-cell">
         {form.targetDepartment ? <DepartmentPlate department={form.targetDepartment} /> : "The community"}
       </TableCell>
       <TableCell>

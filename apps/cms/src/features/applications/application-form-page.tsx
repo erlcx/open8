@@ -196,7 +196,7 @@ function ResponsesTab({ formId, formRef }: { formId: string; formRef: string }) 
             <TableHeader>
               <TableRow>
                 <TableHead>Applicant</TableHead>
-                <TableHead>Submitted</TableHead>
+                <TableHead className="hidden sm:table-cell">Submitted</TableHead>
                 <TableHead>Status</TableHead>
               </TableRow>
             </TableHeader>
@@ -211,7 +211,7 @@ function ResponsesTab({ formId, formRef }: { formId: string; formRef: string }) 
                       <ApplicantIdentity applicant={response.applicant} />
                     </Link>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-muted-foreground">
+                  <TableCell className="hidden whitespace-nowrap text-muted-foreground sm:table-cell">
                     {formatDate(response.submittedAt)}
                   </TableCell>
                   <TableCell>
@@ -274,7 +274,7 @@ function SettingsTab({
   async function handleDelete() {
     await remove.mutateAsync(undefined);
     toast({ title: `Deleted ${form.title}`, variant: "success" });
-    navigate("/applications", alreadySaved);
+    navigate("/applications?tab=forms", alreadySaved);
   }
 
   return (

@@ -7,10 +7,7 @@ import { useDiscordMemberStates, useResyncDiscordMember } from "../../lib/discor
 import { formatDateTime } from "../../lib/format";
 import { useCommunityContext } from "../communities/community-layout";
 
-/**
- * Someone's Discord link and when their roles were last updated. The link belongs to the
- * account, so it's managed on the account page; staff can only update the roles from here.
- */
+/** When someone's Discord roles were last updated. Linking Discord is up to them, on their account page. */
 export function MemberDiscordCard({
   member
 }: {
@@ -26,10 +23,8 @@ export function MemberDiscordCard({
   const states = useDiscordMemberStates(member.id, { enabled: isStaff });
   const resync = useResyncDiscordMember(member.id);
 
-  // Nothing actionable or informative for a non-staff viewer looking at someone else.
-  if (!isSelf && !isStaff) {
-    return null;
-  }
+  // Their Discord name is at the top of the page. What's left is for staff, or a reminder to link.
+  if (!isStaff && (!isSelf || linkedHandle)) return null;
 
   const rows = states.data ?? [];
   const problem = rows.find((state) => state.lastStatus === "error");
@@ -38,51 +33,49 @@ export function MemberDiscordCard({
     .sort()
     .at(-1);
 
+  function updateRoles() {
+    resync.mutate(undefined, {
+      onSuccess: () => toast({ title: "Updating their roles", variant: "success" }),
+      onError: (error) => toast({ title: errorMessage(error), variant: "destructive" })
+    });
+  }
+
   return (
-    <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
-      <div className="min-w-0 space-y-1 text-sm">
-        <CardTitle>Discord</CardTitle>
-        {linkedHandle ? (
-          <p>
-            Linked as <span className="font-semibold">{linkedHandle}</span>
-          </p>
-        ) : isSelf ? (
-          <p className="text-muted-foreground">
-            <Link to="/account" className="font-semibold text-foreground underline">
-              Link your Discord account
-            </Link>{" "}
-            to get your roles.
-          </p>
-        ) : (
-          <p className="text-muted-foreground">Hasn't linked a Discord account.</p>
-        )}
-        {isStaff && linkedHandle ? (
-          problem ? (
-            <p className="text-destructive">
-              Couldn't update their roles{problem.lastError ? `: ${problem.lastError}` : "."}
+    <Card className="grid gap-3 p-5 text-sm">
+      <div>
+        <CardTitle>Discord roles</CardTitle>
+        {!linkedHandle ? (
+          isSelf ? (
+            <p className="text-muted-foreground">
+              <Link to="/account" className="text-foreground underline underline-offset-2">
+                Link your Discord account
+              </Link>{" "}
+              to get your roles.
             </p>
           ) : (
-            <p className="text-muted-foreground">
-              {lastSyncedAt
-                ? `Roles updated ${formatDateTime(lastSyncedAt)}`
-                : rows.length > 0
-                  ? "Not in your Discord server"
-                  : "Roles not updated yet"}
-            </p>
+            <p className="text-muted-foreground">They haven't linked a Discord account.</p>
           )
-        ) : null}
+        ) : problem ? (
+          <p className="break-words text-destructive">
+            Couldn't update their roles{problem.lastError ? `: ${problem.lastError}` : "."}
+          </p>
+        ) : (
+          <p className="text-muted-foreground">
+            {lastSyncedAt
+              ? `Updated ${formatDateTime(lastSyncedAt)}`
+              : rows.length > 0
+                ? "They're not in your Discord server."
+                : "Not updated yet."}
+          </p>
+        )}
       </div>
       {isStaff && linkedHandle ? (
         <Button
           variant="secondary"
           size="sm"
+          className="justify-self-start"
           loading={resync.isPending}
-          onClick={() =>
-            resync.mutate(undefined, {
-              onSuccess: () => toast({ title: "Updating their roles", variant: "success" }),
-              onError: (error) => toast({ title: errorMessage(error), variant: "destructive" })
-            })
-          }
+          onClick={updateRoles}
         >
           Update roles
         </Button>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { MoreHorizontal } from "lucide-react";
 import {
   DropdownMenu,
@@ -9,65 +9,67 @@ import {
   IconButton
 } from "@open8/ui";
 
-import type { Rank } from "../../lib/api";
+import type { ListedRank } from "../../lib/api";
 import { useConfirm } from "../../lib/use-confirm";
+import { useCommunityContext } from "../communities/community-layout";
 import { useViewAs } from "../communities/view-as-context";
-import { RankFormDialog } from "./rank-form-dialog";
+
+export const deleteRankConsequence = "Everyone who has it loses it, and the permissions that come with it.";
 
 interface RankActionsMenuProps {
-  rank: Rank;
-  /** Lock the edit dialog to community scope (community ranks screen). */
-  lockedCommunity?: boolean;
-  /** Lock the edit dialog to a department (department ranks tab). */
-  lockedDepartmentId?: string;
-  /** Whether the current user may "view as" a rank (the owner or a community admin). */
-  canViewAs: boolean;
-  /** Banner label shown while previewing this rank. */
+  rank: ListedRank;
+  /** The rank's own page. */
+  path: string;
+  /** What the banner calls it while the site is shown as this rank. */
   viewAsLabel: string;
-  /**
-   * Delete handler. Omit for ranks that can't be deleted (built-in ranks).
-   * Rejecting keeps the confirm dialog open and shows why.
-   */
-  onDelete?: () => Promise<void> | void;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
+  /** Rejecting keeps the question open and shows why. */
+  onDelete: () => Promise<void>;
 }
 
-/**
- * Per-rank actions menu: edit, "view as" (preview the CMS as this rank), and
- * delete. Edit/delete dialogs are controlled so they open cleanly from the menu.
- */
-export function RankActionsMenu({
-  rank,
-  lockedCommunity,
-  lockedDepartmentId,
-  canViewAs,
-  viewAsLabel,
-  onDelete
-}: RankActionsMenuProps) {
+/** What can be done with one rank in a ladder. */
+export function RankActionsMenu({ rank, path, viewAsLabel, onMoveUp, onMoveDown, onDelete }: RankActionsMenuProps) {
+  const { preview } = useCommunityContext();
   const viewAs = useViewAs();
+  const navigate = useNavigate();
   const { confirm, dialog } = useConfirm();
-  const [editOpen, setEditOpen] = useState(false);
-
-  // Previewing the Owner rank is just being yourself — offer it for every other rank.
-  const showViewAs = canViewAs && rank.systemKey !== "owner";
 
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <IconButton size="sm" variant="ghost" label={`${rank.name} actions`}>
+          <IconButton size="sm" label={`Actions for ${rank.name}`}>
             <MoreHorizontal />
           </IconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => setEditOpen(true)}>
-            Edit
+          <DropdownMenuItem asChild>
+            <Link to={path}>{rank.canManage ? "Edit" : "See permissions"}</Link>
           </DropdownMenuItem>
-          {showViewAs ? (
-            <DropdownMenuItem onSelect={() => viewAs.setView(rank.id, viewAsLabel)}>
-              View as
+          {/* Seeing the site as the owner is just being yourself. */}
+          {preview.canUse && rank.systemKey !== "owner" ? (
+            <DropdownMenuItem
+              onSelect={() => {
+                viewAs.setView(rank.id, viewAsLabel);
+                navigate("/");
+              }}
+            >
+              See the site as {rank.name}
             </DropdownMenuItem>
           ) : null}
-          {onDelete ? (
+          {/* Phones have no room for the arrows beside the menu. */}
+          {onMoveUp ? (
+            <DropdownMenuItem className="sm:hidden" onSelect={onMoveUp}>
+              Move up
+            </DropdownMenuItem>
+          ) : null}
+          {onMoveDown ? (
+            <DropdownMenuItem className="sm:hidden" onSelect={onMoveDown}>
+              Move down
+            </DropdownMenuItem>
+          ) : null}
+          {rank.canManage && !rank.systemKey ? (
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem
@@ -75,7 +77,7 @@ export function RankActionsMenu({
                 onSelect={() =>
                   confirm({
                     title: `Delete ${rank.name}?`,
-                    description: "Everyone who holds it loses it, and the permissions that come with it.",
+                    description: deleteRankConsequence,
                     confirmLabel: "Delete rank",
                     destructive: true,
                     onConfirm: onDelete
@@ -88,14 +90,6 @@ export function RankActionsMenu({
           ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
-
-      <RankFormDialog
-        rank={rank}
-        lockedCommunity={lockedCommunity}
-        lockedDepartmentId={lockedDepartmentId}
-        open={editOpen}
-        onOpenChange={setEditOpen}
-      />
       {dialog}
     </>
   );

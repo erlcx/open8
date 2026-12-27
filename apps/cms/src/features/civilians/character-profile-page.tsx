@@ -80,7 +80,7 @@ function CharacterProfile({
   return (
     <Stack gap="lg">
       <PageHeader
-        breadcrumb={<BackLink to="/characters">{viewer.canReadRecords ? "Civilians" : "My characters"}</BackLink>}
+        breadcrumb={<BackLink to="/characters">{viewer.canReadRecords ? "Characters" : "My characters"}</BackLink>}
         icon={<PersonAvatar size="lg" name={character.displayName} src={character.idPhotoUrl} />}
         title={character.displayName}
         description={

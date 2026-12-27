@@ -3,7 +3,7 @@ import type {
   ApplicationResponseStatus
 } from "@open8/types";
 
-import type { ApplicationResponseListItem } from "../../lib/api";
+import type { ApplicationResponseEvent, ApplicationResponseListItem } from "../../lib/api";
 
 type BadgeVariant = "success" | "warning" | "info" | "neutral" | "destructive";
 
@@ -55,10 +55,17 @@ export function undecidedResponses(responses: ApplicationResponseListItem[]) {
     .sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
 }
 
-/** Label for a response-event type in the review timeline. */
-export const eventTypeLabel: Record<string, string> = {
-  note: "Note",
-  status_changed: "Status changed",
-  interview: "Interview",
-  decision: "Decision"
-};
+/** How long somebody has been waiting: "Today", "3 days". */
+export function waitingFor(submittedAt: string) {
+  const midnight = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const days = Math.round((midnight(new Date()) - midnight(new Date(submittedAt))) / 86_400_000);
+  return days <= 0 ? "Today" : days === 1 ? "1 day" : `${days} days`;
+}
+
+/** What somebody did, after their name: "Dana accepted the application". */
+export function eventSentence({ type, metadata }: ApplicationResponseEvent) {
+  if (type === "interview") return "asked for an interview";
+  if (type === "status_changed") return "started reviewing";
+  if (type === "decision") return metadata.decision === "denied" ? "denied the application" : "accepted the application";
+  return "wrote a note";
+}

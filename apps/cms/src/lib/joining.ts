@@ -3,10 +3,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import { invalidateCommunity } from "./query-keys";
 
-export function usePendingMembers() {
+export function usePendingMembers(options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ["community", "pending-members"],
-    queryFn: () => api.listPendingMembers()
+    queryFn: () => api.listPendingMembers(),
+    enabled: options.enabled ?? true
   });
 }
 

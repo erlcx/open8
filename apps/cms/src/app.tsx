@@ -14,6 +14,7 @@ import { HomePage } from "./features/communities/home-page";
 import { ViewAsProvider } from "./features/communities/view-as-context";
 import { CommunitySettingsPage } from "./features/communities/community-settings-page";
 import { MembersPage } from "./features/members/members-page";
+import { AddMembersPage } from "./features/members/add-members-page";
 import { MemberDetailPage } from "./features/members/member-detail-page";
 import { DepartmentsPage } from "./features/departments/departments-page";
 import { DepartmentDetailPage } from "./features/departments/department-detail-page";
@@ -26,6 +27,7 @@ import { CharacterProfilePage } from "./features/civilians/character-profile-pag
 import { LicenseTypesPage } from "./features/licenses/license-types-page";
 import { LicenseTypeDetailPage } from "./features/licenses/license-type-detail-page";
 import { CommunityRanksPage } from "./features/ranks/community-ranks-page";
+import { DepartmentRankPage, StaffRankPage } from "./features/ranks/rank-page";
 import { ApplicationsPage } from "./features/applications/applications-page";
 import { ApplicationFormPage } from "./features/applications/application-form-page";
 import { ApplicationResponsePage } from "./features/applications/application-response-page";
@@ -115,9 +117,12 @@ const router = createBrowserRouter([
           { index: true, element: page("Home", <HomePage />) },
           { path: "members", element: page("Members", <MembersPage />) },
           { path: "members/:membershipId", element: <MemberDetailPage /> },
+          { path: "add-members", element: page("Add members", <AddMembersPage />) },
           { path: "departments", element: page("Departments", <DepartmentsPage />) },
           { path: "departments/:departmentId", element: <DepartmentDetailPage /> },
+          { path: "departments/:departmentId/ranks/:rankId", element: <DepartmentRankPage /> },
           { path: "ranks", element: page("Staff ranks", <CommunityRanksPage />) },
+          { path: "ranks/:rankId", element: <StaffRankPage /> },
           { path: "characters", element: page("Characters", <CharactersPage />) },
           { path: "characters/:characterId", element: <CharacterProfilePage /> },
           { path: "applications", element: page("Applications", <ApplicationsPage />) },

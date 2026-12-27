@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { MoreHorizontal } from "lucide-react";
+import { ChevronRight, MoreHorizontal } from "lucide-react";
 import {
   Card,
   DropdownMenu,
@@ -38,7 +38,7 @@ import { DepartmentFormDialog } from "./department-form-dialog";
 
 export function DepartmentsPage() {
   const { viewer } = useCommunityContext();
-  const query = useDepartments();
+  const query = useDepartments({ enabled: viewer.canReadDepartments });
   const [search, setSearch] = useSearchParamState("q", "", { replace: true });
 
   const departments = useMemo(() => {
@@ -51,7 +51,9 @@ export function DepartmentsPage() {
     );
   }, [query.data, search]);
 
-  if (query.isError && isForbidden(query.error)) {
+  // Someone may run the staff ranks without seeing the departments.
+  const onlyRanks = viewer.canManageRanks && !viewer.canReadDepartments;
+  if (!onlyRanks && (!viewer.canReadDepartments || (query.isError && isForbidden(query.error)))) {
     return (
       <Forbidden
         requiredPermission="cms.departments.read"
@@ -82,7 +84,24 @@ export function DepartmentsPage() {
         }
       />
 
-      {query.isPending ? (
+      {viewer.canManageRanks ? (
+        <Card interactive>
+          <Link
+            to="/ranks"
+            className="flex items-center gap-4 rounded-lg px-5 py-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">Staff ranks</span>
+              <span className="block text-muted-foreground">
+                These work across the whole community. A department's own ranks only work inside it.
+              </span>
+            </span>
+            <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          </Link>
+        </Card>
+      ) : null}
+
+      {onlyRanks ? null : query.isPending ? (
         <LoadingState label="Loading departments…" />
       ) : query.isError ? (
         <ErrorState description={errorMessage(query.error)} onRetry={() => query.refetch()} />
@@ -97,8 +116,8 @@ export function DepartmentsPage() {
               <TableRow>
                 <TableHead>Name</TableHead>
                 <TableHead>Members</TableHead>
-                <TableHead>Ranks</TableHead>
-                <TableHead>Callsigns</TableHead>
+                <TableHead className="hidden sm:table-cell">Ranks</TableHead>
+                <TableHead className="hidden sm:table-cell">Callsigns</TableHead>
                 {viewer.canManageDepartments ? (
                   <TableHead className="w-px">
                     <span className="sr-only">Actions</span>
@@ -137,7 +156,7 @@ function DepartmentRow({
           className="group flex items-center gap-3 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <DepartmentCrest department={department} />
-          <span className="min-w-40 leading-[18px]">
+          <span className="min-w-0 leading-[18px]">
             <span className="flex items-center gap-2 font-semibold">
               <span className="group-hover:underline">{department.name}</span>
               {/* Without a badge the crest already is the short name. */}
@@ -150,8 +169,8 @@ function DepartmentRow({
         </Link>
       </TableCell>
       <TableCell className="tabular-nums">{department.memberCount}</TableCell>
-      <TableCell className="tabular-nums">{department.rankCount}</TableCell>
-      <TableCell className="text-callsign whitespace-nowrap">{department.callsignFormat}</TableCell>
+      <TableCell className="hidden tabular-nums sm:table-cell">{department.rankCount}</TableCell>
+      <TableCell className="text-callsign hidden whitespace-nowrap sm:table-cell">{department.callsignFormat}</TableCell>
       {canManage ? (
         <TableCell className="text-right">
           <DepartmentActionsMenu department={department} />
@@ -181,7 +200,7 @@ function DepartmentActionsMenu({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <IconButton size="sm" variant="ghost" label={`${department.name} actions`}>
+          <IconButton size="sm" variant="ghost" label={`Actions for ${department.name}`}>
             <MoreHorizontal />
           </IconButton>
         </DropdownMenuTrigger>

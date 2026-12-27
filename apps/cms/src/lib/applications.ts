@@ -4,7 +4,9 @@ import type { ApplicationResponseStatus } from "@open8/types";
 import {
   api,
   type AcceptApplicationInput,
+  type ApplicationStatusInput,
   type CreateApplicationFormInput,
+  type DenyApplicationInput,
   type UpdateApplicationFormInput
 } from "./api";
 import { invalidateCommunity } from "./query-keys";
@@ -20,8 +22,8 @@ export const applicationKeys = {
   forms: () => [...applicationKeys.all(), "forms"] as const,
   form: (formRef: string) =>
     [...applicationKeys.all(), "form", formRef] as const,
-  responses: (formId?: string, status?: string) =>
-    [...applicationKeys.all(), "responses", formId ?? "all", status ?? "all"] as const,
+  responses: (params: { formId?: string; status?: string; applicantId?: string }) =>
+    [...applicationKeys.all(), "responses", params] as const,
   response: (responseId: string) =>
     [...applicationKeys.all(), "response", responseId] as const,
   apply: () => [...applicationKeys.all(), "apply"] as const,
@@ -84,11 +86,11 @@ export function useDeleteApplicationForm(formRef: string) {
 // --- responses (staff review) ---------------------------------------------
 
 export function useApplicationResponses(
-  params: { formId?: string; status?: ApplicationResponseStatus } = {},
+  params: { formId?: string; status?: ApplicationResponseStatus; applicantId?: string } = {},
   options: { enabled?: boolean } = {}
 ) {
   return useQuery({
-    queryKey: applicationKeys.responses(params.formId, params.status),
+    queryKey: applicationKeys.responses(params),
     queryFn: () => api.listApplicationResponses(params),
     enabled: options.enabled ?? true
   });
@@ -115,8 +117,7 @@ export function useAddApplicationNote(responseId: string) {
 export function useSetApplicationStatus(responseId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ status, note }: { status: "under_review" | "interview"; note?: string }) =>
-      api.setApplicationStatus(responseId, status, note),
+    mutationFn: (input: ApplicationStatusInput) => api.setApplicationStatus(responseId, input),
     onSuccess: () => {
       invalidateCommunity(queryClient);
     }
@@ -139,7 +140,7 @@ export function useAcceptApplication(responseId: string) {
 export function useDenyApplication(responseId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (reason?: string) => api.denyApplication(responseId, reason),
+    mutationFn: (input: DenyApplicationInput) => api.denyApplication(responseId, input),
     onSuccess: () => {
       invalidateCommunity(queryClient);
     }

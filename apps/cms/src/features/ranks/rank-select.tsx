@@ -44,23 +44,25 @@ export function RankSelect({
   disabled,
   readOnly
 }: {
+  /** The ranks to choose from. The one they have is there either way. */
   ranks: RankOption[];
   current: RankOption | null;
-  onChange: (rankId: string | null) => void;
+  onChange: (rank: RankOption | null) => void;
   /** What having none is called. */
   empty?: string;
   label: string;
   disabled?: boolean;
   readOnly: boolean;
 }) {
-  const insignia = [...ranks, current].some((rank) => rank?.iconUrl);
-  if (readOnly || (ranks.length === 0 && !current)) {
+  const options = !current || ranks.some((rank) => rank.id === current.id) ? ranks : [current, ...ranks];
+  const insignia = options.some((rank) => rank.iconUrl);
+  if (readOnly || options.length === 0) {
     return <RankName rank={current} empty={empty} insignia={insignia} />;
   }
   return (
     <Select
       value={current?.id ?? NO_RANK}
-      onValueChange={(value) => onChange(value === NO_RANK ? null : value)}
+      onValueChange={(value) => onChange(options.find((rank) => rank.id === value) ?? null)}
       disabled={disabled}
     >
       <SelectTrigger
@@ -70,14 +72,14 @@ export function RankSelect({
         <SelectValue />
       </SelectTrigger>
       <SelectContent className="max-w-none">
-        <SelectItem value={NO_RANK}>
-          <RankName rank={null} empty={empty} insignia={insignia} />
-        </SelectItem>
-        {ranks.map((rank) => (
+        {options.map((rank) => (
           <SelectItem key={rank.id} value={rank.id}>
             <RankName rank={rank} insignia={insignia} />
           </SelectItem>
         ))}
+        <SelectItem value={NO_RANK}>
+          <RankName rank={null} empty={empty} insignia={insignia} />
+        </SelectItem>
       </SelectContent>
     </Select>
   );
