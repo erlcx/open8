@@ -164,7 +164,7 @@ export function AcceptDialog({
               type="button"
               onClick={handleAccept}
               loading={accept.isPending}
-              disabled={isDepartment && ranks.isPending}
+              disabled={canAssignRank && ranks.isPending}
             >
               Accept application
             </Button>

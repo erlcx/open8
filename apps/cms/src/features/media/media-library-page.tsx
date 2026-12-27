@@ -72,13 +72,15 @@ export function MediaLibraryPage() {
   // Debounced like the member and character searches — a request per keystroke
   // against an image library is a lot of round trips for nothing.
   useEffect(() => {
+    const next = searchInput.trim();
+    if (next === debounced) return;
     const id = setTimeout(() => {
-      setDebounced(searchInput.trim());
-      setSearch(searchInput.trim());
+      setDebounced(next);
+      setSearch(next);
       setPage(1);
     }, 300);
     return () => clearTimeout(id);
-  }, [searchInput, setSearch, setPage]);
+  }, [searchInput, debounced, setSearch, setPage]);
 
   const query = useMediaLibrary(
     {

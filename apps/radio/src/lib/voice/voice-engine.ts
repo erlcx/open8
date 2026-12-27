@@ -270,8 +270,8 @@ export class VoiceEngine {
       mint = await api.join(channelId);
     } catch (err) {
       if (attempt !== this.attempt) return;
-      // A refusal is final. Anything else may just be the server restarting.
-      const refused = err instanceof ApiError && err.status < 500;
+      // A refusal is final. Anything else may just be the server restarting, or busy.
+      const refused = err instanceof ApiError && err.status < 500 && err.status !== 429;
       if (reconnecting && !refused) this.scheduleReconnect();
       else await this.stop(err instanceof ApiError ? errorMessage(err) : "Couldn't join the channel.");
       return;
@@ -735,7 +735,10 @@ export class VoiceEngine {
           opened.stop();
           return;
         }
-        await me.publishTrack(opened);
+        await me.publishTrack(opened).catch((err) => {
+          opened.stop();
+          throw err;
+        });
       } else if (track.mediaStreamTrack.readyState === "ended") {
         await track.restartTrack().catch(() => track.restartTrack(SYSTEM_DEFAULT));
       }
@@ -751,7 +754,8 @@ export class VoiceEngine {
       // through ends up here too, and that isn't the microphone's fault.
       if (room === this.room && this.canSpeak) this.microphoneLost();
     } finally {
-      this.microphoneBusy = null;
+      // Someone who switched channels meanwhile has a newer change under way.
+      if (this.microphoneBusy === room) this.microphoneBusy = null;
     }
     if (room === this.room) this.rebuild();
   }
