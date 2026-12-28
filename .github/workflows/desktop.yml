@@ -34,6 +34,12 @@ jobs:
       - name: Take the version from the tag
         shell: bash
         run: npm pkg set version="${GITHUB_REF_NAME#v}"
+      # Without a draft to add to, the installer's uploads race and each make their own.
+      - name: Create the draft release
+        shell: bash
+        run: gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Open8 ${GITHUB_REF_NAME#v}"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - run: pnpm release:win
         env:
           GH_TOKEN: ${{ github.token }}
