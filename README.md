@@ -20,8 +20,10 @@ All three share one login, and you can put your own name, logo and colour on the
 
 ## Hosting
 
-You need a Linux server with Docker and a domain, or a Railway account. The
-[hosting guide](hosting/README.md) has the steps for both.
+[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/GZrAkO)
+
+Or use your own Linux server with Docker and a domain. The [hosting guide](hosting/README.md) has the
+steps for both.
 
 ## Contributing
 

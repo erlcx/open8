@@ -7,7 +7,8 @@ Everything runs on one address, for example `https://cad.example.com`. There are
 
 ## Before you start
 
-Pick the address first, because the apps below need it.
+Pick the address first, because the apps below need it. On Railway you get one when you deploy, so
+[start there](#railway) instead.
 
 **Roblox (required).** Create an OAuth 2.0 app at
 [create.roblox.com/dashboard/credentials](https://create.roblox.com/dashboard/credentials) with the
@@ -119,28 +120,20 @@ The voice server looks up its public address on its own. If it gets the wrong on
 
 ## Railway
 
-In one project, add a **PostgreSQL** database, a **bucket**, and a service from the Docker image named
-in [`docker-compose.yml`](docker-compose.yml). Give the service these variables, replacing `Postgres`
-and `Bucket` if yours have other names:
+[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/GZrAkO)
 
-```env
-OPEN8_URL=https://cad.example.com
-OPEN8_SECRET=<a long random value: openssl rand -hex 32>
-OWNER_ROBLOX_ID=
-ROBLOX_CLIENT_ID=
-ROBLOX_CLIENT_SECRET=
-PORT=8080
-DATABASE_URL=${{Postgres.DATABASE_URL}}
-S3_ENDPOINT=${{Bucket.ENDPOINT}}
-S3_REGION=${{Bucket.REGION}}
-S3_ACCESS_KEY=${{Bucket.ACCESS_KEY_ID}}
-S3_SECRET_KEY=${{Bucket.SECRET_ACCESS_KEY}}
-S3_BUCKET=${{Bucket.BUCKET}}
-S3_FORCE_PATH_STYLE=false
-```
+The button sets up Open8, its database and its image storage. It asks for `OWNER_ROBLOX_ID`, your Roblox
+user ID, which is the number in your profile's URL.
 
-Add the three `DISCORD_` ones from [`.env.example`](.env.example) if you use Discord. Under the
-service's networking settings, add your domain with 8080 as the port. `OPEN8_URL` has to match it.
+1. When it's running, open the address Railway gave the Open8 service and press **Continue with Roblox**.
+   The page tells you which Roblox app to create and the redirect URL to give it.
+2. Add the app's `ROBLOX_CLIENT_ID` and `ROBLOX_CLIENT_SECRET` to the Open8 service's variables and deploy
+   the change.
+3. Sign in and set up the community. Settings > Connections has the steps for Discord and voice.
+
+To use your own domain, add it under the service's networking settings with 8080 as the port. Set
+`OPEN8_URL` to it, for example `https://cad.example.com`, and change the redirect URLs in your Roblox and
+Discord apps.
 
 Run one replica only. Live updates only reach people connected to the same one.
 
