@@ -158,14 +158,12 @@ function validateDevIdentity(id: string, username: string): string | null {
 
 export async function registerAuthRoutes(app: FastifyInstance) {
   app.get("/login", async (request, reply) => {
-    if (!robloxConfigured) {
-      return reply.status(503).send({
-        error: "Roblox OAuth is not configured"
-      });
-    }
-
     const { callbackURL } = request.query as Record<string, string | undefined>;
-    return redirectToRoblox(reply, { returnTo: normalizeReturnTo(callbackURL) });
+    const returnTo = normalizeReturnTo(callbackURL);
+    // A new site gets here before its owner has made the Roblox app. The sign-in page says how.
+    if (!robloxConfigured) return reply.redirect(withResult(returnTo, "authError", "not_set_up"));
+
+    return redirectToRoblox(reply, { returnTo });
   });
 
   app.get("/callback", async (request, reply) => {

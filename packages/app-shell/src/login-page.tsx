@@ -5,6 +5,7 @@ import { errorMessage } from "@open8/api-client";
 import { useAuthActions } from "./auth";
 import { useBranding } from "./branding";
 import { PRODUCT_LABEL, type ProductKey } from "./products";
+import { site } from "./site";
 
 /** The source code of the version you run, which the AGPL says its users must be offered. */
 const SOURCE_URL = "https://github.com/erlcx/open8";
@@ -27,7 +28,7 @@ export interface LoginPageProps {
   onRobloxLogin?: () => void;
   onDevLogin?: (robloxId: string, username: string) => void;
   /** Externally-owned error message (only with the handler overrides). */
-  error?: string | null;
+  error?: ReactNode;
   /** Externally-owned in-flight state for the Roblox button. */
   busy?: boolean;
   /** Externally-owned in-flight state for the developer form. */
@@ -53,8 +54,8 @@ export function LoginPage(props: LoginPageProps) {
 /** The web apps' flow: navigate to the auth service, surface `?authError=`. */
 function WebLoginPage(props: LoginPageProps) {
   const { signInWithRoblox, signInAsDev } = useAuthActions();
-  const { callbackURL, failed } = loginRequest();
-  const [error, setError] = useState(failed ? "Sign-in failed. Please try again." : null);
+  const { callbackURL, authError } = loginRequest();
+  const [error, setError] = useState<ReactNode>(authError ? signInError(authError) : null);
   const [submitting, setSubmitting] = useState(false);
 
   function handleRobloxLogin() {
@@ -238,7 +239,7 @@ function DevLoginForm({
 }
 
 /**
- * Where to go after signing in, and whether the last try failed. The auth service adds
+ * Where to go after signing in, and why the last try failed, if it did. The auth service adds
  * `authError` to the page it returns to, which sends people back here with that page as
  * the callback.
  */
@@ -247,7 +248,28 @@ function loginRequest() {
   const wanted = search.get("callbackURL") || ".";
   const here = window.location.href;
   const callback = new URL(URL.canParse(wanted, here) ? wanted : ".", here);
-  const failed = search.has("authError") || callback.searchParams.has("authError");
+  const authError = search.get("authError") ?? callback.searchParams.get("authError");
   callback.searchParams.delete("authError");
-  return { callbackURL: callback.toString(), failed };
+  return { callbackURL: callback.toString(), authError };
+}
+
+function signInError(reason: string) {
+  if (reason !== "not_set_up") return "Please try again.";
+  const redirectUrl = new URL(`${site.authUrl}/callback`, window.location.origin);
+  return (
+    <>
+      Roblox sign-in isn't set up yet. If this is your site, create an OAuth 2.0 app on the{" "}
+      <a
+        href="https://create.roblox.com/dashboard/credentials"
+        target="_blank"
+        rel="noreferrer"
+        className="underline underline-offset-4"
+      >
+        Roblox Creator Dashboard
+      </a>{" "}
+      with the openid and profile scopes and this redirect URL:
+      <code className="my-2 block select-all break-all">{redirectUrl.toString()}</code>
+      Then add its ROBLOX_CLIENT_ID and ROBLOX_CLIENT_SECRET to your server's settings and restart it.
+    </>
+  );
 }

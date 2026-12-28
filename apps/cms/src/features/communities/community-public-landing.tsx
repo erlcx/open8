@@ -71,8 +71,8 @@ function NotSetUp({ robloxUserId }: { robloxUserId: string | null }) {
             <FieldLabel>Is this your site?</FieldLabel>
             <CopyInput value={`OWNER_ROBLOX_ID=${robloxUserId}`} name="Setting" />
             <FieldDescription>
-              To set the site up with this Roblox account, put this line in your .env file, restart
-              and reload the page.
+              To set the site up with this Roblox account, add this to your .env file, or to the
+              service's variables on Railway. Then restart it and reload the page.
             </FieldDescription>
           </Field>
         </Card>
