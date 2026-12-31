@@ -162,7 +162,7 @@ export function HoursPage() {
               <Button
                 variant="outline"
                 size="sm"
-                disabled={rows.length === 0}
+                disabled={query.isPlaceholderData || rows.length === 0}
                 onClick={() => downloadCsv(`hours-${query.data.startsOn}.csv`, hoursCsv(query.data, rows))}
               >
                 <Download aria-hidden />
