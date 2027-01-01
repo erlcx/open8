@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download } from "lucide-react";
 import {
   Button,
   Card,
@@ -33,11 +33,13 @@ import type { HoursWeek } from "@open8/types";
 
 import { MemberLink } from "../../components/member-link";
 import { useHours } from "../../lib/activity";
+import { downloadCsv } from "../../lib/csv";
 import { addDays, today } from "../../lib/days";
 import { formatDay, formatDays } from "../../lib/format";
 import { useCommunityContext } from "../communities/community-layout";
 import { MembersNav } from "../members/members-nav";
 import { CorrectHoursDialog, type HoursToCorrect } from "./correct-hours-dialog";
+import { hoursCsv } from "./hours-csv";
 import { WeekHours } from "./week-hours";
 
 type Row = HoursWeek["members"][number];
@@ -143,19 +145,30 @@ export function HoursPage() {
                 </Button>
               )}
             </div>
-            <SegmentedControl
-              aria-label="Who to show"
-              value={show === "behind" ? "behind" : ALL}
-              onValueChange={(value) => value && setShow(value)}
-            >
-              <SegmentedControlItem value={ALL}>
-                Everyone <span className="font-normal text-muted-foreground">{matching.length}</span>
-              </SegmentedControlItem>
-              <SegmentedControlItem value="behind">
-                {query.data.isCurrent ? "Not there yet" : "Behind"}{" "}
-                <span className="font-normal text-muted-foreground">{behind.length}</span>
-              </SegmentedControlItem>
-            </SegmentedControl>
+            <div className="flex flex-wrap items-center gap-3">
+              <SegmentedControl
+                aria-label="Who to show"
+                value={show === "behind" ? "behind" : ALL}
+                onValueChange={(value) => value && setShow(value)}
+              >
+                <SegmentedControlItem value={ALL}>
+                  Everyone <span className="font-normal text-muted-foreground">{matching.length}</span>
+                </SegmentedControlItem>
+                <SegmentedControlItem value="behind">
+                  {query.data.isCurrent ? "Not there yet" : "Behind"}{" "}
+                  <span className="font-normal text-muted-foreground">{behind.length}</span>
+                </SegmentedControlItem>
+              </SegmentedControl>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={query.isPlaceholderData || rows.length === 0}
+                onClick={() => downloadCsv(`hours-${query.data.startsOn}.csv`, hoursCsv(query.data, rows))}
+              >
+                <Download aria-hidden />
+                Export CSV
+              </Button>
+            </div>
           </div>
 
           {rows.length === 0 ? (
